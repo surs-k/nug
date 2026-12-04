@@ -145,6 +145,28 @@ if [[ "$(getent passwd "$USERNAME" | cut -d: -f7)" != /usr/bin/zsh ]]; then
 fi
 
 
+## Font
+
+	# Ai - Cantarell, HyDE's main interface font, is the one thing HyDE's
+	#      installer downloads from GNOME's own site, and that site has
+	#      refused this PC's downloads for hours at a time, curl included
+	#      Arch's copy, the same version, comes from Arch's mirrors instead,
+	#      and Cantarell is taken off HyDE's download list while its installer
+	#      runs; the list goes back as HyDE wrote it right after
+pac cantarell-fonts
+
+HYDE_LIST="$HOME/HyDE/Scripts/dots/archives.toml"
+if grep -qx '\[font-cantarell\]' "$HYDE_LIST" 2>/dev/null; then
+	TMP_LIST="$(mktemp)"
+	awk '/^\[font-cantarell\]$/ {skip = 1; next} /^\[/ {skip = 0} !skip' "$HYDE_LIST" > "$TMP_LIST"
+	cat "$TMP_LIST" > "$HYDE_LIST"
+	rm -f "$TMP_LIST"
+	note "Cantarell taken off HyDE's download list while its installer runs"
+else
+	note "Cantarell is not on HyDE's download list"
+fi
+
+
 ## Install
 
 	# Ai - this one stays loud, it is long and silence looks like a hang
@@ -153,11 +175,38 @@ printf '\n  HyDE installer starts now. This takes a while.\n\n'
 	# Ai - HyDE's installer asks pacman and itself a few yes or no questions
 	#      at a keyboard you press enter, the VM test has no keyboard, so it
 	#      is fed empty lines, which take every default the same way
-if auto; then
-	( cd "$HOME/HyDE/Scripts" && ./install.sh -n < <(yes '' 2>/dev/null || true) )
-else
-	( cd "$HOME/HyDE/Scripts" && ./install.sh -n )
-fi
+hyde_install() {
+	if auto; then
+		( cd "$HOME/HyDE/Scripts" && ./install.sh -n < <(yes '' 2>/dev/null || true) )
+	else
+		( cd "$HOME/HyDE/Scripts" && ./install.sh -n )
+	fi
+}
+
+hyde_gave_up() {
+	WHY="HyDE's installer failed three times, ten minutes apart"
+	return 1
+}
+
+	# Ai - HyDE's installer downloads fonts and cursors from other sites as it
+	#      goes, and stops at the first one that says no
+	#      a site that says no for a while, as GNOME's once did for twenty
+	#      minutes, is waited out: a failed install waits ten minutes and runs
+	#      again, three tries in all
+	#      only the retry is announced, the list gets a line only if the third
+	#      try fails too, and that one stops the stage
+HYDE_DONE=0
+for n in 1 2 3; do
+	if hyde_install; then HYDE_DONE=1; break; fi
+	(( n == 3 )) && break
+	info "HyDE's installer failed (try $n of 3), trying again in 10 minutes"
+	sleep 600
+done
+
+	# Ai - the download list goes back as HyDE wrote it, whatever happened
+soft "put HyDE's download list back" git -C "$HOME/HyDE" checkout -- Scripts/dots/archives.toml
+
+(( HYDE_DONE )) || hyde_gave_up
 
 
 ## Kept
