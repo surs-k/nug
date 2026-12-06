@@ -211,14 +211,18 @@ else
 fi
 
 ENROLLED="$(capture $SUDO cryptsetup luksDump /dev/disk/by-partlabel/cryptsystem)"
+ENROLLED_JSON="$(capture $SUDO cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/cryptsystem)"
 
-if contains "$ENROLLED" "systemd-tpm2"; then
-	note "TPM unlock is active, no boot passphrase needed"
+if grep -qE '"tpm2-pin": *true' <<< "$ENROLLED_JSON"; then
+	note "the chip opens the disk with your PIN"
+elif contains "$ENROLLED" "systemd-tpm2"; then
+	flag "the chip opens the disk without a PIN, pair it again with one:"
+	flag "sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 --tpm2-with-pin=yes /dev/disk/by-partlabel/cryptsystem"
 elif [[ ! -e /dev/tpmrm0 ]]; then
 	flag "no TPM device on this machine, the passphrase is required at boot"
 else
-	flag "TPM is not enrolled, the passphrase is required at boot"
-	flag "to enrol it later: sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/cryptsystem"
+	flag "the chip is not paired, the spare passphrase is asked at every start"
+	flag "to pair it with your PIN: sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 --tpm2-with-pin=yes /dev/disk/by-partlabel/cryptsystem"
 fi
 
 

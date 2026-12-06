@@ -134,9 +134,12 @@ LUKSDEV="$(lsblk -snrpo NAME,TYPE "$ROOTDEV" 2>/dev/null | awk '$2=="part" || $2
 
 if (( ROOT_OK )) && [[ -n "$LUKSDEV" ]]; then
 	DUMP="$(root cryptsetup luksDump "$LUKSDEV" 2>/dev/null || true)"
+		# Ai - the printed dump does not always spell out the PIN, the
+		#      header's own data does
+	JDUMP="$(root cryptsetup luksDump --dump-json-metadata "$LUKSDEV" 2>/dev/null || true)"
 	if [[ -n "$DUMP" ]]; then
 		if grep -q 'systemd-tpm2' <<< "$DUMP"; then TPM_UNLOCK=yes; else TPM_UNLOCK=no; fi
-		if grep -q 'tpm2-pin: *true' <<< "$DUMP"; then PIN=yes; else PIN=no; fi
+		if grep -qE '"tpm2-pin": *true' <<< "$JDUMP"; then PIN=yes; else PIN=no; fi
 		SLOTS="$(grep -cE '^ +[0-9]+: luks2' <<< "$DUMP")"
 	fi
 fi
@@ -151,18 +154,22 @@ esac
 
 case "$TPM_UNLOCK" in
 	yes)
-		if [[ "$SB" == on || "$PIN" == yes ]]; then
-			line ok "The system disk unlocks through the TPM chip" \
-				"no passphrase typed at boot, and the unlock is tied to checked boot files or a PIN" \
+		if [[ "$PIN" == yes ]]; then
+			line ok "The system disk opens with the chip and your PIN" \
+				"the chip gives the key out only for the right PIN, and locks after too many wrong ones" \
+				"sudo cryptsetup luksDump <system partition>   (look for tpm2-pin: true)"
+		elif [[ "$SB" == on ]]; then
+			line look "The system disk opens through the chip with no PIN" \
+				"tied to checked boot files, but the plan wants the PIN too" \
 				"sudo cryptsetup luksDump <system partition>"
 		else
-			line bad "The system disk unlocks by itself, with Secure Boot off and no PIN" \
+			line bad "The system disk opens by itself, with Secure Boot off and no PIN" \
 				"whoever holds the PC can change the boot line, get a root shell, and the disk opens for them; the encryption then only protects a disk taken out of the PC" \
 				"sudo cryptsetup luksDump <system partition>   (look for systemd-tpm2 and tpm2-pin)"
 		fi ;;
 	no)
 		line look "The system disk asks for its passphrase at every boot" \
-			"safe; SPEC wants TPM unlock with Secure Boot so only the login password is typed" \
+			"safe, but the plan wants the chip and a PIN, so the spare passphrase stays on paper" \
 			"sudo cryptsetup luksDump <system partition>" ;;
 	*)
 		line look "Could not read how the system disk unlocks (needs root)" "" "sudo rebuild verify" ;;
@@ -184,6 +191,24 @@ if [[ -r "$CONF" ]] || (( ROOT_OK )); then
 		line look "The boot menu editor is on" \
 			"anyone at the keyboard during boot can add one word to the boot line and get a root shell; turning it off costs you the same trick for repairs" \
 			"grep editor_enabled /boot/limine.conf"
+	fi
+
+	if grep -q 'boot():/vmlinuz-linux-lts' <<< "$LIM"; then
+		if [[ -f /boot/vmlinuz-linux-lts && -f /boot/initramfs-linux-lts.img ]]; then
+			line ok "The spare kernel (Linux LTS) is in the start menu" \
+				"if an update breaks the standard kernel, pick Linux LTS at start" \
+				"grep -A2 'Linux LTS' /boot/limine.conf"
+		else
+			line bad "The start menu lists the spare kernel but its files are missing" \
+				"picking it at start would fail" "ls /boot"
+		fi
+	elif pacman -Q linux-lts > /dev/null 2>&1; then
+		line look "The spare kernel is installed but not in the start menu" \
+			"it cannot be picked at start until the menu is rewritten" "sudo limine-header-fix"
+	else
+		line gap "No spare kernel" \
+			"the plan wants Linux LTS beside the standard kernel, in case an update breaks it" \
+			"pacman -Q linux-lts"
 	fi
 fi
 
@@ -262,14 +287,43 @@ fi
 
 ## Sudo
 
+	# Ai - the admin password is root's, the PIN is yours, so sudo and the
+	#      pop up windows have to ask for root, or the PIN changes the system
+if (( ROOT_OK )); then
+	if root grep -rhsqE '^\s*Defaults\s+rootpw' /etc/sudoers /etc/sudoers.d 2>/dev/null; then
+		line ok "sudo asks for the admin password, not your PIN" \
+			"knowing your login PIN is not enough to change the system" \
+			"sudo grep -r rootpw /etc/sudoers.d"
+	else
+		line bad "sudo accepts your login password" \
+			"the plan wants sudo to ask the separate admin password" \
+			"sudo grep -r rootpw /etc/sudoers.d"
+	fi
+fi
+
+	# Ai - the rules folder is open only to root and polkitd, so as you the
+	#      rule is never seen, and that used to read as a wrong setting
+if ! (( ROOT_OK )) && have pkexec; then
+	line look "Could not read how pop up admin windows ask (needs root)" "" \
+		"sudo rebuild verify"
+elif root test -f /etc/polkit-1/rules.d/49-admin-is-root.rules; then
+	line ok "Pop up admin windows ask for the admin password" \
+		"the same rule as sudo, for programs with windows" \
+		"sudo cat /etc/polkit-1/rules.d/49-admin-is-root.rules"
+elif have pkexec; then
+	line bad "Pop up admin windows accept your login password" \
+		"the plan wants them to ask the admin password" \
+		"sudo ls /etc/polkit-1/rules.d"
+fi
+
 if (( ROOT_OK )); then
 	NOPASS="$(root grep -rhs 'NOPASSWD' /etc/sudoers /etc/sudoers.d 2>/dev/null | grep -v '^\s*#' || true)"
 	if [[ -z "$NOPASS" ]]; then
 		line ok "Every admin action asks for your password" "" "sudo grep -r NOPASSWD /etc/sudoers.d"
 	elif grep -qE 'NOPASSWD: *ALL' <<< "$NOPASS"; then
 		if (( IN_VM )) && root test -f /etc/sudoers.d/99-vm-test; then
-			line look "Admin rights need no password (the VM test rule, never written on a real PC)" \
-				"the hands off test needs it; on your real PC this line must not appear" \
+			line look "Admin rights need no password while the VM test runs (never on a real PC)" \
+				"the hands off test needs it, and it is gone once the run ends; on your real PC this line must not appear" \
 				"sudo cat /etc/sudoers.d/99-vm-test"
 		else
 			line bad "Some account has admin rights with no password at all" \

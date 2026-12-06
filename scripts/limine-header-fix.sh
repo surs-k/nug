@@ -59,6 +59,10 @@ MIDFILE="$ROOT/etc/machine-id"
 OS_NAME="Arch Linux"
 KERNEL_NAME="Linux"
 
+	# Ai - the spare kernel, linux-lts, sits right under the standard one
+	#      it is only written while its files are on the ESP
+SPARE_NAME="Linux LTS"
+
 
 #    Settings
 
@@ -243,6 +247,7 @@ BEGIN { zone = "hdr"; seen = 0; sz = "own" }
 			else                       zone = "rest"
 		} else if (zone == "os" && d == 2) {
 			if (tolower(nm) == tolower(kname))      sz = "skip"
+			else if (tolower(nm) == tolower(sname)) sz = "skip"
 			else if (nm == "Snapshots" && !keepsnap) sz = "skip"
 			else                                    sz = "keep"
 		}
@@ -430,6 +435,17 @@ check_conf() {
 		fi
 	fi
 
+	if grep -q 'boot():/vmlinuz-linux-lts' "$conf"; then
+		if [[ -f "$BOOT/vmlinuz-linux-lts" && -f "$BOOT/initramfs-linux-lts.img" ]]; then
+			row "spare kernel" "$SPARE_NAME  in the menu, files found"
+		else
+			row "spare kernel" "FAIL  $SPARE_NAME is in the menu but its files are not on the ESP"
+			bad=1
+		fi
+	elif [[ -f "$BOOT/vmlinuz-linux-lts" ]]; then
+		row "spare kernel" "warn  installed but not in the menu, run limine-header-fix"
+	fi
+
 	if (( bad == 0 )); then
 		row "result" "starts on its own"
 		return 0
@@ -495,6 +511,10 @@ MID=""
 SNAPTOOL=no
 [[ -x "$ROOT/usr/bin/limine-snapper-sync" ]] && SNAPTOOL=yes
 
+	# Ai - the flat shape has room for one entry only, so no spare there
+SPARE=no
+[[ -f "$BOOT/vmlinuz-linux-lts" && -f "$BOOT/initramfs-linux-lts.img" ]] && SPARE=yes
+
 
 ## Split
 
@@ -512,7 +532,7 @@ KEEPSNAP=0
 [[ "$SNAPTOOL" == yes ]] && KEEPSNAP=1
 
 if [[ -f "$CONF" ]]; then
-	awk -v osname="$OS_NAME" -v kname="$KERNEL_NAME" -v keepsnap="$KEEPSNAP" \
+	awk -v osname="$OS_NAME" -v kname="$KERNEL_NAME" -v sname="$SPARE_NAME" -v keepsnap="$KEEPSNAP" \
 		-v hdrfile="$WORK/hdr" -v keepfile="$WORK/keep" -v restfile="$WORK/rest" \
 		"$SPLIT_AWK" "$CONF"
 fi
@@ -548,12 +568,12 @@ fi
 	#      flat is the escape hatch, one bootable entry and nothing under it
 
 kernel_lines() {
-	local pad=$1
+	local pad=$1 kern=${2:-linux}
 	printf '%sprotocol: linux\n' "$pad"
-	printf '%spath: boot():/vmlinuz-linux\n' "$pad"
+	printf '%spath: boot():/vmlinuz-%s\n' "$pad" "$kern"
 	[[ -f "$BOOT/intel-ucode.img" ]] && printf '%smodule_path: boot():/intel-ucode.img\n' "$pad"
 	[[ -f "$BOOT/amd-ucode.img" ]]   && printf '%smodule_path: boot():/amd-ucode.img\n' "$pad"
-	printf '%smodule_path: boot():/initramfs-linux.img\n' "$pad"
+	printf '%smodule_path: boot():/initramfs-%s.img\n' "$pad" "$kern"
 	printf '%scmdline: %s\n' "$pad" "$CMDLINE"
 }
 
@@ -571,6 +591,10 @@ kernel_lines() {
 		[[ -n "$MID" ]] && printf '    comment: machine-id=%s\n' "$MID"
 		printf '    //%s\n' "$KERNEL_NAME"
 		kernel_lines '        '
+		if [[ "$SPARE" == yes ]]; then
+			printf '    //%s\n' "$SPARE_NAME"
+			kernel_lines '        ' linux-lts
+		fi
 		[[ -n "$KEEP" ]] && printf '%s\n' "$KEEP"
 	else
 		printf '/%s\n' "$OS_NAME"

@@ -156,28 +156,76 @@ require_disk "$DATA_DISK"
 
 ## Passwords
 
+	# Ai - three secrets, each with one job
+	#      spare passphrase  long, on paper, opens the disks if the chip ever
+	#                        refuses, a firmware update for example
+	#      PIN               short, opens the disk with the chip at start,
+	#                        and is your login and lock screen password
+	#      admin password    long, asked for every system change, in the
+	#                        terminal and in pop up windows, never the PIN
+	#      none of them is ever written to a file, only into the disk
+	#      header, the chip and the password database
+	#      the VM test uses fixed test values from vm-answers.conf
+
+	# Ai - the chip refuses after a few wrong PINs, so a short PIN is safe
+	#      there, and a lock screen that only takes the PIN on this PC is the
+	#      same trade the chip makes
+pin_ok() { (( ${#1} >= 8 )); }
+
+	# Ai - 15 characters, or 4 words, whichever you find easier to remember
+admin_ok() {
+	local words
+	words="$(wc -w <<< "$1")"
+	(( ${#1} >= 15 || words >= 4 ))
+}
+
 act_next big
 if [[ "$KEEP_DATA" == yes ]]; then
-	act_text "Set three passwords, each typed twice.
+	act_text "Set three secrets, each typed twice.
 
-The disk passphrase must be the one your data disk already has.
-The new system disk gets the same one."
+First the spare passphrase. It must be the one your data disk
+already has. Keep it on paper."
 else
-	act_text "Set three passwords, each typed twice.
+	act_text "Set three secrets, each typed twice.
 
-The disk passphrase unlocks both disks. You set it once."
+First the spare passphrase. It opens both disks if the chip ever
+refuses. Six random words is a good one. Keep it on paper."
 fi
 act_line ""
 
-LUKS_PASS="$(secret_twice 'Disk passphrase, both disks')"
+LUKS_PASS="$(secret_twice 'Spare passphrase, both disks')"
 
 act_next
+act_text "Your PIN, 8 characters or more.
 
-ROOT_PASS="$(secret_twice 'Root password')"
+It opens the disk at start and is your login and lock screen password."
+act_line ""
+
+if auto; then
+	PIN="$AUTO_PIN"
+else
+	while true; do
+		PIN="$(secret_twice 'PIN')"
+		pin_ok "$PIN" && [[ "$PIN" != "$LUKS_PASS" ]] && break
+		act_line "Use 8 characters or more, and not the spare passphrase."
+	done
+fi
 
 act_next
+act_text "Your admin password, 15 characters or 4 words or more.
 
-USER_PASS="$(secret_twice "Password for $USERNAME")"
+Asked for every change to the system. Not the same as the PIN."
+act_line ""
+
+if auto; then
+	ADMIN_PASS="$AUTO_ADMIN"
+else
+	while true; do
+		ADMIN_PASS="$(secret_twice 'Admin password')"
+		admin_ok "$ADMIN_PASS" && [[ "$ADMIN_PASS" != "$PIN" ]] && break
+		act_line "Use 15 characters or 4 words or more, and not the PIN."
+	done
+fi
 
 act_close
 
@@ -433,9 +481,11 @@ pacstrap_retry() {
 	done
 }
 
-pacstrap_retry base linux linux-firmware intel-ucode
+	# Ai - linux-lts is the spare kernel, its own entry in the start menu
+	#      an update that breaks the standard kernel rarely breaks both
+pacstrap_retry base linux linux-lts linux-firmware intel-ucode
 
-pacstrap_retry btrfs-progs cryptsetup networkmanager sudo base-devel git
+pacstrap_retry btrfs-progs cryptsetup networkmanager sudo polkit base-devel git
 
 pacstrap_retry zram-generator snapper snap-pac tpm2-tools
 
@@ -516,7 +566,9 @@ section "Users"
 
 ## Root
 
-printf 'root:%s\n' "$ROOT_PASS" | arch-chroot /mnt chpasswd
+	# Ai - root's password is the admin password, because sudo and the pop
+	#      up windows both ask for root's password, see Sudo and Polkit below
+printf 'root:%s\n' "$ADMIN_PASS" | arch-chroot /mnt chpasswd
 
 
 ## User
@@ -525,20 +577,38 @@ if ! arch-chroot /mnt id -u "$USERNAME" &>/dev/null; then
 	arch-chroot /mnt useradd -m -G wheel "$USERNAME"
 fi
 
-printf '%s:%s\n' "$USERNAME" "$USER_PASS" | arch-chroot /mnt chpasswd
+	# Ai - the PIN is the login and lock screen password
+printf '%s:%s\n' "$USERNAME" "$PIN" | arch-chroot /mnt chpasswd
 
-unset ROOT_PASS USER_PASS
+unset ADMIN_PASS
 
 
 ## Sudo
 
 	# Ai - lecture never, the first sudo of the run otherwise prints a paragraph
 	#      of advice in the middle of the question block
+	#      rootpw makes sudo ask the admin password, never the PIN, so knowing
+	#      the PIN is not enough to change the system
+	#      timestamp_timeout 5 remembers it five minutes, per terminal
 	#      proven with visudo before it counts, a broken file here disables sudo
-printf '%%wheel ALL=(ALL:ALL) ALL\nDefaults lecture = never\n' > /mnt/etc/sudoers.d/10-wheel
+printf '%%wheel ALL=(ALL:ALL) ALL\nDefaults lecture = never\nDefaults rootpw\nDefaults timestamp_timeout = 5\n' > /mnt/etc/sudoers.d/10-wheel
 chmod 440 /mnt/etc/sudoers.d/10-wheel
 
 run "check sudo rules" arch-chroot /mnt visudo -c -f /etc/sudoers.d/10-wheel
+
+
+## Polkit
+
+	# Ai - the pop up windows that ask for admin rights ask for root too, so
+	#      they also want the admin password
+	#      49 is read before Arch's own 50-default, which would ask the PIN
+cat > /mnt/etc/polkit-1/rules.d/49-admin-is-root.rules << 'POLKITEOF'
+// Admin rights ask for root's password, the admin password, never the PIN.
+polkit.addAdminRule(function(action, subject) {
+	return ["unix-user:root"];
+});
+POLKITEOF
+chmod 644 /mnt/etc/polkit-1/rules.d/49-admin-is-root.rules
 
 
 ## Handsoff
@@ -547,12 +617,15 @@ run "check sudo rules" arch-chroot /mnt visudo -c -f /etc/sudoers.d/10-wheel
 	#      the stages after the reboot need sudo with nobody there to type, and
 	#      something has to start them, so the test VM gets a no password rule
 	#      and a service that carries the run on at every boot until it is done
+	#      the rule waits in /etc/rebuild-vm-test.sudoers and is in force only
+	#      while that service runs, so after the boot step sudo asks for the
+	#      password, the same as on the real PC
 	#      both are refused outside a VM, and the verify report calls them out
 if auto; then
-	printf '%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "$USERNAME" > /mnt/etc/sudoers.d/99-vm-test
-	chmod 440 /mnt/etc/sudoers.d/99-vm-test
+	printf '%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "$USERNAME" > /mnt/etc/rebuild-vm-test.sudoers
+	chmod 440 /mnt/etc/rebuild-vm-test.sudoers
 
-	run "check test sudo rule" arch-chroot /mnt visudo -c -f /etc/sudoers.d/99-vm-test
+	run "check test sudo rule" arch-chroot /mnt visudo -c -f /etc/rebuild-vm-test.sudoers
 
 	cat > /mnt/etc/systemd/system/rebuild-vm-test.service << UNITEOF
 [Unit]
@@ -567,7 +640,9 @@ User=$USERNAME
 WorkingDirectory=/home/$USERNAME
 Environment=HOME=/home/$USERNAME
 Environment=TERM=dumb
+ExecStartPre=+/usr/bin/install -m 440 -o root -g root /etc/rebuild-vm-test.sudoers /etc/sudoers.d/99-vm-test
 ExecStart=/usr/bin/bash /home/$USERNAME/rebuild/scripts/vm-guest.sh
+ExecStopPost=+/usr/bin/rm -f /etc/sudoers.d/99-vm-test
 StandardInput=null
 StandardOutput=tty
 StandardError=tty
@@ -579,6 +654,15 @@ WantedBy=multi-user.target
 UNITEOF
 
 	run "enable test runner" arch-chroot /mnt systemctl enable rebuild-vm-test.service
+
+		# Ai - the serial line is the test runner's, a login prompt there would
+		#      hang it up mid report, the screen keeps its own login
+	run "keep serial for the test" arch-chroot /mnt systemctl mask serial-getty@ttyS0.service
+
+		# Ai - the guest agent lets the host run a command in the VM and read
+		#      what it said, over a private port, with no network and no login
+		#      dream-vm.sh inside uses it; the test still runs without it
+	soft "add guest agent" pacstrap_retry qemu-guest-agent
 fi
 
 
@@ -626,6 +710,12 @@ fi
 
 ## Setup
 
+	# Ai - VM test only, the start screen is also sent down the serial line,
+	#      so vm-test.sh can see the PIN question and type the test PIN
+	#      the screen stays the main console, the question shows on both
+VM_CONSOLE=""
+auto && VM_CONSOLE=" console=ttyS0,115200 console=tty0"
+
 cat > /mnt/root/_setup.sh << CHROOTEOF
 set -euo pipefail
 
@@ -671,24 +761,10 @@ LUKS_UUID=\$(blkid -s UUID -o value $SYS_ROOT)
 systemd-machine-id-setup
 
 
-	# Ai - the TPM is enrolled here, not later
-	#      this is the only point in the whole run where the passphrase is
-	#      already in hand, so nothing has to stop and ask for it
-	#      a mismatch later just falls back to the passphrase prompt, which is a
-	#      safe failure rather than a lockout, and the passphrase slot always stays
-if [[ -e /dev/tpmrm0 ]]; then
-	systemd-cryptenroll --unlock-key-file=/run/rebuild.key \\
-		--tpm2-device=auto --tpm2-pcrs=7 $SYS_ROOT \\
-		&& echo "TPM enrolled" \\
-		|| echo "TPM enrolment failed, the passphrase still works"
-else
-	echo "no TPM device, skipping"
-fi
-
 	# Ai - /@ with the slash, the snapshot tool only recognises that spelling
 	#      subvol=@ and subvol=/@ mount the same thing
-printf 'rd.luks.name=%s=cryptsystem root=/dev/mapper/cryptsystem rootflags=subvol=/@ rw\n' \\
-	"\$LUKS_UUID" > /etc/kernel/cmdline
+printf 'rd.luks.name=%s=cryptsystem root=/dev/mapper/cryptsystem rootflags=subvol=/@ rw%s\n' \\
+	"\$LUKS_UUID" "$VM_CONSOLE" > /etc/kernel/cmdline
 
 	# Ai - the boot menu is not written here any more
 	#      the Menu block below writes it with the same tool 10-base installs
@@ -700,6 +776,40 @@ CHROOTEOF
 arch-chroot /mnt bash /root/_setup.sh
 
 rm -f /mnt/root/_setup.sh
+
+
+## Chip
+
+	# Ai - the chip is paired here, while the passphrase is already in hand
+	#      the chip only gives the key out for the right PIN, and only while
+	#      the start area measures the same (PCR 7, the Secure Boot state)
+	#      too many wrong PINs and the chip locks for a while, that is what
+	#      makes a short PIN safe
+	#      if this fails the passphrase still opens the disk at start, a safe
+	#      failure, and the verify report says the chip is not paired
+	#      the PIN goes in through the environment, never on the command line,
+	#      which anyone on the machine can read
+if [[ -e /dev/tpmrm0 ]]; then
+	keyguard
+		# Ai - run inside the new system, the live ISO may lack the chip's
+		#      libraries, and arch-chroot shares /run, where the key file is
+		#      a failure prints what the tool said, it never echoes the PIN
+	export NEWPIN="$PIN"
+	if ENROLL_OUT="$(arch-chroot /mnt systemd-cryptenroll \
+		--unlock-key-file="$KEYTMP" \
+		--tpm2-device=auto --tpm2-pcrs=7 --tpm2-with-pin=yes \
+		"$SYS_ROOT" 2>&1)"; then
+		note "chip paired with your PIN"
+	else
+		flag "the chip did not pair, the spare passphrase still opens the disk"
+		while IFS= read -r l; do flag "  cryptenroll: $l"; done <<< "$(head -n 6 <<< "$ENROLL_OUT")"
+	fi
+	unset NEWPIN ENROLL_OUT
+else
+	flag "no TPM chip found, the disk will ask for the spare passphrase at every start"
+fi
+
+unset PIN
 
 	# Ai - shred overwrites disk blocks, and tmpfs has none
 	#      what actually protects the key is that it only ever lived in RAM
@@ -795,6 +905,9 @@ check "menu tool copied"  test -x /mnt/usr/local/bin/limine-header-fix
 check "menu settings"     test -f /mnt/etc/rebuild-boot.conf
 check "kernel present"   test -f /mnt/boot/vmlinuz-linux
 check "initramfs present" test -f /mnt/boot/initramfs-linux.img
+check "spare kernel"      test -f /mnt/boot/vmlinuz-linux-lts
+check "spare initramfs"   test -f /mnt/boot/initramfs-linux-lts.img
+check "spare in menu"     grep -q 'vmlinuz-linux-lts' /mnt/boot/limine.conf
 check "microcode present" test -f /mnt/boot/intel-ucode.img
 check "cmdline has luks"  grep -q 'rd.luks.name=' /mnt/boot/limine.conf
 check "cmdline names /@"  grep -q 'rootflags=subvol=/@' /mnt/etc/kernel/cmdline
@@ -805,6 +918,16 @@ check "deploy hook"      test -f /mnt/etc/pacman.d/hooks/99-limine-deploy.hook
 check "efi binary"       test -f /mnt/boot/EFI/limine/limine_x64.efi
 check "fallback binary"  test -f /mnt/boot/EFI/BOOT/BOOTX64.EFI
 check "crypttab"         grep -q cryptdata /mnt/etc/crypttab
+check "sudo asks admin"  grep -q '^Defaults rootpw' /mnt/etc/sudoers.d/10-wheel
+check "popups ask admin" test -f /mnt/etc/polkit-1/rules.d/49-admin-is-root.rules
+chip_has_pin() {
+	local dump
+		# Ai - the header's own data, the printed dump does not always spell
+		#      out the PIN setting
+	dump="$(cryptsetup luksDump --dump-json-metadata "$SYS_ROOT" 2>&1)"
+	grep -qE '"tpm2-pin": *true' <<< "$dump"
+}
+[[ -e /dev/tpmrm0 ]] && check "chip wants the PIN" chip_has_pin
 check "repo copied"      test -f "/mnt/home/$USERNAME/rebuild/scripts/run.sh"
 
 verify_done

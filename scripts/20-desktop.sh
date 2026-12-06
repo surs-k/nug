@@ -60,7 +60,7 @@ if contains "$PCI" "NVIDIA" || contains "$PCI" "nVidia" || contains "$VENDORS" "
 
 	note "NVIDIA detected"
 
-	pac nvidia-open-dkms nvidia-utils linux-headers
+	pac nvidia-open-dkms nvidia-utils linux-headers linux-lts-headers
 
 	$SUDO sed -i 's/^MODULES=.*/MODULES=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)/' \
 		/etc/mkinitcpio.conf
