@@ -17,11 +17,13 @@ source "$(dirname "$(readlink -f "$0")")/00-lib.sh"
 
 MODE=resume
 TARGET=""
+UNTIL=""
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--from)  MODE=from;  TARGET="${2:-}"; shift 2 ;;
 		--only)  MODE=only;  TARGET="${2:-}"; shift 2 ;;
+		--until) UNTIL="${2:-}"; shift 2 ;;
 		--retry) MODE=retry; shift ;;
 		--all)   MODE=all;   shift ;;
 		--list)  MODE=list;  shift ;;
@@ -34,6 +36,7 @@ while [[ $# -gt 0 ]]; do
   rebuild                    carry on from the first unfinished stage
   rebuild --from 50-bkp-net  start there and run everything after it
   rebuild --only 30-security just that one stage
+  rebuild --until 20-desktop carry on, but stop after that stage
   rebuild --retry            re-run every stage that reported a problem
   rebuild --all              start over from the beginning
   rebuild --list             show what is done and what is not
@@ -201,6 +204,13 @@ case "$MODE" in
 		: > "$FAILLOG" ;;
 
 esac
+
+	# Ai - --until stops the run after that stage, the ones after it wait for
+	#      a later run; the VM test uses it to prove one step without the rest
+if [[ -n "$UNTIL" ]]; then
+	valid_stage "$UNTIL" || { printf 'Not a stage: %s\n' "$UNTIL" >&2; exit 1; }
+	note "stopping after $UNTIL"
+fi
 
 
 
@@ -512,7 +522,15 @@ blocked_by() {
 	return 1
 }
 
+PREV=""
+
 for s in "${STAGES[@]}"; do
+
+	if [[ -n "$UNTIL" && "$PREV" == "$UNTIL" ]]; then
+		note "stopped after $UNTIL, as asked: $s and the stages after it did not run"
+		break
+	fi
+	PREV=$s
 
 	if stage_is_done "$s"; then
 		printf '  %s[ok]%s   %s already done\n' "$C_OK" "$C_OFF" "$s"
@@ -582,6 +600,10 @@ if (( DID == 0 )); then
 	printf '  Nothing left to do.\n\n'
 else
 	printf '  Finished %s stage(s).\n\n' "$DID"
+fi
+
+if [[ -n "$UNTIL" ]]; then
+	printf '  Stopped after %s, as asked. For the rest:   rebuild\n\n' "$UNTIL"
 fi
 
 if [[ -n "${BROKEN//[[:space:]]/}" ]]; then

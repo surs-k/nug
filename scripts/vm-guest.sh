@@ -115,7 +115,12 @@ export REBUILD_AUTO=1
 
 	# Ai - run.sh restarts the VM itself where a stage needs it, and this
 	#      script simply starts again on the next boot
-bash "$HERE/run.sh"
+	# Ai - vm-test.sh run --until STAGE: the stages stop after that one; it is
+	#      asked again at every boot, so the restart part way keeps the limit
+UNTIL="$(curl -fsS --max-time 5 "$HOST/until" 2>/dev/null || true)"
+[[ "$UNTIL" =~ ^[0-9]{2}-[a-z-]+$ ]] || UNTIL=""
+
+bash "$HERE/run.sh" ${UNTIL:+--until "$UNTIL"}
 RC=$?
 
 	# Ai - 75 is run.sh saying it asked for a restart, the next boot carries on

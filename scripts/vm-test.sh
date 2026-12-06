@@ -11,6 +11,9 @@
 	#                          install, then only test the first boot: chip and
 	#                          PIN, spare kernel, PIN login, admin password
 	#      vm-test.sh again    after a fix: boot the same VM and carry the stages on
+	#      vm-test.sh run --until 20-desktop
+	#                          install, run the stages up to that one only, then
+	#                          the report; also works with again
 	#      vm-test.sh probe F  boot the VM, run script file F inside it, print what it says
 	#      vm-test.sh probe F --wrong-pin
 	#                          the same, typing one wrong PIN at start first
@@ -42,6 +45,7 @@ ISO="${VM_ISO:-}"
 ANSWERS="${VM_ANSWERS:-$SCRIPTS/vm-answers.conf}"
 DESKTOPS=""
 KEEP=0
+UNTIL=""
 GL=1
 FIRSTBOOT=0
 WRONG_PIN=0
@@ -57,6 +61,7 @@ while [[ $# -gt 0 ]]; do
 		--first-boot) FIRSTBOOT=1; shift ;;
 		--no-gl)    GL=0; shift ;;
 		--wrong-pin) WRONG_PIN=1; shift ;;
+		--until)    UNTIL="${2:-}"; shift 2 ;;
 		-*) printf 'Unknown option: %s\n' "$1" >&2; exit 1 ;;
 		*)  PROBE_FILE="$1"; shift ;;
 	esac
@@ -64,6 +69,11 @@ done
 
 say()  { printf '\n  %s\n' "$*"; }
 die()  { printf '\n  %s\n\n' "$*" >&2; exit 1; }
+
+	# Ai - --until takes a stage name, the same as its file in scripts
+if [[ -n "$UNTIL" ]] && ! [[ "$UNTIL" =~ ^[0-9]{2}-[a-z-]+$ && -f "$SCRIPTS/$UNTIL.sh" ]]; then
+	die "Not a stage: $UNTIL   (for example: --until 20-desktop)"
+fi
 
 
 #    Parts
@@ -398,7 +408,8 @@ AUTOEOF
 serve_repo() {
 	mkdir -p "$DIR/www"
 	tar -C "$REPO" --exclude=.git -cf "$DIR/www/repo.tar" . || die "Could not pack the repo."
-	rm -f "$DIR/www/again" "$DIR/www/firstboot"
+	rm -f "$DIR/www/again" "$DIR/www/firstboot" "$DIR/www/until"
+	[[ -n "$UNTIL" ]] && printf '%s' "$UNTIL" > "$DIR/www/until"
 	[[ "${1:-}" == again ]] && date +%s > "$DIR/www/again"
 	(( FIRSTBOOT )) && date +%s > "$DIR/www/firstboot"
 	( cd "$DIR/www" && exec python3 -m http.server 8377 --bind 127.0.0.1 > "$DIR/http.log" 2>&1 ) &
@@ -439,7 +450,11 @@ cmd_probe() {
 run_stages() {
 	local rc
 
-	say "Part 2 of 2: starting the installed system and running every stage (up to $RUN_LIMIT minutes)"
+	if [[ -n "$UNTIL" ]]; then
+		say "Part 2 of 2: starting the installed system and running the stages up to $UNTIL (up to $RUN_LIMIT minutes)"
+	else
+		say "Part 2 of 2: starting the installed system and running every stage (up to $RUN_LIMIT minutes)"
+	fi
 
 	serve_repo "${1:-}"
 	start_tpm
