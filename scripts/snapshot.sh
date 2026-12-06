@@ -9,7 +9,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$REPO/STATE.md"
 
 sec() { printf '\n## %s\n\n' "$1" >> "$OUT"; }
-blk() { printf '```\n' >> "$OUT"; cat >> "$OUT"; printf '```\n' >> "$OUT"; }
+blk() { { printf '```\n'; cat; printf '```\n'; } >> "$OUT"; }
 
 printf '# STATE\n\nGenerated: %s\n' "$(date +%F)" > "$OUT"
 
@@ -44,6 +44,7 @@ sec "Enabled user services"
 systemctl --user list-unit-files --state=enabled --type=service --no-legend 2>/dev/null | awk '{print $1}' | blk
 
 sec "Config folders in ~/.config (names only)"
+# shellcheck disable=SC2012  # folder names, listed for reading
 ls -1 "$HOME/.config" | blk
 
 sec "Kernel parameters (no UUIDs)"

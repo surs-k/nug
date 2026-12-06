@@ -93,7 +93,7 @@ look() {
 ## Changed
 
 what_changed() {
-	local k before now label when
+	local k before now when
 	local -a out=()
 	if [[ ! -f "$NOTE" ]]; then
 		printf 'The chip opened your disk this start.\n'
@@ -158,11 +158,11 @@ repair_window() {
 		zenity --error --no-markup --width=400 --title="Not yet" --text="$problem Try again."
 	done
 	if printf '%s\n%s\n' "$pass" "$pin" | pkexec /usr/local/bin/chip-check --repair; then
-		pass= pin= pin2=
+		pass='' pin='' pin2=''
 		zenity --info --no-markup --width=400 --title="Chip re-paired" \
 			--text="Done. The next start asks only your PIN."
 	else
-		pass= pin= pin2=
+		pass='' pin='' pin2=''
 		zenity --error --no-markup --width=420 --title="Not re-paired" \
 			--text="Re-pairing did not work, most often a mistyped spare passphrase. Nothing changed: the spare passphrase still opens your disk, and the question comes back at the next start."
 	fi
@@ -170,8 +170,8 @@ repair_window() {
 
 	# Ai - once per start: a second login the same start does not ask again
 ask() {
-	local i boot seen
-	for i in $(seq 1 30); do
+	local boot seen
+	for _ in $(seq 1 30); do
 		systemctl is-active --quiet chip-check.service && break
 		sleep 2
 	done
@@ -220,7 +220,7 @@ repair() {
 	PASSWORD="$pass" NEWPIN="$pin" systemd-cryptenroll --wipe-slot=tpm2 \
 		--tpm2-device=auto --tpm2-pcrs=7 --tpm2-with-pin=yes "$d"
 	rc=$?
-	pass= pin=
+	pass='' pin=''
 	if (( rc == 0 )); then
 		mkdir -p "$NOTE_DIR"
 		: > "$DONE"

@@ -71,6 +71,7 @@ virt() {
 		dev="$(basename "$(readlink -f "/sys/class/drm/${s%%-*}/device")")"
 		[[ -e "/dev/dri/by-path/pci-$dev-render" ]] && { render="/dev/dri/by-path/pci-$dev-render"; break; }
 	done
+	# shellcheck disable=SC2012  # device names, the first one
 	[[ -e "$render" ]] || render="$(ls /dev/dri/renderD* 2>/dev/null | head -n1)"
 		# Ai - the VM's screen takes the shape of your largest screen, so full
 		#      screen in virt-manager fills it with no bars at the sides

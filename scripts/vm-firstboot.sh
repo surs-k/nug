@@ -28,6 +28,7 @@ DEV=/dev/disk/by-partlabel/cryptsystem
 mkdir -p "$HOME/.rebuild"
 
 	# Ai - the answers file is shell, the same one the install read
+# shellcheck source=/dev/null  # the answers file is made at install time
 val() { ( source "$CFG"; printf '%s' "${!1:-}" ); }
 
 PIN="$(val AUTO_PIN)"
@@ -68,7 +69,8 @@ tty_as() {
 	if [[ "$who" == "$USER" ]]; then
 		script -qec "$*" /dev/null < "$fifo" > /tmp/fb-tty.out 2>&1
 	else
-		sudo -n -u "$who" script -qec "$*" /dev/null < "$fifo" > /tmp/fb-tty.out 2>&1
+			# Ai - the braces keep the redirects with this user, only script runs as $who
+		{ sudo -n -u "$who" script -qec "$*" /dev/null; } < "$fifo" > /tmp/fb-tty.out 2>&1
 	fi
 	rc=$?
 	wait
@@ -132,8 +134,8 @@ else
 	res FAIL "the spare kernel started where the standard one should"
 fi
 
-MENU="$(sudo -n /usr/local/bin/limine-header-fix --check 2>&1)"
-if [[ $? -eq 0 ]] && grep -q 'spare kernel *Linux LTS *in the menu, files found' <<< "$MENU"; then
+if MENU="$(sudo -n /usr/local/bin/limine-header-fix --check 2>&1)" \
+	&& grep -q 'spare kernel *Linux LTS *in the menu, files found' <<< "$MENU"; then
 	res ok "the start menu starts on its own and lists the spare kernel"
 else
 	res FAIL "the start menu check failed"
@@ -206,7 +208,7 @@ else
 	res ok "sudo refuses the PIN"
 fi
 
-cd /tmp
+cd /tmp || res FAIL "could not go to /tmp"
 	# Ai - pkexec's own text prompt cannot finish here, with or without the
 	#      rule polkit 128 answers it "No session for cookie", so typing the
 	#      password into a real pop up waits for the desktop, slice 3
@@ -223,7 +225,7 @@ else
 	res FAIL "pop up admin does not ask for root"
 	tr -d '\r' < /tmp/fb-tty.out | grep -v '^\s*$' | head -n 6 | sed 's/^/          pkexec said: /' | tee -a "$RES"
 fi
-cd "$HOME"
+cd "$HOME" || res FAIL "could not go back home"
 
 sudo -n userdel -r rbprobe > /dev/null 2>&1
 rm -f /tmp/fb-tty.out

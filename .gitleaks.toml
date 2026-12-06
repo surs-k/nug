@@ -1,0 +1,13 @@
+# Settings for gitleaks: all of its own rules, plus one exception.
+
+[extend]
+useDefault = true
+
+# 60-uprefs.sh pins the signing keys that check the 1Password and Mullvad
+# Browser downloads, by their fingerprints. A fingerprint is public, not a
+# secret, but its name ends in _KEY, so gitleaks's generic rule flags it.
+[[allowlists]]
+description = "Public signing-key fingerprints in 60-uprefs.sh"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''^\s*(OP|MB)_KEY=["']?[0-9A-Fa-f]{40}["']?\s*$''']

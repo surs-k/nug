@@ -414,6 +414,7 @@ for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
 	if grep -q 'rebuild-health.sh' "$rc"; then
 		note "greeting already in $(basename "$rc")"
 	else
+		# shellcheck disable=SC2016  # $HOME is for the shell that reads this line later
 		printf '\n[[ -f "$HOME/.config/rebuild-health.sh" ]] && source "$HOME/.config/rebuild-health.sh"\n' >> "$rc"
 		note "greeting added to $(basename "$rc")"
 	fi

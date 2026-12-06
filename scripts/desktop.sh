@@ -32,6 +32,7 @@ dream|Dream (unfinished)|-|your own shell on Hyprland, a first draft, not polish
 	#      a snapshot is taken first and "desktop back" returns to it
 	#      name | label | where it comes from | how it installs | what it is like
 	#      $SRC is a scratch folder for the download, removed again on back
+# shellcheck disable=SC2016  # $SRC is filled in later, when a setup runs
 SETUPS='
 end4|illogical-impulse|https://github.com/end-4/dots-hyprland|git clone --depth 1 https://github.com/end-4/dots-hyprland "$SRC" && cd "$SRC" && ./setup install|by end-4: Quickshell widgets, colours taken from the wallpaper, an overview of all windows
 ml4w|ML4W|https://github.com/mylinuxforwork/dotfiles|bash <(curl -s https://ml4w.com/os/stable)|full desktop with its own settings apps, colours taken from the wallpaper
@@ -366,7 +367,7 @@ etc_to_undo() {
 }
 
 cmd_back() {
-	local n label rel num old cur list repo aur p inc=() ex=() k rc
+	local n label rel num old cur list repo aur p ex=() k rc
 
 	trying || { printf 'No trial is running. Nothing to go back from.\n'; return 0; }
 	[[ $EUID -ne 0 ]] || { printf 'Run this as yourself, not as root.\n' >&2; return 1; }

@@ -38,6 +38,7 @@ unset _f
 	#      stacks and guides live, and the stage is the file name
 SCRIPTS="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 
+# shellcheck disable=SC2034  # read where this file is sourced
 REPO="$(dirname "$SCRIPTS")"
 
 STAGE="${STAGE:-$(basename "$0" .sh)}"
@@ -498,7 +499,7 @@ WHY=""
 	#      the count can
 spin() {
 	local label=$1; shift
-	local frames='|/-\' i=0 pid start=$SECONDS rc=0
+	local frames="|/-\\" i=0 pid start=$SECONDS rc=0
 
 	"$@" >&3 2>&1 &
 	pid=$!
@@ -911,16 +912,21 @@ require_stage() {
 	#      overwritten by the config file, never by the environment
 HOSTNAME="CHANGEME"
 USERNAME="CHANGEME"
+# shellcheck disable=SC2034  # read where this file is sourced
 KEYMAP="colemak"
+# shellcheck disable=SC2034  # read where this file is sourced
 TIMEZONE="America/New_York"
+# shellcheck disable=SC2034  # read where this file is sourced
 LOCALE="en_US.UTF-8"
 RETRY_LIMIT=10
+# shellcheck disable=SC2034  # read where this file is sourced
 TUNNEL_MTU=1420
 
 	# Ai - seconds the boot menu shows before starting on its own
 	#      three while the nested menu was unproven, one now that it has started
 	#      Linux on its own on the real machine
 	#      an arrow key still stops the count, it is just a smaller window
+# shellcheck disable=SC2034  # read where this file is sourced
 LIMINE_TIMEOUT=1
 
 
@@ -936,11 +942,14 @@ AUTO=0
 AUTO_PASS="vm-spare-passphrase-7731"
 	# Ai - the VM test PIN is digits only, so it types the same on any
 	#      keyboard layout, the VM console uses colemak
+# shellcheck disable=SC2034  # read where this file is sourced
 AUTO_PIN="13572468"
+# shellcheck disable=SC2034  # read where this file is sourced
 AUTO_ADMIN="rebuild vm admin test"
 AUTO_SYSTEM_DISK="/dev/vda"
 AUTO_DATA_DISK="/dev/vdb"
 
+# shellcheck source=/dev/null  # the answers file is made at install time
 [[ -f "$CONFIG" ]] && source "$CONFIG"
 
 [[ "${REBUILD_AUTO:-0}" == 1 ]] && AUTO=1

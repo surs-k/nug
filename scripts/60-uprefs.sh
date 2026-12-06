@@ -15,7 +15,6 @@ sudo_keepalive
 require_stage 20-desktop
 
 LUA="$HOME/.config/hypr/hyprland.lua"
-BINDS="$HOME/.local/share/hypr/lua/key_binds.lua"
 MON="$HOME/.config/hypr/monitors.lua"
 
 [[ -f "$HOME/.local/share/hypr/hyde.lua" ]] \

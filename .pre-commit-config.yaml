@@ -1,0 +1,36 @@
+# Checks that run before each commit on your PC, and on GitHub after each
+# push (.github/workflows/checks.yml). The tools come from Arch's repo:
+#   sudo pacman -S --needed pre-commit shellcheck gitleaks
+#
+# Turn the checks on, once in each copy of the repo:   pre-commit install
+# Check every file now:                                pre-commit run --all-files
+# Look for secrets in the whole history:
+#   pre-commit run --hook-stage manual gitleaks-history --all-files
+#
+# Every check is "local" and "system": it runs the tool Arch installed, so no
+# check code is downloaded, and your PC and GitHub use the same tools.
+
+repos:
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: ShellCheck, mistakes in scripts
+        entry: shellcheck
+        language: system
+        types: [text]
+        # Every .sh file, and the Dream shell's commands, which have no .sh.
+        files: '\.sh$|^shell/(bin|session)/[^/.]+$'
+
+      - id: gitleaks
+        name: gitleaks, secrets in this commit
+        entry: gitleaks git --pre-commit --staged --redact --no-banner --verbose
+        language: system
+        pass_filenames: false
+
+      - id: gitleaks-history
+        name: gitleaks, secrets anywhere in the history
+        entry: gitleaks git --redact --no-banner --verbose
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [manual]

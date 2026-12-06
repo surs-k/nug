@@ -1,0 +1,40 @@
+# The same checks as before each commit, run by GitHub after each push, plus
+# a look for secrets in the whole history. The tools come from Arch's repo,
+# as on your PC. The VM test stays on your PC: GitHub's runners don't
+# support a VM inside them.
+
+name: checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 15
+    steps:
+      - name: Install the check tools from Arch's repo
+        run: pacman -Syu --noconfirm --needed git pre-commit shellcheck gitleaks
+
+      - name: Get the repo, with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The checks from before each commit, on every file
+        env:
+          # "Secrets in this commit" looks at staged changes; GitHub has none.
+          SKIP: gitleaks
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pre-commit run --all-files --show-diff-on-failure
+
+      - name: Secrets anywhere in the history
+        run: pre-commit run --hook-stage manual gitleaks-history --all-files

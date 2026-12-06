@@ -514,7 +514,7 @@ if systemctl --user is-active --quiet syncthing 2>/dev/null; then
 	line info "Syncthing is running" "it sends the folders you shared to your other devices" "systemctl --user status syncthing"
 fi
 
-ENABLED="$(systemctl list-unit-files --state=enabled --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -v '@\.service$' | wc -l)"
+ENABLED="$(systemctl list-unit-files --state=enabled --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -vc '@\.service$')"
 TIMERS="$(systemctl list-timers --all --no-legend 2>/dev/null | wc -l)"
 line info "$ENABLED service(s) start with the PC, $TIMERS timer(s) run things on a schedule" \
 	"this is the full list of what runs without you asking; read it once" \
@@ -539,7 +539,8 @@ if have flatpak; then
 			# Ai - Flathub marks an app verified when its own author publishes it
 		ASTREAM=/var/lib/flatpak/appstream/flathub/x86_64/active/appstream.xml.gz
 		if [[ -r "$ASTREAM" ]] && have python3; then
-			UNVER="$(python3 - "$ASTREAM" $APPS << 'PYEOF' 2>/dev/null
+			mapfile -t APP_IDS <<< "$APPS"
+			UNVER="$(python3 - "$ASTREAM" "${APP_IDS[@]}" << 'PYEOF' 2>/dev/null
 import gzip, re, sys
 want = set(sys.argv[2:])
 text = gzip.open(sys.argv[1], "rt", errors="replace").read()

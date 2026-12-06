@@ -211,8 +211,7 @@ start_tpm() {
 stop_all() {
 	if alive; then
 		mon system_powerdown
-		local i
-		for i in $(seq 1 30); do alive || break; sleep 1; done
+		for _ in $(seq 1 30); do alive || break; sleep 1; done
 		alive && kill "$(cat "$DIR/qemu.pid")" 2>/dev/null
 	fi
 	[[ -f "$DIR/tpm.pid" ]] && kill "$(cat "$DIR/tpm.pid")" 2>/dev/null
@@ -238,9 +237,9 @@ qemu_args() {
 		-drive "file=$DIR/system.qcow2,if=virtio,discard=unmap"
 		-drive "file=$DIR/data.qcow2,if=virtio,discard=unmap"
 		-drive "file=$DIR/backup.qcow2,if=virtio,discard=unmap"
-		-netdev user,id=n0 -device virtio-net-pci,netdev=n0
+		-netdev "user,id=n0" -device "virtio-net-pci,netdev=n0"
 		-chardev "socket,id=chrtpm,path=$DIR/tpm.sock"
-		-tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0
+		-tpmdev "emulator,id=tpm0,chardev=chrtpm" -device "tpm-tis,tpmdev=tpm0"
 		-device virtio-rng-pci
 		-monitor "unix:$DIR/mon.sock,server,nowait"
 		-pidfile "$DIR/qemu.pid"
@@ -252,11 +251,11 @@ qemu_args() {
 		none)   QARGS+=(-display none -device virtio-vga) ;;
 		window)
 			if (( GL )); then
-				QARGS+=(-display gtk,gl=on,grab-on-hover=on -device virtio-vga-gl,edid=off,xres=1280,yres=800)
+				QARGS+=(-display "gtk,gl=on,grab-on-hover=on" -device "virtio-vga-gl,edid=off,xres=1280,yres=800")
 			else
-				QARGS+=(-display gtk,grab-on-hover=on -device virtio-vga,edid=off,xres=1280,yres=800)
+				QARGS+=(-display "gtk,grab-on-hover=on" -device "virtio-vga,edid=off,xres=1280,yres=800")
 			fi
-			QARGS+=(-device qemu-xhci -device usb-tablet -audiodev none,id=a0) ;;
+			QARGS+=(-device qemu-xhci -device usb-tablet -audiodev "none,id=a0") ;;
 	esac
 }
 
@@ -391,8 +390,7 @@ AUTOEOF
 
 	grep -aq "ISO DONE rc=0" "$DIR/serial-1.log" || { stop_all; die "The disk install failed. Log: $DIR/serial-1.log"; }
 
-	local i
-	for i in $(seq 1 60); do alive || break; sleep 1; done
+	for _ in $(seq 1 60); do alive || break; sleep 1; done
 	alive && kill "$(cat "$DIR/qemu.pid")" 2>/dev/null
 	rm -f "$DIR/qemu.pid"
 	[[ -f "$DIR/tpm.pid" ]] && kill "$(cat "$DIR/tpm.pid")" 2>/dev/null
@@ -561,6 +559,7 @@ cmd_shot() {
 
 cmd_log() {
 	local f
+	# shellcheck disable=SC2012  # our own log names, newest first
 	f="$(ls -t "$DIR"/serial-*.log 2>/dev/null | head -n1)"
 	[[ -n "$f" ]] || die "No log yet."
 	tail -n 40 -f "$f"

@@ -1,0 +1,10 @@
+# Settings for ShellCheck, read by every run: before each commit, on GitHub,
+# and by hand. ShellCheck looks for this file in each script's folder and
+# the folders above it.
+
+# Follow the files a script sources (the shared 00-lib.sh, configs/*.conf),
+# so it sees the variables they set. Look for them next to the script, then
+# one folder up.
+external-sources=true
+source-path=SCRIPTDIR
+source-path=SCRIPTDIR/..

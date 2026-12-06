@@ -99,7 +99,8 @@ fi
 	#      lingering starts them for this user without anyone logged in
 sudo -n loginctl enable-linger "$USER"
 
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export XDG_RUNTIME_DIR
 
 for _ in $(seq 1 30); do
 	[[ -S "$XDG_RUNTIME_DIR/bus" ]] && break

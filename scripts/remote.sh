@@ -32,6 +32,7 @@ USAGEEOF
 
 	# Ai - over ssh there is no Hyprland variable, so the newest session is used
 if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+	# shellcheck disable=SC2012  # Hyprland's own instance names, newest first
 	SIG="$(ls -t "/run/user/$(id -u)/hypr" 2>/dev/null | head -n 1 || true)"
 	[[ -n "$SIG" ]] && export HYPRLAND_INSTANCE_SIGNATURE="$SIG"
 fi

@@ -112,6 +112,7 @@ fi
 	#      contents when it is expanded with a plus, so both are tracked here
 	#      the same number is also counted as a flat list, and the two have to
 	#      agree, so the answer does not depend on which way limine counts
+# shellcheck disable=SC2016  # an awk program: its $ belong to awk
 MENU_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 
@@ -224,6 +225,7 @@ END {
 	#      the Arch entry itself is always rebuilt from the real files, what is
 	#      kept is everything under it except the kernel, which is where the
 	#      snapshot tool writes its entries, plus any other top level entries
+# shellcheck disable=SC2016  # an awk program: its $ belong to awk
 SPLIT_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 
@@ -521,6 +523,7 @@ SPARE=no
 WORK="$(mktemp -d)"
 NEW="$(mktemp "$BOOT/.limine.conf.XXXXXX")"
 
+# shellcheck disable=SC2329  # the trap on the next line runs it
 cleanup_tmp() { rm -rf "$WORK"; rm -f "$NEW"; }
 trap cleanup_tmp EXIT
 
