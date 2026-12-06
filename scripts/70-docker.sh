@@ -158,7 +158,8 @@ section "Firewall"
 if [[ -x /usr/local/bin/ufw-docker ]]; then
 	note "ufw-docker already installed"
 else
-	run "fetch ufw-docker" $SUDO curl -fsSL -o /usr/local/bin/ufw-docker \
+	run "fetch ufw-docker" limited download ufw-docker \
+		$SUDO curl -fsSL "${CURL_LIMITS[@]}" -o /usr/local/bin/ufw-docker \
 		https://raw.githubusercontent.com/chaifeng/ufw-docker/master/ufw-docker
 	$SUDO chmod 755 /usr/local/bin/ufw-docker
 fi
@@ -281,7 +282,9 @@ pull_reason() {
 pull_images() {
 	local name=$1; shift
 
-	run "download $name" "$@" && return 0
+		# Ai - one try under the ceiling: trying again does not lift a
+		#      Docker Hub limit, switching the VPN server below does
+	LIMIT_TRIES=1 run "download $name" limited pull "$name" "$@" && return 0
 
 	contains "$(pull_reason)" "download limit" || return 1
 
@@ -291,7 +294,7 @@ pull_images() {
 	wait_for 60 mullvad_connected || true
 	wait_for 30 resolves || true
 
-	run "download $name again" "$@"
+	LIMIT_TRIES=1 run "download $name again" limited pull "$name" "$@"
 }
 
 stack_failed() {

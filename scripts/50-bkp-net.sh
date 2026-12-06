@@ -229,10 +229,12 @@ lss_installed() {
 lss_build() {
 	local dir
 	dir="$(mktemp -d)"
-	git clone -q https://aur.archlinux.org/limine-snapper-sync.git "$dir" \
+	limited download limine-snapper-sync \
+		git clone -q https://aur.archlinux.org/limine-snapper-sync.git "$dir" \
 		&& git -C "$dir" -c advice.detachedHead=false checkout -q "$LSS_COMMIT" \
 		&& printf '%s  %s\n' "$LSS_RECIPE_SHA" "$dir/PKGBUILD" | sha256sum -c --quiet \
-		&& ( cd "$dir" && makepkg -si --noconfirm --needed --rmdeps --cleanbuild )
+		&& ( cd "$dir" && limited build limine-snapper-sync \
+			makepkg -si --noconfirm --needed --rmdeps --cleanbuild )
 	local rc=$?
 	rm -rf "$dir"
 	return "$rc"

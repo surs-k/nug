@@ -600,6 +600,129 @@ soft() {
 }
 
 
+## Stall
+
+	# Ai - a download that stops moving never ends by itself: on 4 Dec a
+	#      vscodium build sat two hours on one, and the VM test waited with it
+	#      a transfer under 1 KB a second for a whole minute is cut off
+	#      git reads the two values below, curl takes them as flags, and the
+	#      curl inside makepkg gets them from a makepkg.conf made for the run
+	#      pacman has its own stall rule and is left alone
+STALL_BYTES=1024
+STALL_SECS=60
+export GIT_HTTP_LOW_SPEED_LIMIT=$STALL_BYTES GIT_HTTP_LOW_SPEED_TIME=$STALL_SECS
+CURL_LIMITS=(--connect-timeout 30 --speed-limit "$STALL_BYTES" --speed-time "$STALL_SECS")
+
+	# Ai - pointed at another file, makepkg skips its usual extras, so this
+	#      one loads them itself, then swaps only the web download lines
+	#      curl's own retries are left out, limited below does the retrying
+	#      yay and HyDE's installer call makepkg too, and they pass this on
+MAKEPKG_CONF="$(cd "$LOGDIR" && pwd)/makepkg.conf"
+export MAKEPKG_CONF
+cat > "$MAKEPKG_CONF" <<EOF
+source /etc/makepkg.conf
+for _c in /etc/makepkg.conf.d/*.conf; do
+	if [[ -r \$_c ]]; then source "\$_c"; fi
+done
+if [[ -r \${XDG_CONFIG_HOME:-\$HOME/.config}/pacman/makepkg.conf ]]; then
+	source "\${XDG_CONFIG_HOME:-\$HOME/.config}/pacman/makepkg.conf"
+elif [[ -r \$HOME/.makepkg.conf ]]; then
+	source "\$HOME/.makepkg.conf"
+fi
+_a=()
+for _d in "\${DLAGENTS[@]}"; do
+	case \$_d in
+		http::*|https::*)
+			_a+=("\${_d%%::*}::/usr/bin/curl -qgb \"\" -fLC - ${CURL_LIMITS[*]} -o %o %u") ;;
+		*)
+			_a+=("\$_d") ;;
+	esac
+done
+DLAGENTS=("\${_a[@]}")
+unset _a _c _d
+EOF
+
+
+## Limited
+
+	# Ai - every download and AUR build gets a ceiling and three tries
+	#      the stall rule above catches a download that stops moving, the
+	#      ceiling catches anything that runs far past its usual time
+	#      per try: download 10 minutes, pull (Flatpak, Docker) 20, build 30
+	#      a failed try waits 30 seconds, then 2 minutes, before the next
+	#      LIMIT_TRIES=1 in front keeps the ceiling but tries once, for a
+	#      caller that already has its own next step, like another name
+	#      each retry is one line on screen, naming what stopped and why
+	#      timeout cannot run a shell function, so this goes inside them
+	#      usage: limited download|pull|build name command...
+LIMIT_WAITS=(30 120)
+
+limited() {
+	local kind=$1 what=$2; shift 2
+	local tries=${LIMIT_TRIES:-3}
+	local ceiling n rc pid why stopped old_int
+
+	case "$kind" in
+		download) ceiling=10m ;;
+		pull)     ceiling=20m ;;
+		build)    ceiling=30m ;;
+		*)
+			printf 'limited: unknown kind %s\n' "$kind" >&2
+			return 2 ;;
+	esac
+
+		# Ai - timeout runs in its own process group, so it can stop the
+		#      whole build, curl and all, but the terminal's Ctrl+C no longer
+		#      reaches it, so Ctrl+C is passed on by hand and then stops the
+		#      stage as it always did
+		#      it is passed on as TERM: a command started in the background
+		#      begins with Ctrl+C switched off, and timeout keeps it off
+	old_int="$(trap -p INT)"
+
+	for (( n = 1; n <= tries; n++ )); do
+		rc=0
+		stopped=0
+		timeout --kill-after=30s "$ceiling" "$@" &
+		pid=$!
+		trap 'stopped=1; kill -TERM "$pid" 2>/dev/null' INT
+		wait "$pid" || rc=$?
+		while kill -0 "$pid" 2>/dev/null; do
+			wait "$pid" || rc=$?
+		done
+		eval "${old_int:-trap - INT}"
+
+			# Ai - in the stage itself, exit 130 is how its summary knows it
+			#      was Ctrl+C; inside a ( subshell ), dying of the same signal
+			#      makes the stage around it stop the way it always did
+		if (( stopped )); then
+			(( BASHPID == $$ )) && exit 130
+			kill -INT "$BASHPID"
+			return 130
+		fi
+
+		(( rc == 0 )) && return 0
+
+		case "$rc" in
+			124|137) why="ran past its $ceiling limit" ;;
+			*)       why="stopped with exit $rc" ;;
+		esac
+		printf 'LIMITED %s %s, try %s of %s: %s\n' "$what" "$why" "$n" "$tries" "$*" >&3
+
+		(( n == tries )) && break
+
+		printf '\r  %s[info]%s %s %s, try %s of %s, again in %ss\n' \
+			"$C_DIM" "$C_OFF" "$what" "$why" "$n" "$tries" "${LIMIT_WAITS[n-1]:-120}" >&4
+		sleep "${LIMIT_WAITS[n-1]:-120}"
+	done
+
+	if (( tries > 1 )); then
+		printf '\r  %s[info]%s %s %s, gave up after %s tries\n' \
+			"$C_DIM" "$C_OFF" "$what" "$why" "$tries" >&4
+	fi
+	return "$rc"
+}
+
+
 ## Report
 
 	# Ai - printed at the end of every stage and again at the end of the run
@@ -728,7 +851,7 @@ aur() {
 
 	WHY=""
 
-	yay -S --needed --noconfirm --answerdiff=None --answerclean=None \
+	limited build "$*" yay -S --needed --noconfirm --answerdiff=None --answerclean=None \
 		--answeredit=None --removemake "$@" 2> >(tee -a "$LOG" >&2) || rc=$?
 
 		# Ai - an AUR build that fails otherwise reaches the summary as the whole
@@ -744,7 +867,7 @@ aur() {
 flat() {
 	printf '\n  flatpak    %s\n\n' "$*"
 	printf 'flatpak install %s\n' "$*" >&3
-	$SUDO flatpak install -y --noninteractive flathub "$@" 2> >(tee -a "$LOG" >&2)
+	limited pull "$*" $SUDO flatpak install -y --noninteractive flathub "$@" 2> >(tee -a "$LOG" >&2)
 }
 
 

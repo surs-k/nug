@@ -291,7 +291,8 @@ else
 
 	rm -rf /tmp/yay-bin
 
-	run "clone yay-bin" git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+	run "clone yay-bin" limited download yay-bin \
+		git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
 
 		# Ai - makepkg only builds here, it never calls sudo itself
 		#      its own sudo call asked for the password again mid stage, so the
@@ -299,7 +300,7 @@ else
 		#      package work is visible anyway, so the build stays in the foreground
 	printf '\n  building yay-bin, this takes a minute\n\n'
 
-	( cd /tmp/yay-bin && makepkg --noconfirm )
+	( cd /tmp/yay-bin && limited build yay-bin makepkg --noconfirm )
 
 	run "install yay-bin" bash -c "$SUDO pacman -U --noconfirm /tmp/yay-bin/yay-bin-*.pkg.tar.zst"
 fi

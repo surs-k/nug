@@ -252,18 +252,28 @@ qemu_args() {
 
 	# Ai - prints new lines of the VM log until a marker shows or time runs out
 	#      1 marker seen, 2 the VM stopped first, 3 out of time
+	# Ai - a run that goes quiet gets a line every 5 minutes, naming the last
+	#      thing it said, so a stall shows while it happens and not hours later
 follow_until() {
 	local log=$1 marker=$2 minutes=$3 early=${4:-}
-	local shown=0 total end early_end
+	local shown=0 total end early_end new last="" heard told
 	end=$(( $(date +%s) + minutes * 60 ))
+	heard=$(date +%s)
+	told=$heard
 	early_end=$(( $(date +%s) + 600 ))
 	while true; do
 		if [[ -f "$log" ]]; then
 			total="$(wc -l < "$log")"
 			if (( total > shown )); then
-				sed -n "$(( shown + 1 )),${total}p" "$log" | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -av '^\s*$' \
-					| grep -avE '^\[ *[0-9]+\.[0-9]+\] |^\[  OK  \] |^ +(Starting|Stopping|Mounting|Unmounting|Activating|Finished|Reached) ' | cut -c1-160
+				new="$(sed -n "$(( shown + 1 )),${total}p" "$log" | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -av '^\s*$' \
+					| grep -avE '^\[ *[0-9]+\.[0-9]+\] |^\[  OK  \] |^ +(Starting|Stopping|Mounting|Unmounting|Activating|Finished|Reached) ' | cut -c1-160)"
 				shown=$total
+				if [[ -n "$new" ]]; then
+					printf '%s\n' "$new"
+					last="${new##*$'\n'}"
+					heard=$(date +%s)
+					told=$heard
+				fi
 			fi
 			grep -aq "$marker" "$log" && return 0
 			if [[ -n "$early" ]] && (( $(date +%s) > early_end )) && ! grep -aq "$early" "$log"; then
@@ -272,6 +282,11 @@ follow_until() {
 		fi
 		alive || { sleep 1; grep -aq "$marker" "$log" 2>/dev/null && return 0; return 2; }
 		(( $(date +%s) > end )) && return 3
+		if (( $(date +%s) - told >= 300 )); then
+			told=$(date +%s)
+			printf '  .. nothing new for %s min, last line: %s\n' \
+				"$(( (told - heard) / 60 ))" "${last:-none yet}"
+		fi
 		sleep 3
 	done
 }

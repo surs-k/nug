@@ -102,7 +102,8 @@ OP_KEY=3FEF9748469ADBE15DA7CA80AC2D62742012EA22
 if gpg --list-keys "$OP_KEY" &> /dev/null; then
 	note "1password key already imported"
 else
-	run "fetch 1password key" curl -fsSL -o /tmp/1password.asc \
+	run "fetch 1password key" limited download "1password key" \
+		curl -fsSL "${CURL_LIMITS[@]}" -o /tmp/1password.asc \
 		https://downloads.1password.com/linux/keys/1password.asc
 	soft "import 1password key" gpg --import /tmp/1password.asc
 fi
@@ -110,7 +111,7 @@ fi
 
 ## Builds
 
-soft "1password"      yay -S --needed --noconfirm 1password
+soft "1password"      limited build 1password yay -S --needed --noconfirm 1password
 	# Ai - the browser is signed by the Tor Browser developers key, and they
 	#      rotate its signing subkey, so an old copy fails with unknown key
 	#      the torproject.org copy is always current, and it is refreshed every
@@ -123,8 +124,8 @@ try "mullvad browser key from torproject.org" \
 	|| soft "mullvad browser key from a keyserver" \
 		gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys "$MB_KEY"
 
-soft "mullvad browser" yay -S --needed --noconfirm mullvad-browser-bin
-soft "vscodium"       yay -S --needed --noconfirm vscodium-bin
+soft "mullvad browser" limited build mullvad-browser-bin yay -S --needed --noconfirm mullvad-browser-bin
+soft "vscodium"       limited build vscodium-bin yay -S --needed --noconfirm vscodium-bin
 
 	# Ai - AUR names move around, so each of these tries its alternates before
 	#      being recorded as a failure
@@ -133,7 +134,8 @@ try_aur() {
 	local pkg
 
 	for pkg in "$@"; do
-		if try "$label via $pkg" yay -S --needed --noconfirm --answerdiff=None \
+		if LIMIT_TRIES=1 try "$label via $pkg" limited build "$pkg" \
+			yay -S --needed --noconfirm --answerdiff=None \
 			--answerclean=None --answeredit=None --removemake "$pkg"; then
 			return 0
 		fi
@@ -201,7 +203,8 @@ while IFS='|' read -r fid fname _ <&9; do
 	fname="${fname#"${fname%%[![:space:]]*}"}"
 	fname="${fname%"${fname##*[![:space:]]}"}"
 	[[ -n "$fid" && "$fid" != \#* ]] || continue
-	soft "${fname:-$fid}" $SUDO flatpak install -y --noninteractive flathub "$fid"
+	soft "${fname:-$fid}" limited pull "${fname:-$fid}" \
+		$SUDO flatpak install -y --noninteractive flathub "$fid"
 done 9< "$FLATLIST"
 
 
