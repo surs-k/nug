@@ -452,8 +452,18 @@ if pacman -Qq opensnitch > /dev/null 2>&1; then
 			"its window lists every connection by program; open OpenSnitch from the app launcher" \
 			"systemctl status opensnitchd"
 		if (( ROOT_OK )); then
-			RULES_OS="$(root sh -c 'ls /etc/opensnitchd/rules 2>/dev/null | wc -l')"
-			line info "The watcher has $RULES_OS saved rule(s)" "each is an answer you gave: this program may, or may not, connect there" "OpenSnitch window, Rules tab"
+			RULES_ALL="$(root sh -c 'ls /etc/opensnitchd/rules/*.json 2>/dev/null | wc -l')"
+			RULES_HELP="$(root sh -c 'ls /etc/opensnitchd/rules/rebuild-*.json 2>/dev/null | wc -l')"
+			if (( RULES_HELP > 0 )); then
+				line ok "The system's own helpers go online without asking ($RULES_HELP rules)" \
+					"name lookups, clock, network, updates, AUR, Flatpak and the VPN; only your own programs ask" \
+					"OpenSnitch window, Rules tab, names starting rebuild-"
+			else
+				line look "The system's own helpers still ask before going online" \
+					"updates, name lookups and Flatpak each raise a question; rebuild --only 85-connections adds rules for them" \
+					"ls /etc/opensnitchd/rules"
+			fi
+			line info "The watcher has $(( RULES_ALL - RULES_HELP )) rule(s) from your own answers" "each says this program may, or may not, connect there" "OpenSnitch window, Rules tab"
 			if root grep -q '"DefaultAction": *"allow"' /etc/opensnitchd/default-config.json 2>/dev/null; then
 				line look "Connections nobody answers for are allowed" \
 					"the learning setting: nothing breaks while you watch; switch to deny in OpenSnitch, Preferences, once your rules look right" \
