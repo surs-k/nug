@@ -1,0 +1,904 @@
+<title>Dream OS Workbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+/* Layout: the OS drawn as stacked strata; each band opens into its choices, each choice opens in three depths. */
+:root {
+	--paper: #F1F3F6; --panel: #FFFFFF; --sunk: #E9ECF1; --ink: #151C26; --ink-2: #4A5564; --ink-3: #737E8D;
+	--line: #D9DEE6; --line-2: #BFC7D2;
+	--accent: #2F4FD0; --accent-bg: #E6EBFC; --on-accent: #FFFFFF;
+	--ok: #1D7650; --ok-bg: #DDF1E5; --wait: #8E5B06; --wait-bg: #FAEDD2; --info: #2F4FD0; --info-bg: #E6EBFC;
+	--none: #66707F; --none-bg: #E6E9EE;
+	--s-hardware: #DCDFE5; --s-disk: #CFDCF2; --s-boot: #CBE5E9; --s-system: #D6E8D1; --s-desktop: #EFE4C8; --s-apps: #F0D9CF; --s-internet: #E0D8F2;
+	--s-ink: #19212C;
+	--f-display: "Manrope", system-ui, sans-serif;
+	--f-body: "IBM Plex Sans", system-ui, sans-serif;
+	--f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+	--r: 18px; --r-sm: 11px;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--paper: #11151B; --panel: #191F28; --sunk: #222935; --ink: #E7EBF1; --ink-2: #A8B2BF; --ink-3: #7F8998;
+		--line: #2B333F; --line-2: #3B4553;
+		--accent: #91A8FF; --accent-bg: #1E2A4E; --on-accent: #0E1426;
+		--ok: #7ED3A5; --ok-bg: #153628; --wait: #F0C46C; --wait-bg: #382B11; --info: #91A8FF; --info-bg: #1E2A4E;
+		--none: #9AA4B2; --none-bg: #252C37;
+		--s-hardware: #252A32; --s-disk: #1D2B44; --s-boot: #1A3338; --s-system: #1F321E; --s-desktop: #383020; --s-apps: #3B2721; --s-internet: #2C2444;
+		--s-ink: #E7EBF1;
+		color-scheme: dark;
+	}
+}
+:root[data-theme="dark"] {
+	--paper: #11151B; --panel: #191F28; --sunk: #222935; --ink: #E7EBF1; --ink-2: #A8B2BF; --ink-3: #7F8998;
+	--line: #2B333F; --line-2: #3B4553;
+	--accent: #91A8FF; --accent-bg: #1E2A4E; --on-accent: #0E1426;
+	--ok: #7ED3A5; --ok-bg: #153628; --wait: #F0C46C; --wait-bg: #382B11; --info: #91A8FF; --info-bg: #1E2A4E;
+	--none: #9AA4B2; --none-bg: #252C37;
+	--s-hardware: #252A32; --s-disk: #1D2B44; --s-boot: #1A3338; --s-system: #1F321E; --s-desktop: #383020; --s-apps: #3B2721; --s-internet: #2C2444;
+	--s-ink: #E7EBF1;
+	color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+	background: var(--paper); color: var(--ink); font: 15px/1.55 var(--f-body);
+	padding-left: max(16px, env(safe-area-inset-left, 0px));
+	padding-right: max(16px, env(safe-area-inset-right, 0px));
+	padding-block: 28px 72px;
+}
+.wrap { max-width: 1000px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 30px; font-weight: 800; line-height: 1.15; }
+h2 { font-size: 19px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 700; }
+p { margin: 0; }
+a { color: var(--accent); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.top { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.brand { display: grid; gap: 4px; }
+.brand p { color: var(--ink-2); }
+.topact { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.save { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-3); }
+.save::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.save[data-s="db"]::before { background: var(--ok); }
+.save[data-s="local"]::before { background: var(--wait); }
+.save[data-s="err"]::before { background: #D2453A; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 999px; padding: 8px 16px; font-weight: 500; font-size: 14px; text-decoration: none; color: var(--ink); }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+
+.path { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.step { border-radius: var(--r-sm); padding: 9px 6px; text-align: center; font-size: 12px; color: var(--ink-3); background: var(--panel); border: 1px solid var(--line); }
+.step b { display: block; font: 700 14px var(--f-display); color: var(--ink-2); }
+.step.done { background: var(--ok-bg); border-color: transparent; color: var(--ok); }
+.step.done b { color: var(--ok); }
+.step.here { background: var(--accent-bg); border-color: transparent; color: var(--info); }
+.step.here b { color: var(--info); }
+
+.home { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.side { display: grid; gap: 16px; }
+.eyebrow { font: 600 11px var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+
+.strata { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; }
+.band { border: 0; border-radius: var(--r); padding: 16px 18px; text-align: left; color: var(--s-ink); display: grid; gap: 8px; position: relative; transition: transform .15s ease; }
+button.band:hover { transform: translateY(-1px); }
+.band .bn { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.band .bn b { font: 800 18px var(--f-display); }
+.band .bn span { font-size: 13px; opacity: .75; }
+.band .bw { font-size: 13px; opacity: .8; }
+.dots { display: flex; gap: 5px; flex-wrap: wrap; }
+.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .45; }
+.dot.picked { background: var(--ok); border-color: var(--ok); opacity: 1; }
+.dot.later { background: var(--wait); border-color: var(--wait); opacity: 1; }
+.dot.exploring { border-color: var(--info); opacity: 1; }
+.dot.tune { border-style: dashed; }
+.b-internet { grid-column: 2; grid-row: 1 / span 3; align-content: start; }
+.b-hardware, .b-boot, .b-disk { grid-column: 1 / -1; }
+main { display: grid; gap: 24px; align-content: start; }
+.b-hardware .facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.fact { font: 500 12px var(--f-mono); background: color-mix(in srgb, var(--panel) 55%, transparent); padding: 3px 9px; border-radius: 999px; }
+.link-line { position: absolute; left: -9px; top: 50%; width: 9px; border-top: 2px dotted var(--line-2); }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; display: grid; gap: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--sunk); color: var(--ink-2); }
+.chip.top { background: var(--accent-bg); color: var(--info); font-weight: 600; }
+.next { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: inherit; background: var(--accent-bg); border-radius: var(--r-sm); padding: 12px 14px; }
+.next b { font-family: var(--f-display); color: var(--info); }
+.next span { color: var(--ink-2); font-size: 13px; display: block; }
+.guides { display: grid; gap: 8px; }
+.guide { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); text-decoration: none; color: inherit; background: var(--panel); }
+.guide:hover { border-color: var(--line-2); }
+.guide .gi { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--sunk); color: var(--ink-2); flex: none; }
+.guide b { font-family: var(--f-display); display: block; }
+.guide span { font-size: 13px; color: var(--ink-3); }
+
+.back { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 500; font-size: 14px; }
+.lhead { background: var(--band); color: var(--s-ink); border-radius: var(--r); padding: 22px 22px; display: flex; flex-wrap: wrap; gap: 14px 24px; justify-content: space-between; align-items: end; }
+.lhead .eyebrow { color: inherit; opacity: .65; }
+.lhead .what { opacity: .8; margin-top: 4px; }
+.prog { display: grid; gap: 6px; justify-items: end; font-size: 13px; }
+.prog .dot { width: 12px; height: 12px; }
+.choices { display: grid; gap: 10px; }
+.choice { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.choice.open { border-color: var(--line-2); }
+.chead { width: 100%; border: 0; background: none; padding: 16px 18px; display: flex; align-items: center; gap: 14px; text-align: left; }
+.chead:hover { background: color-mix(in srgb, var(--sunk) 55%, transparent); }
+.ctitle { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cname { font: 700 16px var(--f-display); }
+.cq { color: var(--ink-2); font-size: 14px; }
+.cmeta { display: flex; align-items: center; gap: 10px; flex: none; }
+.chev { transition: transform .15s ease; color: var(--ink-3); }
+.choice.open .chev { transform: rotate(90deg); }
+.pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.pill.new { background: var(--none-bg); color: var(--none); }
+.pill.exploring { background: var(--info-bg); color: var(--info); }
+.pill.picked { background: var(--ok-bg); color: var(--ok); }
+.pill.later { background: var(--wait-bg); color: var(--wait); }
+.pill.tune { background: var(--none-bg); color: var(--none); border: 1px dashed var(--line-2); }
+
+.cbody { padding: 2px 18px 18px; display: grid; gap: 14px; }
+.cnote { font-size: 14px; color: var(--ink-2); display: flex; gap: 8px; align-items: flex-start; background: var(--sunk); padding: 10px 12px; border-radius: var(--r-sm); }
+.cnote svg { margin-top: 3px; }
+.helps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--ink-3); }
+.helps .chip { background: var(--wait-bg); color: var(--wait); }
+.from { font-size: 12.5px; color: var(--ok); display: inline-flex; gap: 6px; align-items: center; }
+
+.opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.opt { text-align: left; border: 1.5px solid var(--line); background: var(--panel); border-radius: 14px; padding: 13px 14px; display: grid; gap: 7px; align-content: start; transition: border-color .12s ease; }
+.opt:hover { border-color: var(--line-2); }
+.opt.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent-bg) 55%, var(--panel)); }
+.ohead { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.oname { font: 700 15px var(--f-display); }
+.opt.sel .ohead svg { color: var(--accent); }
+.ol { display: flex; gap: 7px; font-size: 13.5px; line-height: 1.4; }
+.ol svg { margin-top: 2px; width: 14px; height: 14px; }
+.ol.plus svg { color: var(--ok); }
+.ol.minus svg { color: #C0512F; }
+.ofoot { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+.cost { display: inline-flex; align-items: center; gap: 3px; }
+.cost i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-2); display: inline-block; }
+.cost i.on { background: var(--ink-2); }
+.now { color: var(--info); font-weight: 500; }
+
+.decide { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.later-btn { border: 1.5px dashed var(--line-2); background: none; border-radius: 999px; padding: 6px 14px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
+.later-btn[aria-pressed="true"] { border-style: solid; border-color: var(--wait); background: var(--wait-bg); color: var(--wait); }
+.hint { font-size: 12.5px; color: var(--ink-3); }
+.sure { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 4px 12px; border-radius: 999px; font-size: 13px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+
+.discs { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+.disc { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 13px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
+.disc[aria-expanded="true"] { background: var(--sunk); border-color: var(--line-2); color: var(--ink); }
+.disc .has { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.part { background: var(--sunk); border-radius: 14px; padding: 14px 16px; display: grid; gap: 12px; }
+.part h3 { font-size: 13px; font-family: var(--f-body); font-weight: 600; color: var(--ink-3); letter-spacing: .03em; }
+.terms { display: flex; flex-wrap: wrap; gap: 6px; }
+.term { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 9px; padding: 5px 10px; font: 13px var(--f-mono); color: var(--ink); text-align: left; }
+.term svg { width: 13px; height: 13px; color: var(--ink-3); }
+.term.done svg { color: var(--ok); }
+.reads { display: grid; gap: 6px; }
+.reads a { display: inline-flex; gap: 7px; align-items: center; font-size: 14px; text-decoration: none; font-weight: 500; }
+.reads a:hover { text-decoration: underline; }
+.enough { display: flex; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.enough svg { margin-top: 3px; color: var(--ok); }
+.lean { display: grid; gap: 8px; }
+.lean .chips .chip { background: var(--panel); color: var(--ink); font-weight: 600; }
+.lean p { font-size: 14px; color: var(--ink-2); }
+.reveal { justify-self: start; }
+.fields { display: grid; gap: 10px; }
+.fields label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+textarea { font: 14px/1.5 var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 9px 11px; min-height: 72px; max-height: 440px; resize: vertical; width: 100%; overflow-y: hidden; }
+textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.tune-box { display: flex; gap: 10px; align-items: center; color: var(--ink-2); font-size: 14px; }
+.nextlayer { display: flex; justify-content: flex-end; }
+
+.guidev { display: grid; gap: 20px; }
+.ladder { display: grid; gap: 8px; }
+.rung { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.trust { display: flex; gap: 3px; }
+.trust i { width: 14px; height: 8px; border-radius: 3px; background: var(--line); display: inline-block; }
+.trust i.on { background: var(--ok); }
+.rung b { font-family: var(--f-display); display: block; }
+.rung span { font-size: 13px; color: var(--ink-3); }
+.flags { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.flag { display: flex; gap: 9px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; font-size: 14px; }
+.flag svg { color: #C0512F; margin-top: 3px; }
+.loop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.loop div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; display: grid; gap: 6px; justify-items: center; }
+.loop div b { font-family: var(--f-display); }
+.loop div span { font-size: 12.5px; color: var(--ink-3); }
+.loop .gi { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--sunk); }
+.cmds { display: grid; gap: 6px; }
+.cmd { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 8px 8px 12px; }
+.cmd code { font: 13px var(--f-mono); overflow-wrap: anywhere; min-width: 0; }
+.cmd span { font-size: 12.5px; color: var(--ink-3); }
+.cmd .term { flex: none; }
+.grid2 { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.grid2 .h { font: 700 14px var(--f-display); align-self: end; padding: 0 4px 2px; }
+.grid2 .r { font: 700 14px var(--f-display); align-self: center; color: var(--ink-2); }
+.cell { border-radius: 14px; padding: 14px; display: grid; gap: 4px; min-height: 92px; align-content: center; }
+.cell b { font-family: var(--f-display); }
+.cell span { font-size: 13px; }
+.c1 { background: var(--ok-bg); color: var(--ok); }
+.c2 { background: var(--wait-bg); color: var(--wait); }
+.c3 { background: var(--sunk); color: var(--ink-2); }
+.c4 { background: var(--info-bg); color: var(--info); }
+.summary { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; font: 13px/1.6 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow: auto; margin: 0; }
+.empty { color: var(--ink-3); font-size: 14px; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 760px) {
+	.home { grid-template-columns: minmax(0, 1fr); }
+	.path { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	.strata { grid-template-columns: minmax(0, 1fr); }
+	.b-internet, .b-hardware, .b-boot, .b-disk { grid-column: auto; grid-row: auto; }
+	.prog { justify-items: start; }
+	.link-line { display: none; }
+	.loop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.grid2 { grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1fr); }
+	h1 { font-size: 25px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+	<header class="top">
+		<div class="brand">
+			<h1>Dream OS Workbook</h1>
+			<p>Work through it at your pace. Bring what you find back to Claude.</p>
+		</div>
+		<div class="topact">
+			<span class="save" id="save" data-s="wait">Connecting</span>
+			<a class="btn primary" href="#send" id="sendBtn">Send to Claude</a>
+		</div>
+	</header>
+	<main id="main" aria-live="polite"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const ICON = {
+	plus: '<path d="M12 5v14M5 12h14"/>',
+	minus: '<path d="M5 12h14"/>',
+	check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+	chev: '<path d="M9 6l6 6-6 6"/>',
+	left: '<path d="M15 6l-6 6 6 6"/>',
+	right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+	copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+	ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+	flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+	search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+	bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+	note: '<path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5"/>',
+	info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+	scale: '<path d="M12 4v16M6 20h12M5 8h14M5 8l-3 6a3 3 0 0 0 6 0zM19 8l-3 6a3 3 0 0 0 6 0z"/>',
+	ladder: '<path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/>',
+	flask: '<path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+	alert: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>',
+	book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7"/>',
+	pen: '<path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/>',
+	clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+};
+const ic = (n, s) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${s ? ` style="width:${s}px;height:${s}px"` : ""}>${ICON[n]}</svg>`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const TROUBLE = {
+	stutter: "Games stutter", updates: "Updates break things", running: "Don't know what's running",
+	online: "Not sure I'm safe online", afraid: "Afraid to change things", remove: "Can't fully remove apps",
+	steps: "Too many steps", unfinished: "Looks unfinished"
+};
+const CHANGE = { any: "Change any time", care: "Change with care", install: "Set at install" };
+const W = t => "https://wiki.archlinux.org/title/" + t;
+
+const LAYERS = [
+	{ id: "disk", name: "Disk", what: "Where everything is kept", intro: "Decided in chat, plus one new question.", choices: [
+		{ id: "rewind", name: "Rewind points", q: "Save moments you can go back to?", helps: ["updates", "afraid"], preset: ["keep"],
+			opts: [
+				{ id: "keep", n: "Keep", p: "Undo a bad update or setting", m: "Uses some disk space", cost: 1, ch: "any", now: 1 },
+				{ id: "drop", n: "Drop", p: "A little more free space", m: "Mistakes stay", cost: 1, ch: "any" }],
+			terms: ["snapper btrfs arch", "snapshots are not backups"], reads: [["Arch Wiki: Snapper", W("Snapper")]],
+			enough: "You can say what a rewind can and can't bring back.", lean: ["keep"], why: "Two of your troubles fixed at almost no cost." },
+		{ id: "lock", name: "Disk lock", q: "Scramble the disk unless your key is given?", helps: [], preset: ["keep"],
+			opts: [
+				{ id: "keep", n: "Keep", p: "A stolen disk is noise", m: "Lose every key, lose the data", cost: 1, ch: "install", now: 1 },
+				{ id: "drop", n: "Drop", p: "No key at start", m: "Anyone with the disk reads it", cost: 1, ch: "install" }],
+			terms: ["luks2 full disk encryption arch"], reads: [["Arch Wiki: dm-crypt", W("Dm-crypt")]],
+			enough: "You know where your spare key is kept.", lean: ["keep"], why: "Security is your first priority." },
+		{ id: "rooms", name: "Separate rooms", q: "Keep the system and your files apart?", helps: ["afraid"], preset: ["keep"],
+			opts: [
+				{ id: "keep", n: "Keep", p: "Rewind one without the other", m: "No real cost", cost: 1, ch: "install", now: 1 },
+				{ id: "drop", n: "Drop", p: "One simpler space", m: "A rewind takes your files back too", cost: 1, ch: "install" }],
+			terms: ["btrfs subvolume layout snapper"], reads: [["Arch Wiki: Btrfs", W("Btrfs")]],
+			enough: "You can say which room your photos live in.", lean: ["keep"], why: "Without it, rewind costs you recent work." },
+		{ id: "copies", name: "Copies elsewhere", q: "If the whole disk dies, where is the copy?", isNew: 1, multi: 1, helps: ["afraid"],
+			note: "Rewind points live on the same disk, so they die with it.",
+			opts: [
+				{ id: "second", n: "Second disk in the PC", p: "Automatic, quick to restore", m: "Fire, theft or a surge takes both", cost: 1, ch: "any" },
+				{ id: "external", n: "External drive", p: "Survives the PC dying", m: "You have to plug it in", cost: 2, ch: "any" },
+				{ id: "online", n: "Online, encrypted", p: "Survives losing the house", m: "Monthly cost; trust the provider", cost: 2, ch: "any" },
+				{ id: "none", n: "No copy", p: "Nothing to set up", m: "One dead disk loses everything", cost: 3, ch: "any" }],
+			terms: ["3-2-1 backup rule", "pika backup borg", "btrbk second disk"],
+			reads: [["Arch Wiki: Backup programs", W("Synchronization_and_backup_programs")], ["Pika Backup on Flathub", "https://flathub.org/apps/org.gnome.World.PikaBackup"]],
+			enough: "You know where your photos would come back from.", lean: ["second", "external"], why: "Second disk for daily copies, an external drive monthly for the worst case." }
+	] },
+	{ id: "boot", name: "Boot", what: "How the PC starts", intro: "The seconds between the power button and the system.", choices: [
+		{ id: "menu", name: "Start menu", q: "Which program starts the system?", helps: ["updates", "afraid"],
+			opts: [
+				{ id: "limine", n: "Limine", p: "Small, quick; can list rewind points", m: "Fewer guides than GRUB", cost: 1, ch: "care", now: 1 },
+				{ id: "grub", n: "GRUB", p: "Most guides; boots rewind points", m: "Bigger, slower to start", cost: 2, ch: "care" },
+				{ id: "sdboot", n: "systemd-boot", p: "The simplest of the three", m: "No rewind points in the menu", cost: 1, ch: "care" }],
+			terms: ["limine snapper sync", "grub-btrfs", "arch bootloader comparison"],
+			reads: [["Arch Wiki: Boot process", W("Arch_boot_process")], ["Arch Wiki: Limine", W("Limine")]],
+			enough: "You know which one starts a rewind point when the system won't.", lean: ["limine"], why: "Already working, and a rewind point in the menu rescues a system that won't start." },
+		{ id: "unlock", name: "Unlock at start", q: "How does the disk lock open?", helps: [],
+			note: "Each one keeps a long passphrase as the spare key.",
+			opts: [
+				{ id: "pass", n: "Type a passphrase", p: "Nothing to trust but you", m: "A long phrase at every start", cost: 2, ch: "any" },
+				{ id: "chip", n: "Chip only", p: "Opens by itself", m: "A stolen PC starts up to the login screen", cost: 1, ch: "any", now: 1 },
+				{ id: "pin", n: "Chip and a short PIN", p: "Short to type; useless away from this PC", m: "Firmware updates can ask for the spare key", cost: 1, ch: "any" }],
+			terms: ["systemd-cryptenroll tpm2 pin", "tpm2 pcr 7 secure boot"], reads: [["Arch Wiki: TPM", W("Trusted_Platform_Module")]],
+			enough: "You can say what a thief gets with each one.", lean: ["pin"], why: "Security is your first priority, and a PIN is still quick." },
+		{ id: "seal", name: "Seal", q: "Refuse to start if the start files were changed?", helps: [], preset: ["later"],
+			opts: [
+				{ id: "on", n: "Seal on", p: "Tampered start files are caught", m: "One-time setup in the PC's firmware", cost: 2, ch: "any" },
+				{ id: "off", n: "Seal off", p: "Nothing to set up", m: "Changes to the start area go unnoticed", cost: 1, ch: "any", now: 1 }],
+			terms: ["sbctl arch secure boot", "secure boot nvidia arch"], reads: [["Arch Wiki: Secure Boot", W("Unified_Extensible_Firmware_Interface/Secure_Boot")]],
+			enough: "You know the firmware steps on your board.", lean: ["on"], why: "Pairs with the PIN. Do it once the rest is settled." }
+	] },
+	{ id: "system", name: "System", what: "Runs everything underneath", intro: "The parts you never see but always use.", choices: [
+		{ id: "kernel", name: "Core", q: "Which core does the system run on?", multi: 1, helps: ["updates", "stutter"],
+			note: "You can install two and pick one at the start menu.",
+			opts: [
+				{ id: "std", n: "Standard", p: "Newest hardware support", m: "Changes most often", cost: 1, ch: "any" },
+				{ id: "lts", n: "Long-term", p: "Fewer surprises", m: "Older; new hardware can lag", cost: 1, ch: "any" },
+				{ id: "zen", n: "Zen", p: "Tuned for desktop and games", m: "One more moving part", cost: 1, ch: "any" }],
+			terms: ["linux vs linux-lts vs linux-zen", "nvidia-open-dkms lts kernel"], reads: [["Arch Wiki: Kernel", W("Kernel")]],
+			enough: "You know which one you'd start if an update broke the other.", lean: ["std", "lts"], why: "Standard every day, long-term as the spare." },
+		{ id: "updates", name: "Updates", q: "When do updates happen?", helps: ["updates", "afraid"],
+			note: "Either way: a rewind point first, and the Arch news read first.",
+			opts: [
+				{ id: "you", n: "When you choose", p: "Never mid-game or mid-work", m: "You have to remember", cost: 1, ch: "any" },
+				{ id: "remind", n: "Weekly reminder", p: "A nudge; you still decide", m: "One small tray app", cost: 1, ch: "any" },
+				{ id: "auto", n: "Automatic", p: "Nothing to think about", m: "Arch can break with nobody watching", cost: 3, ch: "any" }],
+			terms: ["arch linux system maintenance", "arch-update tray notifier", "arch news before update"],
+			reads: [["Arch Wiki: System maintenance", W("System_maintenance")]],
+			enough: "You know what to read before you update.", lean: ["remind"], why: "A weekly nudge keeps you current without surprises." },
+		{ id: "sources", name: "Software sources", q: "Where may software come from?", multi: 1, helps: ["online", "remove"],
+			opts: [
+				{ id: "official", n: "Arch official", p: "Built and signed by Arch", m: "Not every app is there", cost: 1, ch: "any", now: 1 },
+				{ id: "flatpak", n: "Flathub", p: "Fenced off; removes cleanly", m: "Bigger downloads", cost: 1, ch: "any", now: 1 },
+				{ id: "aur", n: "AUR", p: "Almost everything", m: "Recipes from anyone, unreviewed", cost: 2, ch: "any", now: 1 },
+				{ id: "chaotic", n: "Chaotic-AUR", p: "AUR, ready-built", m: "Trust one more group", cost: 2, ch: "any" }],
+			terms: ["arch user repository safety", "flathub verified apps"],
+			reads: [["Arch Wiki: AUR", W("Arch_User_Repository")], ["Arch Wiki: Flatpak", W("Flatpak")]],
+			enough: "You can say who you're trusting with each one.", lean: ["official", "flatpak", "aur"], why: "Official and Flathub first; AUR only by name, recipe read first." },
+		{ id: "admin", name: "Admin password", q: "How often does admin need your password?", helps: [],
+			opts: [
+				{ id: "each", n: "Every time", p: "Nothing slips by", m: "More typing", cost: 2, ch: "any" },
+				{ id: "five", n: "Remembered 5 minutes", p: "The usual balance", m: "A short open window", cost: 1, ch: "any", now: 1 },
+				{ id: "never", n: "Never asked", p: "No typing", m: "Any program can take over", cost: 3, ch: "any" }],
+			terms: ["sudo timestamp_timeout"], reads: [["Arch Wiki: sudo", W("Sudo")]],
+			enough: "You know what admin rights let a program do.", lean: ["five"], why: "Safe enough, and it stays out of your way." },
+		{ id: "watch", name: "Seeing what runs", q: "Which window shows what's running?", multi: 1, helps: ["running", "stutter"],
+			opts: [
+				{ id: "mission", n: "Mission Center", p: "Looks like a task manager", m: "Heavier than the others", cost: 1, ch: "any" },
+				{ id: "resources", n: "Resources", p: "Clean, simple graphs", m: "Less detail", cost: 1, ch: "any" },
+				{ id: "btop", n: "btop", p: "Every detail, very light", m: "Lives in a terminal", cost: 1, ch: "any" }],
+			terms: ["mission center linux", "resources system monitor flathub"],
+			reads: [["Mission Center on Flathub", "https://flathub.org/apps/io.missioncenter.MissionCenter"], ["Resources on Flathub", "https://flathub.org/apps/net.nokyan.Resources"]],
+			enough: "You can find what's using the graphics card during a game.", lean: ["mission", "btop"], why: "A friendly window every day, btop when you want every detail." }
+	] },
+	{ id: "desktop", name: "Desktop", what: "What you see and touch", intro: "Try anything here in the test VM first.", choices: [
+		{ id: "style", name: "Window style", q: "How do windows arrange themselves?", helps: ["steps"],
+			opts: [
+				{ id: "tiling", n: "Tiling", p: "Windows fill the screen; keyboard first", m: "Takes some learning", cost: 2, ch: "any", now: 1 },
+				{ id: "scrolling", n: "Scrolling", p: "Windows on an endless strip", m: "Newer, fewer setups", cost: 2, ch: "any" },
+				{ id: "floating", n: "Floating", p: "Drag windows like Windows or Mac", m: "More mouse, more steps", cost: 1, ch: "any" }],
+			terms: ["hyprland vs niri", "tiling window manager explained"], reads: [["Arch Wiki: Window manager", W("Window_manager")]],
+			enough: "You've used each one for ten minutes in the test VM.", lean: ["tiling"], why: "You already think in HyDE shortcuts." },
+		{ id: "setup", name: "Starting setup", q: "Which finished setup do you build on?", helps: ["unfinished"],
+			note: "In the test VM: desktop try NAME, then desktop back.",
+			opts: [
+				{ id: "hyde", n: "HyDE", p: "Many themes, switch with a key", m: "Lots of scripts to understand", cost: 1, ch: "any", now: 1 },
+				{ id: "end4", n: "illogical-impulse", p: "Polished, colours follow your wallpaper", m: "Heavy; widgets to learn", cost: 2, ch: "any" },
+				{ id: "caelestia", n: "Caelestia", p: "Modern, all of a piece", m: "Young project", cost: 2, ch: "any" },
+				{ id: "ml4w", n: "ML4W", p: "Guided, with a settings app", m: "Its own way of doing things", cost: 2, ch: "any" },
+				{ id: "own", n: "Your own", p: "Exactly yours", m: "Months of work", cost: 3, ch: "any" }],
+			terms: ["hyprland dotfiles comparison", "illogical-impulse review", "caelestia shell hyprland"],
+			reads: [["HyDE on GitHub", "https://github.com/HyDE-Project/HyDE"], ["illogical-impulse on GitHub", "https://github.com/end-4/dots-hyprland"], ["ML4W on GitHub", "https://github.com/mylinuxforwork/dotfiles"], ["Caelestia on GitHub", "https://github.com/caelestia-dots"]],
+			enough: "You've tried two in the test VM and gone back each time.", lean: ["hyde"], why: "Keep HyDE as the base while you try others. Your own comes at Tune." },
+		{ id: "login", name: "Login screen", q: "What greets you after the disk opens?", helps: [],
+			opts: [
+				{ id: "sddm", n: "SDDM", p: "Graphical, themeable", m: "One more thing to theme", cost: 1, ch: "any", now: 1 },
+				{ id: "greetd", n: "greetd", p: "Tiny and text-based", m: "Plain to look at", cost: 1, ch: "any" },
+				{ id: "auto", n: "Straight in", p: "No second password", m: "Anyone past the disk lock is in", cost: 2, ch: "any" }],
+			terms: ["sddm vs greetd"], reads: [["Arch Wiki: Display manager", W("Display_manager")]],
+			enough: "You know what someone sees if they switch your PC on.", lean: ["sddm"], why: "Works today, and themeable at Tune." },
+		{ id: "idle", name: "Lock when away", q: "When does the screen lock by itself?", helps: [],
+			opts: [
+				{ id: "m5", n: "After 5 minutes", p: "A short window for a passer-by", m: "Can lock while you read", cost: 1, ch: "any" },
+				{ id: "m15", n: "After 15 minutes", p: "Rarely in your way", m: "A longer open window", cost: 1, ch: "any" },
+				{ id: "never", n: "Never", p: "Never interrupts", m: "Walk away and it stays open", cost: 3, ch: "any" }],
+			terms: ["hypridle hyprlock setup"], reads: [["Arch Wiki: Session lock", W("Session_lock")]],
+			enough: "You know how long you usually step away for.", lean: ["m5"], why: "Fits security first; you can stretch it if it annoys you." },
+		{ id: "look", name: "Look and feel", q: "Colours, corners, motion, layout.", tune: 1 }
+	] },
+	{ id: "apps", name: "Apps", what: "What you open and use", intro: "Where each app lives decides how cleanly it leaves.", choices: [
+		{ id: "fence", name: "App default", q: "When an app comes both ways, which wins?", helps: ["remove", "online"],
+			note: "Flatseal shows each fence. Warehouse removes an app with its data.",
+			opts: [
+				{ id: "flat", n: "Flatpak", p: "Fenced off; removes with its data", m: "Some apps act odd in the fence", cost: 1, ch: "any" },
+				{ id: "arch", n: "Arch package", p: "Fits the system best", m: "Not fenced; leaves settings behind", cost: 1, ch: "any" }],
+			terms: ["flatpak vs native packages arch", "flatseal permissions explained"], reads: [["Arch Wiki: Flatpak", W("Flatpak")]],
+			enough: "You can open Flatseal and say what one app may touch.", lean: ["flat"], why: "Flatpak for everyday apps; Arch for system tools and Steam." },
+		{ id: "browser", name: "Browser", q: "Which browser is home?", helps: ["online"],
+			opts: [
+				{ id: "librewolf", n: "LibreWolf", p: "Private out of the box", m: "Some sites need tweaks", cost: 1, ch: "any", now: 1 },
+				{ id: "firefox", n: "Firefox", p: "Same engine, fewer tweaks", m: "Sends data unless changed", cost: 1, ch: "any" },
+				{ id: "mullvadb", n: "Mullvad Browser", p: "Hard to fingerprint", m: "Forgets everything on close", cost: 2, ch: "any" },
+				{ id: "brave", n: "Brave", p: "Chrome-only sites work", m: "Its own extras to switch off", cost: 1, ch: "any" }],
+			terms: ["librewolf vs firefox", "browser fingerprint test"],
+			reads: [["LibreWolf", "https://librewolf.net"], ["Arch Wiki: Firefox privacy", W("Firefox/Privacy")]],
+			enough: "You've used it for a day and know which sites break.", lean: ["librewolf"], why: "LibreWolf daily, with one spare for sites that break." },
+		{ id: "games", name: "Game setup", q: "How does Steam run?", helps: ["stutter"],
+			note: "First find why games stutter: turn on MangoHud and watch the frame time line.",
+			opts: [
+				{ id: "native", n: "Arch Steam", p: "Best fit for the NVIDIA driver", m: "Not fenced", cost: 1, ch: "any" },
+				{ id: "flat", n: "Steam Flatpak", p: "Fenced off", m: "Driver parts can lag behind", cost: 2, ch: "any" }],
+			terms: ["steam stutter nvidia wayland", "protondb", "mangohud frametime"],
+			reads: [["Arch Wiki: Steam troubleshooting", W("Steam/Troubleshooting")], ["Arch Wiki: Gaming", W("Gaming")]],
+			enough: "You know which game stutters, and what MangoHud shows when it does.", lean: ["native"], why: "Fewest moving parts with NVIDIA; fix the stutter cause first." },
+		{ id: "ai", name: "AI tools", q: "Where do AI tools run?", helps: ["online"],
+			opts: [
+				{ id: "online", n: "Online only", p: "Strongest models", m: "Your words leave the PC", cost: 1, ch: "any" },
+				{ id: "local", n: "On this PC too", p: "Private things stay home", m: "8 GB of video memory limits size", cost: 2, ch: "any" }],
+			terms: ["ollama nvidia arch", "best local models 8gb vram"], reads: [["Ollama on GitHub", "https://github.com/ollama/ollama"]],
+			enough: "You know which of your uses need to stay private.", lean: ["local"], why: "Local for private things, online for hard ones." }
+	] },
+	{ id: "internet", name: "Internet", what: "What comes in and goes out", intro: "Your top two priorities live mostly here.", choices: [
+		{ id: "incoming", name: "Coming in", q: "What may reach in from outside?", helps: ["online"], note: "The window for this is Gufw.",
+			opts: [
+				{ id: "closed", n: "Nothing unasked", p: "Closed by default", m: "Open a door by hand per service", cost: 1, ch: "any", now: 1 },
+				{ id: "common", n: "Common doors open", p: "Casting and sharing just work", m: "More ways in", cost: 2, ch: "any" }],
+			terms: ["ufw default deny incoming"], reads: [["Arch Wiki: ufw", W("Uncomplicated_Firewall")]],
+			enough: "You can list every door you'd open, and why.", lean: ["closed"], why: "Security first, and you can open one door at a time." },
+		{ id: "outgoing", name: "Going out", q: "Who watches what leaves?", helps: ["online", "running"],
+			opts: [
+				{ id: "opensnitch", n: "OpenSnitch", p: "Asks about each program", m: "Questions without context", cost: 2, ch: "any", now: 1 },
+				{ id: "portmaster", n: "Portmaster", p: "Explains apps and connections", m: "Bigger; check it works with the VPN", cost: 2, ch: "any" },
+				{ id: "nobody", n: "Nobody", p: "No questions", m: "You won't see what leaves", cost: 2, ch: "any" }],
+			terms: ["portmaster linux review", "portmaster mullvad", "opensnitch vs portmaster"],
+			reads: [["Arch Wiki: OpenSnitch", W("OpenSnitch")], ["Portmaster on GitHub", "https://github.com/safing/portmaster"]],
+			enough: "You've watched both in the test VM for an evening.", lean: [], why: "Try Portmaster beside OpenSnitch in the VM before choosing." },
+		{ id: "vpn", name: "Hiding where you are", q: "Which VPN, if any?", helps: ["online"],
+			opts: [
+				{ id: "mullvad", n: "Mullvad", p: "No email or name needed", m: "Paid", cost: 1, ch: "any", now: 1 },
+				{ id: "proton", n: "Proton VPN", p: "Has a free tier", m: "Account tied to an email", cost: 1, ch: "any" },
+				{ id: "none", n: "None", p: "Nothing to pay", m: "Your provider sees which sites", cost: 2, ch: "any" }],
+			terms: ["mullvad linux app", "vpn audit mullvad proton"], reads: [["Mullvad help", "https://mullvad.net/en/help"]],
+			enough: "You can say who sees which sites you visit, with and without it.", lean: ["mullvad"], why: "Privacy without handing over who you are." },
+		{ id: "dns", name: "Name lookups", q: "Who turns site names into addresses?", helps: ["online"],
+			opts: [
+				{ id: "vpn", n: "The VPN's", p: "Nothing extra; can block trackers", m: "Only while the VPN is on", cost: 1, ch: "any" },
+				{ id: "enc", n: "Encrypted, your pick", p: "Private without the VPN too", m: "One more setting", cost: 1, ch: "any" },
+				{ id: "isp", n: "Your provider's", p: "Nothing to set", m: "They see every lookup", cost: 2, ch: "any" }],
+			terms: ["dns leak test", "systemd-resolved dns over tls"], reads: [["Arch Wiki: Name resolution", W("Domain_name_resolution")]],
+			enough: "A leak test shows only the lookups you expect.", lean: ["vpn"], why: "The VPN's while connected, encrypted as the fallback." },
+		{ id: "remote", name: "Reaching in from away", q: "Reach this PC from your phone or elsewhere?", helps: [],
+			opts: [
+				{ id: "no", n: "No", p: "No door at all", m: "Nothing from away", cost: 1, ch: "any" },
+				{ id: "tailscale", n: "Tailscale", p: "A private network of your devices", m: "Trust their coordination server", cost: 2, ch: "any" }],
+			terms: ["tailscale how it works"], reads: [["Arch Wiki: Tailscale", W("Tailscale")]],
+			enough: "You have a real reason to reach in.", lean: ["no"], why: "Not until you need it." },
+		{ id: "host", name: "Services you host", q: "Run your own, like a private search engine?", helps: ["online"],
+			opts: [
+				{ id: "none", n: "None", p: "Nothing to look after", m: "Use other people's services", cost: 1, ch: "any" },
+				{ id: "few", n: "A few, in Docker", p: "Your own search, files, media", m: "Each one needs updates", cost: 2, ch: "any", now: 1 }],
+			terms: ["searxng docker", "self hosting beginner"], reads: [["Arch Wiki: Docker", W("Docker")]],
+			enough: "You can name one service you'd use every week.", lean: ["later"], why: "The base comes first. Add one later and see." }
+	] }
+];
+const HARDWARE = ["Intel i7-9700K", "Intel UHD 630", "NVIDIA RTX 3060 Ti, 8 GB"];
+const COMPASS = { top: ["Security", "Privacy", "Clarity"], troubles: Object.values(TROUBLE) };
+const ALL = LAYERS.flatMap(l => l.choices.map(c => ({ l, c })));
+const BYID = Object.fromEntries(ALL.map(x => [x.l.id + "." + x.c.id, x]));
+const key = (l, c) => l.id + "." + c.id;
+const docId = k => k.replace(".", "-");
+
+/* ---------- state ---------- */
+let answers = {};
+let db = null, dbReady = false;
+const ui = { open: new Set(), parts: {}, lean: new Set() };
+const LS = "dream-os-workbook";
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+answers = lsGet(LS, {});
+(() => { const u = lsGet(LS + "-ui", null); if (u) { ui.open = new Set(u.open || []); ui.parts = u.parts || {}; } })();
+const saveUi = () => lsSet(LS + "-ui", { open: [...ui.open], parts: ui.parts });
+
+function rec(k) { return answers[k] || null; }
+function picks(k) {
+	const r = rec(k), x = BYID[k];
+	if (r && Array.isArray(r.pick)) return r.pick;
+	return x.c.preset || [];
+}
+function status(k) {
+	const x = BYID[k];
+	if (x.c.tune) return "tune";
+	const p = picks(k), r = rec(k);
+	if (p.includes("later")) return "later";
+	if (p.length) return "picked";
+	if (r && (r.notes || r.ask || (r.terms && r.terms.length))) return "exploring";
+	return "new";
+}
+const LABEL = { new: "Not started", exploring: "Exploring", picked: "Picked", later: "Later", tune: "At Tune" };
+
+const timers = {}, chains = {};
+function setStatus(s, text) {
+	const el = document.getElementById("save");
+	el.dataset.s = s;
+	el.textContent = text || { db: "Saved with this page", local: "Saved in this browser only", wait: "Connecting", err: "Couldn't save online; kept in this browser" }[s];
+}
+function update(k, patch) {
+	answers[k] = Object.assign({}, answers[k], patch, { at: Date.now() });
+	lsSet(LS, answers);
+	if (!db) return;
+	clearTimeout(timers[k]);
+	timers[k] = setTimeout(() => {
+		const body = JSON.parse(JSON.stringify(answers[k]));
+		chains[k] = (chains[k] || Promise.resolve())
+			.then(() => db.collection("answers").doc(docId(k)).set(body))
+			.then(() => setStatus("db"))
+			.catch(e => setStatus("err"));
+	}, 450);
+}
+
+async function connect() {
+	const c = window.claude;
+	if (!c || typeof c.use !== "function") { setStatus("local"); return; }
+	let d = null;
+	try { d = await c.use("db"); } catch (e) { d = null; }
+	if (!d) { setStatus("local"); return; }
+	db = d;
+	const slow = setTimeout(() => setStatus("local", "Can't reach saved answers yet"), 10000);
+	let first = true;
+	db.collection("answers").onSnapshot(snap => {
+		if (!snap.metadata.fromCache) clearTimeout(slow);
+		const seen = {};
+		snap.docs.forEach(s => {
+			const body = s.data(); if (!body || !body.k || !BYID[body.k]) return;
+			seen[body.k] = 1;
+			const mine = answers[body.k];
+			if (!mine || (body.at || 0) >= (mine.at || 0)) answers[body.k] = body;
+		});
+		if (first && !snap.metadata.fromCache) {
+			first = false; dbReady = true;
+			Object.keys(answers).forEach(k => { if (!seen[k] && BYID[k]) update(k, {}); });
+			setStatus("db");
+		}
+		lsSet(LS, answers);
+		softRender();
+	}, () => setStatus("err"));
+}
+
+/* ---------- views ---------- */
+const route = () => { const h = location.hash.slice(1); return ["research", "weigh", "send"].includes(h) || LAYERS.some(l => l.id === h) ? h : "home"; };
+
+function dotsFor(l) { return `<span class="dots">${l.choices.map(c => `<span class="dot ${status(key(l, c))}"></span>`).join("")}</span>`; }
+function counts(l) {
+	const real = l.choices.filter(c => !c.tune);
+	const done = real.filter(c => ["picked", "later"].includes(status(key(l, c)))).length;
+	return { done, total: real.length };
+}
+function nextUp() {
+	for (const x of ALL) { const s = status(key(x.l, x.c)); if (s === "new" || s === "exploring") return x; }
+	return null;
+}
+
+function viewHome() {
+	const order = ["apps", "desktop", "system", "boot", "disk"];
+	const band = id => {
+		const l = LAYERS.find(x => x.id === id), n = counts(l);
+		return `<button class="band b-${id}" style="background:var(--s-${id})" data-go="${id}">
+			<span class="bn"><b>${l.name}</b><span>${n.done} of ${n.total}</span></span>
+			<span class="bw">${l.what}</span>${dotsFor(l)}</button>`;
+	};
+	const inet = LAYERS.find(x => x.id === "internet"), ni = counts(inet);
+	const nx = nextUp();
+	return `
+	<div class="path" aria-label="The seven steps">
+		${[["Needs", "done"], ["Map", "done"], ["Choices", "here"], ["Build", ""], ["Proof", ""], ["Move", ""], ["Tune", ""]].map(([n, s]) =>
+			`<div class="step ${s}"><b>${n}</b>${s === "done" ? "done" : s === "here" ? "this workbook" : "&nbsp;"}</div>`).join("")}
+	</div>
+	<div class="home">
+		<section style="display:grid;gap:10px">
+			<p class="eyebrow">Your OS, bottom to top</p>
+			<div class="strata">
+				${order.map(band).join("")}
+				<button class="band b-internet" style="background:var(--s-internet)" data-go="internet">
+					<span class="link-line"></span>
+					<span class="bn"><b>Internet</b></span><span class="bw">${inet.what}</span>
+					<span style="font-size:13px;opacity:.75">${ni.done} of ${ni.total}</span>${dotsFor(inet)}</button>
+				<div class="band b-hardware" style="background:var(--s-hardware)">
+					<span class="bn"><b>Hardware</b><span>facts, not choices</span></span>
+					<span class="facts">${HARDWARE.map(h => `<span class="fact">${h}</span>`).join("")}</span>
+				</div>
+			</div>
+			<p class="hint" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+				<span><span class="dot picked" style="display:inline-block;vertical-align:-1px"></span> picked</span>
+				<span><span class="dot later" style="display:inline-block;vertical-align:-1px"></span> later</span>
+				<span><span class="dot exploring" style="display:inline-block;vertical-align:-1px"></span> exploring</span>
+				<span><span class="dot" style="display:inline-block;vertical-align:-1px"></span> not started</span>
+			</p>
+		</section>
+		<aside class="side">
+			${nx ? `<a class="next" href="#${nx.l.id}" data-open="${key(nx.l, nx.c)}"><span><b>Start here</b><span>${nx.l.name} · ${nx.c.name}</span></span>${ic("right")}</a>`
+				: `<div class="next"><span><b>Every choice has an answer</b><span>Send it to Claude for a review.</span></span></div>`}
+			<div class="card">
+				<p class="eyebrow">Your compass</p>
+				<div class="chips">${COMPASS.top.map(t => `<span class="chip top">${t}</span>`).join("")}</div>
+				<p class="hint">When two options pull apart, these three win.</p>
+				<div class="chips">${COMPASS.troubles.map(t => `<span class="chip">${t}</span>`).join("")}</div>
+			</div>
+			<div class="guides">
+				<a class="guide" href="#research"><span class="gi">${ic("ladder", 18)}</span><span><b>How to research</b><span>Who to trust, what to skip</span></span></a>
+				<a class="guide" href="#weigh"><span class="gi">${ic("scale", 18)}</span><span><b>How to weigh</b><span>Cost against changing later</span></span></a>
+			</div>
+		</aside>
+	</div>`;
+}
+
+function optCard(k, c, o, p) {
+	const sel = p.includes(o.id);
+	return `<button class="opt ${sel ? "sel" : ""}" data-pick="${k}" data-o="${o.id}" aria-pressed="${sel}">
+		<span class="ohead"><span class="oname">${o.n}</span>${sel ? ic("check", 18) : ""}</span>
+		<span class="ol plus">${ic("plus")}<span>${o.p}</span></span>
+		<span class="ol minus">${ic("minus")}<span>${o.m}</span></span>
+		<span class="ofoot"><span class="cost" aria-label="Cost ${o.cost} of 3">Cost ${[1, 2, 3].map(i => `<i class="${i <= o.cost ? "on" : ""}"></i>`).join("")}</span>
+			<span>${CHANGE[o.ch]}</span>${o.now ? `<span class="now">In the installer</span>` : ""}</span>
+	</button>`;
+}
+
+function choiceBody(l, c) {
+	const k = key(l, c);
+	if (c.tune) return `<div class="cbody"><div class="tune-box">${ic("clock", 18)} Comes at the Tune step, shaped while you use the system. Nothing to decide now.</div></div>`;
+	const p = picks(k), r = rec(k) || {}, parts = ui.parts[k] || {};
+	const isLater = p.includes("later");
+	const fromChat = c.preset && !(r && Array.isArray(r.pick));
+	const hasNotes = !!(r.notes || r.ask);
+	const done = new Set(r.terms || []);
+	const leanShown = ui.lean.has(k);
+	const leanNames = c.lean.map(id => id === "later" ? "Later" : (c.opts.find(o => o.id === id) || {}).n).filter(Boolean);
+	return `<div class="cbody">
+		${fromChat ? `<span class="from">${ic("check")} Decided in chat. Change it any time.</span>` : ""}
+		${c.note ? `<p class="cnote">${ic("info")}<span>${c.note}</span></p>` : ""}
+		${c.helps.length ? `<div class="helps">Helps with ${c.helps.map(h => `<span class="chip">${TROUBLE[h]}</span>`).join("")}</div>` : ""}
+		<div class="opts">${c.opts.map(o => optCard(k, c, o, p)).join("")}</div>
+		<div class="decide">
+			<button class="later-btn" data-pick="${k}" data-o="later" aria-pressed="${isLater}">Later</button>
+			${c.multi ? `<span class="hint">Pick any that apply</span>` : ""}
+			${p.length && !isLater ? `<span class="sure">How sure
+				<span class="seg" role="group" aria-label="How sure">${[["1", "Guess"], ["2", "Fairly"], ["3", "Sure"]].map(([v, t]) =>
+					`<button data-sure="${k}" data-v="${v}" aria-pressed="${String(r.sure || "") === v}">${t}</button>`).join("")}</span></span>` : ""}
+		</div>
+		<div class="discs">
+			<button class="disc" data-part="${k}" data-w="research" aria-expanded="${!!parts.research}">${ic("search")} Research it</button>
+			<button class="disc" data-part="${k}" data-w="lean" aria-expanded="${!!parts.lean}">${ic("bulb")} Claude's lean</button>
+			<button class="disc" data-part="${k}" data-w="notes" aria-expanded="${!!parts.notes}">${ic("pen")} Notes${hasNotes ? `<span class="has" aria-label="has notes"></span>` : ""}</button>
+		</div>
+		${parts.research ? `<div class="part">
+			<h3>Search for</h3>
+			<div class="terms">${c.terms.map(t => `<button class="term ${done.has(t) ? "done" : ""}" data-term="${k}" data-t="${esc(t)}" title="Copy, and tick it off">${ic(done.has(t) ? "check" : "copy")}${esc(t)}</button>`).join("")}</div>
+			<h3>Read first</h3>
+			<div class="reads">${c.reads.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${ic("book")}${t}${ic("ext")}</a>`).join("")}</div>
+			<p class="enough">${ic("flag")}<span><b>Enough when</b> ${c.enough.charAt(0).toLowerCase() + c.enough.slice(1)}</span></p>
+		</div>` : ""}
+		${parts.lean ? `<div class="part lean">
+			${leanShown ? `${leanNames.length ? `<div class="chips">${leanNames.map(n => `<span class="chip">${n}</span>`).join("")}</div>` : ""}<p>${c.why}</p>`
+				: `<p>Make your own guess first, then compare.</p><button class="btn reveal" data-lean="${k}">Show the lean</button>`}
+		</div>` : ""}
+		${parts.notes ? `<div class="part fields">
+			<label for="n-${docId(k)}">What you found<textarea id="n-${docId(k)}" data-field="notes" data-k="${k}" placeholder="LibreWolf broke my bank's site; Firefox didn't"></textarea></label>
+			<label for="a-${docId(k)}">Ask Claude<textarea id="a-${docId(k)}" data-field="ask" data-k="${k}" placeholder="Does the PIN still work after a BIOS update?"></textarea></label>
+		</div>` : ""}
+	</div>`;
+}
+
+function viewLayer(id) {
+	const l = LAYERS.find(x => x.id === id), n = counts(l);
+	const i = LAYERS.indexOf(l), nxt = LAYERS[i + 1];
+	return `<a class="back" href="#home">${ic("left")} All layers</a>
+	<header class="lhead" style="--band:var(--s-${l.id})">
+		<div><p class="eyebrow">Layer</p><h1>${l.name}</h1><p class="what">${l.intro}</p></div>
+		<div class="prog"><span>${n.done} of ${n.total} decided</span>${dotsFor(l)}</div>
+	</header>
+	<div class="choices">
+		${l.choices.map(c => {
+			const k = key(l, c), s = status(k), open = ui.open.has(k);
+			return `<article class="choice ${open ? "open" : ""}" id="c-${docId(k)}">
+				<button class="chead" data-toggle="${k}" aria-expanded="${open}">
+					<span class="ctitle"><span class="cname">${c.name}${c.isNew ? ` <span class="pill exploring" style="vertical-align:2px">New</span>` : ""}</span><span class="cq">${c.q}</span></span>
+					<span class="cmeta"><span class="pill ${s}" data-pill="${k}">${LABEL[s]}</span><span class="chev">${ic("chev")}</span></span>
+				</button>
+				${open ? choiceBody(l, c) : ""}
+			</article>`;
+		}).join("")}
+	</div>
+	<div class="nextlayer">${nxt ? `<a class="btn" href="#${nxt.id}">Next layer: ${nxt.name} ${ic("right")}</a>` : `<a class="btn primary" href="#send">Send to Claude ${ic("right")}</a>`}</div>`;
+}
+
+function viewResearch() {
+	const rungs = [
+		[4, "Arch Wiki and the project's own docs", "Start here. Written for your system, kept current."],
+		[3, "The project's GitHub", "Recent commits, open issues, how bugs get answered."],
+		[2, "Arch forums and GitHub issues", "Real people with your problem. Check the date."],
+		[1, "Reddit, YouTube, blogs", "Good for opinions. Confirm facts one rung up."]
+	];
+	const flags = ["A command that pipes a download straight into a shell", "Older than two years", "Fixes things by turning security off", "No source, only “trust me”", "Only one person says it", "Asks for your password in a chat or form"];
+	return `<a class="back" href="#home">${ic("left")} All layers</a>
+	<div class="guidev">
+		<h1>How to research</h1>
+		<section style="display:grid;gap:10px"><p class="eyebrow">Who to trust</p>
+			<div class="ladder">${rungs.map(([t, b, s]) => `<div class="rung"><span class="trust" aria-label="Trust ${t} of 4">${[1, 2, 3, 4].map(i => `<i class="${i <= t ? "on" : ""}"></i>`).join("")}</span><span><b>${b}</b><span>${s}</span></span></div>`).join("")}</div>
+		</section>
+		<section style="display:grid;gap:10px"><p class="eyebrow">Close the tab when you see</p>
+			<div class="flags">${flags.map(f => `<div class="flag">${ic("alert")}<span>${f}</span></div>`).join("")}</div>
+		</section>
+		<section style="display:grid;gap:10px"><p class="eyebrow">The loop, for each choice</p>
+			<div class="loop">
+				<div><span class="gi">${ic("book", 18)}</span><b>Read</b><span>Two sources, top rungs first</span></div>
+				<div><span class="gi">${ic("flask", 18)}</span><b>Try</b><span>In the test VM, never the real PC</span></div>
+				<div><span class="gi">${ic("pen", 18)}</span><b>Note</b><span>What surprised you</span></div>
+				<div><span class="gi">${ic("check", 18)}</span><b>Pick</b><span>A guess is fine; mark how sure</span></div>
+			</div>
+		</section>
+		<section style="display:grid;gap:10px"><p class="eyebrow">Trying things safely</p>
+			<div class="cmds">
+				${[["bash ~/rebuild/scripts/vm-test.sh open", "Opens the test VM"], ["desktop try end4", "Inside the VM: try a setup"], ["desktop back", "Inside the VM: undo the trial"]].map(([c, s]) =>
+					`<div class="cmd"><span style="display:grid;gap:2px;min-width:0"><code>${c}</code><span>${s}</span></span><button class="term" data-copy="${esc(c)}">${ic("copy")}Copy</button></div>`).join("")}
+			</div>
+		</section>
+	</div>`;
+}
+
+function viewWeigh() {
+	return `<a class="back" href="#home">${ic("left")} All layers</a>
+	<div class="guidev">
+		<h1>How to weigh</h1>
+		<p style="color:var(--ink-2)">Every option card shows two things: its cost, and when you can change it.</p>
+		<div class="grid2">
+			<span></span><span class="h">Small cost ●○○</span><span class="h">Bigger cost ●●●</span>
+			<span class="r">Set at install</span>
+			<div class="cell c1"><b>Easy yes</b><span>Decide now</span></div>
+			<div class="cell c2"><b>Think hard</b><span>The only box that's truly hard to undo</span></div>
+			<span class="r">Change any time</span>
+			<div class="cell c4"><b>Pick and adjust</b><span>A guess is fine</span></div>
+			<div class="cell c3"><b>Leave for later</b><span>Mark it Later and move on</span></div>
+		</div>
+		<div class="card">
+			<p class="eyebrow">When two options pull apart</p>
+			<div class="chips">${COMPASS.top.map(t => `<span class="chip top">${t}</span>`).join("")}</div>
+			<p class="hint">The one that serves these three wins. If it's still a tie, pick the one that fixes more of your troubles.</p>
+		</div>
+		<div class="card">
+			<p class="eyebrow">How sure are you</p>
+			<p class="hint">Guess, Fairly or Sure. A guess is a real answer. Claude reviews the guesses first.</p>
+		</div>
+	</div>`;
+}
+
+function summaryText() {
+	const lines = [`Dream OS workbook, ${new Date().toISOString().slice(0, 10)}`];
+	const sure = { 1: "a guess", 2: "fairly sure", 3: "sure" };
+	LAYERS.forEach(l => {
+		const rows = [];
+		l.choices.forEach(c => {
+			const k = key(l, c), r = rec(k);
+			if (!r || c.tune) return;
+			const p = picks(k);
+			const names = p.map(id => id === "later" ? "Later" : (c.opts.find(o => o.id === id) || {}).n).filter(Boolean);
+			const head = `  ${c.name}: ${names.length ? names.join(" + ") : "no pick yet"}${r.sure && !p.includes("later") ? ` (${sure[r.sure]})` : ""}`;
+			rows.push(head);
+			if (r.notes) rows.push(`    Found: ${r.notes.trim().replace(/\n+/g, " / ")}`);
+			if (r.ask) rows.push(`    Ask: ${r.ask.trim().replace(/\n+/g, " / ")}`);
+		});
+		if (rows.length) lines.push("", `[${l.name}]`, ...rows);
+	});
+	return lines.length > 1 ? lines.join("\n") : "";
+}
+function viewSend() {
+	const t = summaryText();
+	return `<a class="back" href="#home">${ic("left")} All layers</a>
+	<div class="guidev">
+		<h1>Send to Claude</h1>
+		<p style="color:var(--ink-2)">Only choices you touched are in here. Copy it into the chat, or tell Claude “read my workbook”.</p>
+		${t ? `<div><button class="btn primary" data-copyall>${ic("copy")} Copy</button></div><pre class="summary" id="summary">${esc(t)}</pre>`
+			: `<p class="empty">Nothing yet. Pick an option or write a note on any choice and it shows up here.</p><div><a class="btn" href="#home">Back to the layers</a></div>`}
+	</div>`;
+}
+
+/* ---------- render ---------- */
+let pending = false;
+function render() {
+	pending = false;
+	const r = route(), main = document.getElementById("main");
+	main.innerHTML = r === "home" ? viewHome() : r === "research" ? viewResearch() : r === "weigh" ? viewWeigh() : r === "send" ? viewSend() : viewLayer(r);
+	main.querySelectorAll("textarea[data-field]").forEach(t => { const a = rec(t.dataset.k); t.value = (a && a[t.dataset.field]) || ""; grow(t); });
+}
+function grow(t) {
+	t.style.height = "auto";
+	const h = t.scrollHeight + 2;
+	t.style.height = Math.min(h, 440) + "px";
+	t.style.overflowY = h > 440 ? "auto" : "hidden";
+}
+function softRender() {
+	const a = document.activeElement;
+	if (a && a.tagName === "TEXTAREA") { pending = true; return; }
+	const y = scrollY; render(); scrollTo(0, y);
+}
+function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 1600); }
+function copy(text, el) {
+	const ok = () => toast("Copied");
+	try { navigator.clipboard.writeText(text).then(ok, () => fallback(el)); } catch (e) { fallback(el); }
+}
+function fallback(el) {
+	const s = document.getElementById("summary") || el;
+	if (!s) return;
+	const range = document.createRange(); range.selectNodeContents(s);
+	const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+	toast("Selected; copy it with your keyboard");
+}
+
+document.addEventListener("click", e => {
+	const t = e.target.closest("button, a"); if (!t) return;
+	const d = t.dataset;
+	if (d.go) { location.hash = d.go; return; }
+	if (d.open) { ui.open.add(d.open); saveUi(); return; }
+	if (d.toggle) {
+		ui.open.has(d.toggle) ? ui.open.delete(d.toggle) : ui.open.add(d.toggle);
+		saveUi(); softRender(); return;
+	}
+	if (d.pick) {
+		const k = d.pick, x = BYID[k], o = d.o;
+		let p = [...picks(k)];
+		if (o === "later") p = p.includes("later") ? [] : ["later"];
+		else if (x.c.multi) { p = p.filter(v => v !== "later"); p = p.includes(o) ? p.filter(v => v !== o) : [...p, o]; }
+		else p = p.includes(o) ? [] : [o];
+		update(k, { k, pick: p }); softRender(); return;
+	}
+	if (d.sure) { const r = rec(d.sure) || {}; update(d.sure, { k: d.sure, pick: picks(d.sure), sure: String(r.sure) === d.v ? 0 : Number(d.v) }); softRender(); return; }
+	if (d.part) { const p = ui.parts[d.part] = ui.parts[d.part] || {}; p[d.w] = !p[d.w]; saveUi(); softRender(); return; }
+	if (d.lean) { ui.lean.add(d.lean); softRender(); return; }
+	if (d.term) {
+		copy(d.t, t);
+		const r = rec(d.term) || {}, s = new Set(r.terms || []); s.add(d.t);
+		update(d.term, { k: d.term, terms: [...s] }); softRender(); return;
+	}
+	if (d.copy) { copy(d.copy, t); return; }
+	if ("copyall" in d) { copy(summaryText(), t); return; }
+});
+document.addEventListener("input", e => {
+	const t = e.target; if (!t.dataset || !t.dataset.field) return;
+	const k = t.dataset.k;
+	grow(t);
+	update(k, { k, [t.dataset.field]: t.value });
+	const pill = document.querySelector(`[data-pill="${k}"]`), s = status(k);
+	if (pill) { pill.className = "pill " + s; pill.textContent = LABEL[s]; }
+});
+document.addEventListener("focusout", e => { if (e.target.tagName === "TEXTAREA" && pending) setTimeout(() => { if (document.activeElement?.tagName !== "TEXTAREA") softRender(); }, 0); });
+addEventListener("hashchange", () => { render(); scrollTo(0, 0); const h = route(); if (h !== "home") { const o = [...ui.open].find(k => k.startsWith(h + ".")); if (o) { const el = document.getElementById("c-" + docId(o)); if (el) el.scrollIntoView({ block: "start" }); } } });
+
+render();
+connect();
+</script>

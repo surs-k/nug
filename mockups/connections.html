@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connections mockup</title>
+<style>
+:root{
+  --bg1:#0b0d24; --bg2:#1a1640; --blob1:#3b4bd8; --blob2:#7a3fb8; --blob3:#1f8f9a;
+  --text:#eef0ff; --muted:#a9add0; --faint:#6f7499;
+  --accent:#8fb4ff; --on-accent:#0c1030;
+  --ok:#7fe0b0; --look:#f3cd7a; --bad:#f0705c;
+  --panel:rgba(24,26,58,.72); --panel2:rgba(255,255,255,.055); --panel3:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.13); --shadow:0 24px 70px rgba(0,0,0,.45);
+  --solid:#191b3c; --r:22px; --r2:16px; --r3:11px;
+  --font:"Inter","Cantarell","Segoe UI",system-ui,sans-serif;
+}
+[data-look="pastel"]{
+  --bg1:#e9f1f4; --bg2:#dfe9f2; --blob1:#bfe3e6; --blob2:#cfdcf6; --blob3:#d7ecd9;
+  --text:#2d3948; --muted:#6c7b90; --faint:#9aa7b8;
+  --accent:#4f9db0; --on-accent:#ffffff;
+  --ok:#3fa583; --look:#c9962f; --bad:#d36a52;
+  --panel:rgba(255,255,255,.78); --panel2:rgba(60,90,120,.06); --panel3:rgba(60,90,120,.11);
+  --line:rgba(60,90,120,.17); --shadow:0 24px 60px rgba(70,100,130,.22); --solid:#f6fafb;
+}
+[data-look="forest"]{
+  --bg1:#141a16; --bg2:#1d2620; --blob1:#3d5a3a; --blob2:#5a4a2c; --blob3:#27483f;
+  --text:#e9e3cf; --muted:#a3ad98; --faint:#717c6c;
+  --accent:#b4cf8a; --on-accent:#1c2419;
+  --ok:#a9c98a; --look:#e3bf73; --bad:#e08a5b;
+  --panel:rgba(33,42,36,.8); --panel2:rgba(255,255,240,.05); --panel3:rgba(255,255,240,.09);
+  --line:rgba(255,255,240,.12); --solid:#222b25;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:var(--font);color:var(--text);background:linear-gradient(140deg,var(--bg1),var(--bg2));overflow:hidden;-webkit-font-smoothing:antialiased;transition:background .5s}
+.blob{position:fixed;border-radius:50%;filter:blur(90px);opacity:.5;pointer-events:none;transition:background .5s}
+.b1{width:520px;height:520px;background:var(--blob1);left:-120px;top:-140px}
+.b2{width:460px;height:460px;background:var(--blob2);right:-100px;top:22%}
+.b3{width:420px;height:420px;background:var(--blob3);left:34%;bottom:-200px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* shell */
+.app{position:relative;height:100%;display:grid;grid-template-columns:96px 1fr}
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 0 18px}
+.rail button{width:76px;height:60px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--muted);transition:.2s;font-size:10.5px;font-weight:550;letter-spacing:.01em}
+.rail button:hover{background:var(--panel2);color:var(--text)}
+.rail button.on{background:var(--panel3);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.rail .sp{flex:1}
+main{position:relative;padding:26px 30px 26px 6px;overflow:auto}
+.screen{display:none;height:100%}
+.screen.on{display:block;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font-size:15px;font-weight:600;letter-spacing:.02em;color:var(--muted);margin:2px 0 18px;display:flex;align-items:center;gap:10px}
+h1 b{color:var(--text);font-weight:650;font-size:21px;letter-spacing:-.01em}
+.glass{background:var(--panel);backdrop-filter:blur(26px) saturate(1.3);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--faint)}
+.ok{--c:var(--ok)}.look{--c:var(--look)}.bad{--c:var(--bad)}.acc{--c:var(--accent)}
+.dot.ok,.dot.look,.dot.bad,.dot.acc{background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+
+/* ---------- ask card ---------- */
+.stage{height:100%;display:flex;flex-direction:column;align-items:center;gap:18px}
+#askHost{flex:1;min-height:0;display:flex;align-items:center}
+.ask{width:468px;overflow:hidden;position:relative;display:flex;flex-direction:column;max-height:100%}
+.idle{height:3px;background:var(--panel2)}
+.idle i{display:block;height:100%;width:100%;background:var(--muted);opacity:.55;transform-origin:left;animation:idle 40s linear forwards}
+@keyframes idle{to{transform:scaleX(0)}}
+.ask .pad{padding:24px 24px 20px;overflow:auto;scrollbar-width:none;min-height:0}
+.path{display:grid;grid-template-columns:128px 1fr 128px;align-items:start}
+.node{display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center}
+.node .ic{width:62px;height:62px;border-radius:19px;background:var(--panel3);border:1px solid var(--line);display:grid;place-items:center}
+.node .ic svg{width:28px;height:28px}
+.node b{font-size:13.5px;font-weight:600;line-height:1.2;white-space:nowrap}
+.node span{font-size:11.5px;color:var(--muted);margin-top:-6px}
+.track{height:62px;position:relative;margin:0 -14px}
+.track::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:linear-gradient(90deg,transparent,var(--c) 18%,var(--c) 82%,transparent);opacity:.4}
+.track u{position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--c);animation:fly 2.2s linear infinite;opacity:0}
+.track u:nth-child(2){animation-delay:.73s}.track u:nth-child(3){animation-delay:1.46s}
+@keyframes fly{0%{left:4%;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:94%;opacity:0}}
+.track .seal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:30px;padding:0 11px 0 8px;border-radius:15px;background:var(--panel);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--c);white-space:nowrap}
+.track .seal svg{width:15px;height:15px}
+.say{margin:20px 0 0;font-size:19px;line-height:1.32;font-weight:600;letter-spacing:-.012em;text-align:center}
+.say em{font-style:normal;color:var(--muted);font-weight:500}
+.verdict{margin:14px auto 0;display:flex;align-items:center;gap:10px;justify-content:center;font-size:13.5px;color:var(--muted)}
+.verdict b{color:var(--c);font-weight:650}
+.why{margin:16px -6px 0;display:flex;justify-content:center}
+.why button{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);padding:6px 12px;border-radius:99px;transition:.2s}
+.why button:hover{background:var(--panel2);color:var(--text)}
+.why svg{width:15px;height:15px;transition:transform .3s}
+.open .why svg{transform:rotate(180deg)}
+.more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1)}
+.open .more{grid-template-rows:1fr}
+.more>div{overflow:hidden}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding-top:14px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r2);padding:12px 12px 13px;display:flex;flex-direction:column;gap:9px;min-height:132px}
+.tile h4{margin:0;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:650}
+.tile p{margin:0;font-size:12.5px;line-height:1.35}
+.tile p small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.ladder{display:flex;gap:4px;align-items:flex-end;height:26px}
+.ladder i{flex:1;border-radius:4px;background:var(--panel3)}
+.ladder i:nth-child(1){height:8px}.ladder i:nth-child(2){height:13px}.ladder i:nth-child(3){height:19px}.ladder i:nth-child(4){height:26px}
+.ladder i.lit{background:var(--c)}
+.zones{height:26px;display:flex;align-items:center;gap:0}
+.zones i{height:22px;display:grid;place-items:center;flex:1;border:1px solid var(--line);color:var(--faint);margin-left:-1px}
+.zones i:first-child{border-radius:8px 0 0 8px;margin:0}.zones i:last-child{border-radius:0 8px 8px 0}
+.zones i svg{width:13px;height:13px}
+.zones i.lit{background:color-mix(in srgb,var(--c) 22%,transparent);border-color:var(--c);color:var(--c);z-index:1}
+.door{height:26px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--c)}
+.door kbd{font:600 11.5px ui-monospace,monospace;background:var(--panel3);border:1px solid var(--line);border-radius:7px;padding:3px 7px;color:var(--text)}
+.door svg{width:17px;height:17px}
+.cost{margin-top:10px;display:flex;gap:11px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r2);padding:11px 13px;font-size:12.5px;line-height:1.35}
+.cost svg{color:var(--muted)}
+.cost small{display:block;color:var(--faint);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:650;margin-bottom:1px}
+.rawt{display:flex;justify-content:center;margin-top:8px}
+.rawt button{font-size:11.5px;color:var(--faint);padding:4px 10px;border-radius:99px}
+.rawt button:hover{color:var(--muted);background:var(--panel2)}
+.raw{display:none;margin-top:6px;font:11.5px/1.7 ui-monospace,monospace;color:var(--muted);background:rgba(0,0,0,.18);border-radius:var(--r3);padding:10px 13px}
+.raw.on{display:grid;grid-template-columns:76px 1fr;gap:0 8px}
+.raw span{color:var(--faint)}
+.decide{flex:none;padding:16px 24px 22px;border-top:1px solid var(--line);background:var(--panel2)}
+.how-long{display:grid;grid-template-columns:repeat(4,1fr);background:rgba(0,0,0,.16);border-radius:13px;padding:3px;position:relative}
+[data-look="pastel"] .how-long,[data-look="pastel"] .raw{background:rgba(60,90,120,.09)}
+.how-long button{position:relative;z-index:1;font-size:12px;padding:8px 0;color:var(--muted);border-radius:10px;transition:color .2s}
+.how-long button.on{color:var(--text);font-weight:600}
+.how-long .knob{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/4);border-radius:10px;background:var(--panel3);box-shadow:inset 0 0 0 1px var(--line);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.readback{font-size:12px;color:var(--muted);text-align:center;margin:10px 0 13px;min-height:16px}
+.readback b{color:var(--text);font-weight:600}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{height:46px;border-radius:14px;font-weight:650;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px;transition:.18s;border:1px solid var(--line);background:var(--panel3)}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.12)}
+.btn:active{transform:none}
+.btn.allow.lead{background:var(--ok);color:#0b2318;border-color:transparent}
+.btn.block.lead{background:var(--bad);color:#2a0c06;border-color:transparent}
+.btn svg{width:18px;height:18px;stroke-width:2.2}
+.done{padding:38px 28px 30px;text-align:center;animation:in .35s ease}
+.done .big{width:74px;height:74px;border-radius:50%;margin:0 auto 16px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.done .big svg{width:34px;height:34px;stroke-width:2}
+.done h3{margin:0;font-size:19px;font-weight:650;letter-spacing:-.01em}
+.done p{margin:7px 0 20px;color:var(--muted);font-size:13.5px}
+.done .row{display:flex;gap:10px;justify-content:center}
+.pill{height:38px;padding:0 16px;border-radius:12px;background:var(--panel3);border:1px solid var(--line);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px;transition:.18s}
+.pill:hover{filter:brightness(1.15)}
+.pill svg{width:16px;height:16px}
+.pill.pri{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.cases{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;order:-1;padding-top:2px}
+.cases span{font-size:11px;color:var(--faint);align-self:center;margin-right:4px;letter-spacing:.08em;text-transform:uppercase}
+.cases button{font-size:12px;padding:7px 12px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);display:flex;align-items:center;gap:7px}
+.cases button.on{color:var(--text);background:var(--panel3)}
+
+/* ---------- connections map ---------- */
+.tally{display:flex;gap:8px;margin-left:auto}
+.tally span{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);padding:6px 12px;border-radius:99px;font-weight:500}
+.tally b{color:var(--text);font-size:12.5px}
+.map{position:relative;padding:22px;display:grid;grid-template-columns:230px 1fr 250px;gap:0;min-height:calc(100vh - 112px)}
+.map svg.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wires path{fill:none;stroke:var(--accent);stroke-width:1.6;opacity:.34;transition:opacity .25s,stroke-width .25s}
+.wires path.trial{stroke:var(--look);stroke-dasharray:5 5}
+.wires path.blocked{stroke:var(--bad);opacity:.2;stroke-dasharray:2 6}
+.map.focus .wires path{opacity:.06}
+.map.focus .wires path.hot{opacity:.95;stroke-width:2.2}
+.col{display:flex;flex-direction:column;gap:9px;position:relative;z-index:1}
+.col h5{margin:0 0 4px;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:650;display:flex;align-items:center;gap:7px}
+.col h5 svg{width:14px;height:14px}
+.chip{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:13px;background:var(--panel2);border:1px solid var(--line);font-size:13px;cursor:pointer;transition:.2s;text-align:left;width:100%}
+.chip:hover,.chip.hot{background:var(--panel3);transform:translateX(2px)}
+.chip svg{width:17px;height:17px;color:var(--muted)}
+.chip span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip small{color:var(--faint);font-size:11px}
+.map.focus .chip:not(.hot){opacity:.38}
+.lanes{display:flex;flex-direction:column;gap:18px;justify-content:center}
+.sheet{position:absolute;top:14px;right:14px;bottom:14px;width:330px;z-index:5;padding:20px;background:var(--solid);opacity:0;pointer-events:none;transform:translateX(24px);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s;overflow:auto;scrollbar-width:none}
+.sheet.on{transform:none;opacity:1;pointer-events:auto}
+.map{transition:padding .35s cubic-bezier(.2,.8,.2,1)}
+.map.has{padding-right:366px;grid-template-columns:210px 1fr 220px}
+.sheet .x{position:absolute;right:12px;top:12px;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+.sheet .x:hover{background:var(--panel2)}
+.sheet .head{display:flex;gap:13px;align-items:center;margin-bottom:6px}
+.sheet .head .ic{width:50px;height:50px;border-radius:16px;background:var(--panel3);border:1px solid var(--line);display:grid;place-items:center}
+.sheet .head .ic svg{width:24px;height:24px}
+.sheet .head b{font-size:16px;display:block}
+.sheet .head span{font-size:12px;color:var(--muted)}
+.sheet .tiles{grid-template-columns:1fr;gap:8px}
+.sheet .tile{min-height:0;flex-direction:row;align-items:center;gap:12px}
+.sheet .tile h4{width:44px}
+.sheet .tile p{flex:1}
+.sheet .tile .ladder,.sheet .tile .zones,.sheet .tile .door{width:74px;flex:none}
+.sw{display:grid;grid-template-columns:1fr 1fr;background:rgba(0,0,0,.16);border-radius:13px;padding:3px;margin-top:14px}
+[data-look="pastel"] .sw{background:rgba(60,90,120,.09)}
+.sw button{padding:9px 0;border-radius:10px;font-size:13px;color:var(--muted);font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;transition:.2s}
+.sw button svg{width:15px;height:15px;stroke-width:2.2}
+.sw button.on.a{background:color-mix(in srgb,var(--ok) 24%,transparent);color:var(--ok)}
+.sw button.on.b{background:color-mix(in srgb,var(--bad) 24%,transparent);color:var(--bad)}
+.test{margin-top:10px;width:100%;justify-content:center}
+.count{margin-top:10px;display:none;align-items:center;gap:10px;font-size:12.5px;color:var(--look);background:color-mix(in srgb,var(--look) 12%,transparent);border:1px solid color-mix(in srgb,var(--look) 35%,transparent);border-radius:13px;padding:9px 12px}
+.count.on{display:flex}
+.count button{margin-left:auto;font-weight:650;color:var(--text);font-size:12.5px;display:flex;gap:5px;align-items:center}
+.count button svg{width:14px;height:14px}
+.spark{display:flex;gap:3px;align-items:flex-end;height:30px;margin-top:14px}
+.spark i{flex:1;background:var(--accent);opacity:.5;border-radius:3px;min-height:3px}
+.sub{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:650;margin-top:16px;display:block}
+
+/* ---------- overview ---------- */
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.card{padding:18px 16px 16px;cursor:pointer;transition:.25s;text-align:center;border-radius:var(--r)}
+.card:hover{transform:translateY(-3px)}
+.card.on{box-shadow:var(--shadow),inset 0 0 0 1.5px var(--accent)}
+.ring{width:84px;height:84px;margin:0 auto 12px;position:relative;display:grid;place-items:center}
+.ring>svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:7;stroke-linecap:round}
+.ring .t{stroke:var(--panel3)}
+.ring .i2{position:relative;color:var(--text)}
+.ring .i2 svg{width:26px;height:26px}
+.card b{display:block;font-size:14.5px}
+.card .q{font-size:12px;color:var(--muted);margin-top:2px}
+.card .dots{display:flex;gap:5px;justify-content:center;margin-top:12px}
+.rows{margin-top:16px;padding:8px}
+.rowi{border-radius:14px;transition:background .2s}
+.rowi:hover{background:var(--panel2)}
+.rowi>button{width:100%;display:flex;align-items:center;gap:13px;padding:12px 14px;text-align:left;font-size:14px}
+.rowi>button svg{margin-left:auto;color:var(--faint);width:16px;height:16px;transition:transform .3s}
+.rowi.open>button svg{transform:rotate(180deg)}
+.rowi .in{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s cubic-bezier(.2,.8,.2,1)}
+.rowi.open .in{grid-template-rows:1fr}
+.rowi .in>div{overflow:hidden}
+.rowi .in p{margin:0;padding:0 14px 6px 36px;font-size:13px;color:var(--muted);line-height:1.45;max-width:640px}
+.rowi .in .acts{padding:8px 14px 14px 36px;display:flex;gap:8px;align-items:center}
+.cmd{font:11.5px ui-monospace,monospace;color:var(--muted);background:rgba(0,0,0,.18);padding:7px 11px;border-radius:9px;display:none}
+.cmd.on{display:inline-block}
+.tag{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:650;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:99px;padding:2px 8px;margin-left:4px}
+
+/* ---------- desktops ---------- */
+.dgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.desk{overflow:hidden;display:flex;flex-direction:column;transition:.25s}
+.desk:hover{transform:translateY(-3px)}
+.thumb{height:118px;position:relative;overflow:hidden}
+.thumb i{position:absolute;border-radius:7px;background:rgba(255,255,255,.2);backdrop-filter:blur(2px)}
+.desk .b{padding:14px 15px 15px;display:flex;flex-direction:column;gap:5px;flex:1}
+.desk b{font-size:14.5px;display:flex;align-items:center}
+.desk .b>span{font-size:12px;color:var(--muted);line-height:1.35;flex:1}
+.desk .pill{margin-top:10px;justify-content:center;height:36px}
+.steps{display:none;gap:6px;align-items:center;margin-top:10px;font-size:11px;color:var(--faint)}
+.steps.on{display:flex}
+.steps i{flex:1;height:4px;border-radius:2px;background:var(--panel3);overflow:hidden;position:relative}
+.steps i::after{content:"";position:absolute;inset:0;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .9s ease}
+.steps i.go::after{transform:scaleX(1)}
+.steplab{display:none;font-size:11.5px;color:var(--muted);margin-top:6px;min-height:15px}
+.steplab.on{display:block}
+.safe{margin-top:16px;padding:16px 20px;display:flex;align-items:center;gap:22px;font-size:13px;color:var(--muted)}
+.safe div{display:flex;align-items:center;gap:9px}
+.safe svg{color:var(--accent)}
+.safe b{color:var(--text);font-weight:600}
+/* ---------- health extras ---------- */
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-top:14px;align-items:start}
+.two .rows{margin-top:0}
+.ph{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:650;padding:10px 14px 6px;display:flex;align-items:center;gap:8px}
+.ph b{margin-left:auto;color:var(--muted);font-weight:600;letter-spacing:0;text-transform:none;font-size:12px}
+.chg{display:flex;gap:12px;padding:11px 14px;border-radius:14px;align-items:flex-start;transition:.35s}
+.chg:hover{background:var(--panel2)}
+.chg.gone{opacity:0;transform:translateX(18px);max-height:0;padding-top:0;padding-bottom:0;overflow:hidden}
+.chg .dot{margin-top:6px}
+.chg .t{flex:1;font-size:13.5px;line-height:1.35}
+.chg .t small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.chg .t code{display:none;font:11.5px ui-monospace,monospace;color:var(--muted);background:rgba(0,0,0,.18);padding:6px 10px;border-radius:9px;margin-top:8px;width:fit-content}
+.chg.open .t code{display:block}
+.chg .a{display:flex;gap:6px;flex:none}
+.mini{height:30px;padding:0 11px;border-radius:10px;background:var(--panel3);border:1px solid var(--line);font-size:12px;font-weight:600;transition:.18s}
+.mini:hover{filter:brightness(1.18)}
+.mini.q{background:none;color:var(--muted)}
+.srcs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.srcs>span{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:650;margin-right:4px}
+.src{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:7px 12px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.src b{color:var(--text);font-weight:600}
+.src.blind{border-style:dashed;cursor:pointer}
+.blindp{display:none;margin-top:10px;padding:14px 18px;gap:26px;font-size:12.5px;color:var(--muted)}
+.blindp.on{display:flex}
+.blindp div{display:flex;align-items:center;gap:8px}
+.meters{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 8px 10px}
+.meter{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px}
+.meter h6{margin:0;font-size:11.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:7px}
+.meter h6 svg{width:15px;height:15px}
+.meter .n{font-size:22px;font-weight:650;letter-spacing:-.02em;margin:6px 0 8px;font-variant-numeric:tabular-nums}
+.meter .n small{font-size:12px;color:var(--muted);font-weight:500;margin-left:2px}
+.bar{height:5px;border-radius:3px;background:var(--panel3);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--c,var(--accent));transition:width .8s ease}
+.meter p{margin:9px 0 0;font-size:11.5px;color:var(--muted);display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+.meter p b{color:var(--text);font-weight:600}
+.up{font-size:10px;font-weight:700;color:var(--look);border:1px solid color-mix(in srgb,var(--look) 45%,transparent);border-radius:99px;padding:1px 6px}
+
+/* ---------- settings ---------- */
+.set{display:grid;grid-template-columns:190px 1fr;gap:14px;align-items:start}
+.snav{padding:8px;display:flex;flex-direction:column;gap:3px}
+.snav button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;font-size:13.5px;color:var(--muted);text-align:left}
+.snav button svg{width:17px;height:17px}
+.snav button:hover{background:var(--panel2)}
+.snav button.on{background:var(--panel3);color:var(--text)}
+.spane{padding:22px 24px 24px}
+.grp{margin-bottom:26px}.grp:last-child{margin:0}
+.grp>label{display:block;font-size:13.5px;font-weight:600;margin-bottom:11px}
+.lookc{display:grid;grid-template-columns:repeat(3,190px);gap:12px}
+.lk{border-radius:16px;overflow:hidden;border:1px solid var(--line);cursor:pointer;transition:.2s;position:relative}
+.lk:hover{transform:translateY(-2px)}
+.lk.on{box-shadow:0 0 0 2px var(--accent)}
+.lk .pv{height:96px;position:relative}
+.lk .pv i{position:absolute;border-radius:8px}
+.lk b{display:block;font-size:12.5px;font-weight:600;padding:9px 12px;background:var(--panel2)}
+.rng{display:flex;align-items:center;gap:14px;max-width:420px}
+.rng input{flex:1;accent-color:var(--accent)}
+.rng .eg{width:44px;height:30px;border:1.5px solid var(--muted);border-bottom:0;border-right:0}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:rgba(0,0,0,.16);border-radius:13px;padding:3px}
+[data-look="pastel"] .seg{background:rgba(60,90,120,.09)}
+.seg button{padding:8px 16px;border-radius:10px;font-size:13px;color:var(--muted);white-space:nowrap}
+.seg button.on{background:var(--panel3);color:var(--text);font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
+.tg{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line);max-width:560px}
+.tg:first-of-type{border:0}
+.tg div{flex:1;font-size:13.5px}
+.tg div small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.tog{width:40px;height:23px;border-radius:99px;background:var(--panel3);border:1px solid var(--line);position:relative;transition:.2s;flex:none}
+.tog::after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:var(--muted);transition:.2s}
+.tog.on{background:var(--accent);border-color:transparent}
+.tog.on::after{transform:translateX(17px);background:var(--on-accent)}
+body.calm *{animation:none!important;transition:none!important}
+.wires circle{fill:var(--accent);opacity:.85}
+.wires circle.trial{fill:var(--look)}
+.map.focus .wires circle{opacity:.06}
+.map.focus .wires circle.hot{opacity:1}
+.desk .pill.ghost{background:none;color:var(--muted);height:30px;margin-top:6px;font-size:12px}
+.mock{position:fixed;right:18px;bottom:10px;font-size:11px;color:var(--faint);letter-spacing:.06em}
+</style>
+</head>
+<body data-look="night">
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+
+<div class="app">
+  <nav class="rail" id="rail"></nav>
+  <main>
+    <section class="screen on" id="s-ask"><div class="stage"><div id="askHost"></div><div class="cases" id="cases"></div></div></section>
+    <section class="screen" id="s-map"></section>
+    <section class="screen" id="s-over"></section>
+    <section class="screen" id="s-desk"></section>
+    <section class="screen" id="s-set"></section>
+  </main>
+</div>
+<div class="mock">MOCKUP · sample data · nothing here touches your PC</div>
+
+<script>
+/* ---------- icons ---------- */
+const P={
+ box:'<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/>',
+ home:'<path d="m3 11 9-7 9 7"/><path d="M5 10v10h14V10"/>',
+ pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+ lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ unlock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+ shield:'<path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z"/>',
+ check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+ x:'<path d="M6 6l12 12M18 6 6 18"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
+ undo:'<path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -4)"/>',
+ timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+ file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/>',
+ game:'<rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3M15.5 11.5h.01M18 13.5h.01"/>',
+ cast:'<path d="M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8M3 9V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4V5Z"/>',
+ web:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+ flow:'<circle cx="5" cy="6" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7.2 6.5c5 0 5 5 9.6 5M7.2 17.5c5 0 5-5 9.6-5"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20a2 2 0 0 0 4 0"/>',
+ grid:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+ layers:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+ eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+ cube:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h6v6H9z"/>',
+ rewind:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+ bolt:'<path d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z"/>',
+ camera:'<rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>',
+ mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3 8 9 6 9-6"/>',
+ card:'<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10h18"/>',
+ sliders:'<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M20 18h0"/><circle cx="16" cy="6" r="2.4"/><circle cx="10" cy="12" r="2.4"/><circle cx="17.5" cy="18" r="2.4"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ cpu:'<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ mem:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11v2M11 11v2M15 11v2M6 17v3M18 17v3"/>',
+ disk:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+ users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6 6 0 0 1 3.5 5.5"/>'
+};
+const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24">${P[n]||''}</svg>`;
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+
+/* ---------- sample connections ---------- */
+const TRUST=['Unknown file','Community build','Verified by its maker','Official Arch'];
+const ZONE=[['pc','This PC'],['home','Your home network'],['globe','The internet']];
+const C=[
+ {id:'update',icon:'box',name:'Software updater',bin:'pacman',dest:'Arch mirror',dkind:'geo.mirror.pkgbuild.com',dicon:'globe',
+  say:['wants to fetch','updates'],v:'ok',vw:'Expected',vr:'This is how your system gets updates.',
+  trust:3,started:'You, a moment ago',zone:2,port:443,pname:'Secure web',enc:true,
+  cost:'Updates stop. Everything else keeps working.',raw:['/usr/bin/pacman','-Syu','you','geo.mirror.pkgbuild.com','198.51.100.24','443 / tcp']},
+ {id:'clock',icon:'clock',name:'Clock keeper',bin:'systemd-timesyncd',dest:'Time server',dkind:'2.arch.pool.ntp.org',dicon:'clock',
+  say:['wants to check','the time'],v:'ok',vw:'Expected',vr:'It only asks what time it is. It sends nothing about you.',
+  trust:3,started:'The system, at startup',zone:2,port:123,pname:'Time check',enc:false,
+  cost:'The clock slowly drifts. Secure sites may start refusing you.',raw:['/usr/lib/systemd/systemd-timesyncd','','systemd-timesync','2.arch.pool.ntp.org','198.51.100.7','123 / udp']},
+ {id:'game',icon:'game',name:'Steam',bin:'steam',dest:'Steam servers',dkind:'steamcontent.com',dicon:'globe',
+  say:['wants to download','game files'],v:'ok',vw:'Expected',vr:'A game store fetching from its own servers.',
+  trust:3,started:'You, 2 minutes ago',zone:2,port:443,pname:'Secure web',enc:true,
+  cost:'Games cannot download or update. Installed games still open.',raw:['~/.local/share/Steam/ubuntu12_32/steam','','you','cache4.steamcontent.com','198.51.100.80','443 / tcp']},
+ {id:'cast',icon:'cast',name:'Device finder',bin:'avahi-daemon',dest:'Devices nearby',dkind:'everything on your network',dicon:'home',
+  say:['wants to look for','printers and speakers'],v:'look',vw:'Your call',vr:'Stays inside your home. Only useful if you cast or print.',
+  trust:3,started:'The system, at startup',zone:1,port:5353,pname:'Device discovery',enc:false,
+  cost:'Printers and cast targets stop showing up by themselves.',raw:['/usr/bin/avahi-daemon','','avahi','224.0.0.251 (local broadcast)','local','5353 / udp']},
+ {id:'report',icon:'chat',name:'Vesktop',bin:'vesktop',dest:'Usage reports',dkind:'sentry.io',dicon:'eye',
+  say:['wants to send','a usage report'],v:'look',vw:'Not needed',vr:'It tells the maker how the app is used. The app works without it.',
+  trust:2,started:'You, 20 minutes ago',zone:2,port:443,pname:'Secure web',enc:true,
+  cost:'Nothing you would notice. Chat keeps working.',raw:['/app/bin/vesktop','','you (sandboxed)','o123456.ingest.sentry.io','198.51.100.199','443 / tcp']},
+ {id:'odd',icon:'file',name:'update-helper',bin:'a file in Downloads',dest:'No name',dkind:'only a number: 203.0.113.47',dicon:'globe',
+  say:['wants to reach','an address with no name'],v:'bad',vw:'Unusual',vr:'A file nobody installed, calling a place with no name, through a door nothing normal uses.',
+  trust:0,started:'By itself, just now',zone:2,port:4444,pname:'Not a usual door',enc:false,
+  cost:'Nothing you use depends on this.',raw:['~/Downloads/update-helper','--quiet','you','(none)','203.0.113.47','4444 / tcp']}
+];
+const LONG=[['once','Once','just this time, then ask again'],['15','15 min','for 15 minutes, then ask again'],['boot','Until restart','until the PC restarts'],['always','Always','from now on']];
+
+/* ---------- rail ---------- */
+const SCREENS=[['ask','bell','Asks'],['map','flow','Connections'],['over','shield','Health'],['desk','layers','Desktops']];
+$('#rail').innerHTML=SCREENS.map(([k,ic,t],i)=>`<button data-k="${k}" class="${i?'':'on'}">${I(ic)}${t}</button>`).join('')
+ +`<div class="sp"></div><button data-k="set">${I('sliders')}Settings</button>`;
+$('#rail').onclick=e=>{
+  const b=e.target.closest('button');
+  if(b){$$('#rail button').forEach(x=>x.classList.toggle('on',x===b));$$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.k));if(b.dataset.k==='map')requestAnimationFrame(wire)}
+};
+function go(k){$(`#rail button[data-k="${k}"]`).click()}
+
+/* ---------- shared tiles ---------- */
+function tiles(c){
+  const z=ZONE.map(([ic],i)=>`<i class="${i===c.zone?'lit':''}">${I(ic)}</i>`).join('');
+  const tv=c.trust>=2?'ok':c.trust===1?'look':'bad';
+  return `<div class="tiles">
+   <div class="tile ${tv}"><h4>Who</h4><div class="ladder">${[0,1,2,3].map(i=>`<i class="${i<=c.trust?'lit':''}"></i>`).join('')}</div><p>${TRUST[c.trust]}<small>Started by: ${c.started.toLowerCase()}</small></p></div>
+   <div class="tile ${c.zone===2?'acc':'ok'}"><h4>Where</h4><div class="zones">${z}</div><p>${ZONE[c.zone][1]}<small>${c.dkind}</small></p></div>
+   <div class="tile ${c.enc?'ok':c.v==='bad'?'bad':'look'}"><h4>How</h4><div class="door"><kbd>${c.port}</kbd>${I(c.enc?'mail':'card')}</div><p>${c.pname}<small>${c.enc?'Sealed: nobody on the way can read it':'Open: readable on the way, like a postcard'}</small></p></div>
+  </div>`;
+}
+
+/* ---------- ask card ---------- */
+let cur=C[0], dur='15';
+function drawAsk(){
+  const c=cur, lead=c.v==='bad'?'block':'allow';
+  $('#askHost').innerHTML=`<div class="ask glass ${c.v}" id="ask">
+   <div class="idle"><i></i></div>
+   <div class="pad">
+    <div class="path">
+      <div class="node"><div class="ic">${I(c.icon)}</div><b>${c.name}</b><span>${c.bin}</span></div>
+      <div class="track"><u></u><u></u><u></u><div class="seal">${I(c.enc?'lock':'unlock')}${c.enc?'sealed':'open'}</div></div>
+      <div class="node"><div class="ic">${I(c.dicon)}</div><b>${c.dest}</b><span>${ZONE[c.zone][1].replace('Your ','').replace('The ','')}</span></div>
+    </div>
+    <p class="say">${c.name} <em>${c.say[0]}</em> ${c.say[1]}</p>
+    <div class="verdict"><i class="dot ${c.v}"></i><span><b>${c.vw}.</b> ${c.vr}</span></div>
+    <div class="why"><button id="whyB">Why? ${I('down')}</button></div>
+    <div class="more"><div>
+      ${tiles(c)}
+      <div class="cost">${I('bolt')}<div><small>If you block it</small>${c.cost}</div></div>
+      <div class="rawt"><button id="rawB">exact details</button></div>
+      <div class="raw" id="raw">${['program','started with','run as','name','address','door'].map((k,i)=>`<span>${k}</span><div>${c.raw[i]||'—'}</div>`).join('')}</div>
+    </div></div>
+   </div>
+   <div class="decide">
+    <div class="how-long" id="hl"><div class="knob"></div>${LONG.map(([k,l])=>`<button data-d="${k}">${l}</button>`).join('')}</div>
+    <div class="readback" id="rb"></div>
+    <div class="btns">
+      <button class="btn block ${lead==='block'?'lead':''}" data-a="block">${I('x')}Block</button>
+      <button class="btn allow ${lead==='allow'?'lead':''}" data-a="allow">${I('check')}Allow</button>
+    </div>
+   </div></div>`;
+  setDur(dur);
+  $('#whyB').onclick=()=>{$('#ask').classList.toggle('open');$('#whyB').firstChild.textContent=$('#ask').classList.contains('open')?'Less ':'Why? '};
+  $('#rawB').onclick=()=>$('#raw').classList.toggle('on');
+  $('#hl').onclick=e=>{const b=e.target.closest('button');if(b)setDur(b.dataset.d)};
+  $$('.btns .btn').forEach(b=>{b.onmouseenter=()=>read(b.dataset.a);b.onclick=()=>decide(b.dataset.a)});
+  $('.btns').onmouseleave=()=>read();
+  $$('#cases button').forEach(b=>b.classList.toggle('on',b.dataset.id===c.id));
+}
+function setDur(d){dur=d;const i=LONG.findIndex(l=>l[0]===d);$('#hl .knob').style.transform=`translateX(${i*100}%)`;$$('#hl button').forEach(b=>b.classList.toggle('on',b.dataset.d===d));read()}
+function read(a){const l=LONG.find(l=>l[0]===dur);$('#rb').innerHTML=a?`<b>${a==='allow'?'Allow':'Block'}</b> ${l[2]}`:(dur==='always'?'A lasting rule. You can change it any time.':'A trial. Nothing is permanent.')}
+function decide(a){
+  const c=cur,l=LONG.find(l=>l[0]===dur),k=a==='allow'?'ok':'bad';
+  $('#askHost').innerHTML=`<div class="ask glass"><div class="done ${k}">
+    <div class="big">${I(a==='allow'?'check':'x')}</div>
+    <h3>${c.name} ${a==='allow'?'allowed':'blocked'}</h3>
+    <p>${l[2].replace('just this time, then ask again','this one time')}. ${dur==='always'?'':'I will ask again after that.'}</p>
+    <div class="row"><button class="pill" id="undoB">${I('rewind')}Undo</button><button class="pill pri" id="seeB">${I('flow')}See it on the map</button></div>
+  </div></div>`;
+  const m=M.find(m=>m.id===c.id); if(m){m.state=a==='block'?'blocked':dur==='always'?'allowed':'trial'}
+  $('#undoB').onclick=drawAsk; $('#seeB').onclick=()=>{drawMap();go('map');setTimeout(()=>openSheet(c.id),350)};
+}
+$('#cases').innerHTML='<span>practice</span>'+C.map(c=>`<button data-id="${c.id}"><i class="dot ${c.v}"></i>${c.name}</button>`).join('');
+$('#cases').onclick=e=>{const b=e.target.closest('button');if(b){cur=C.find(c=>c.id===b.dataset.id);dur='15';drawAsk()}};
+drawAsk();
+
+/* ---------- map ---------- */
+const M=C.map(c=>({...c,state:c.id==='odd'?'blocked':c.id==='report'||c.id==='cast'?'trial':'allowed'}))
+ .concat([{id:'web',icon:'web',name:'LibreWolf',bin:'librewolf',dest:'Websites',dkind:'the sites you open',dicon:'globe',v:'ok',trust:3,started:'You, an hour ago',zone:2,port:443,pname:'Secure web',enc:true,cost:'No browsing in this browser.',state:'allowed'},
+          {id:'search',icon:'cube',name:'SearXNG',bin:'your own search engine',dest:'This PC only',dkind:'answers LibreWolf, nothing outside',dicon:'pc',v:'ok',trust:2,started:'The system, at startup',zone:0,port:8888,pname:'Local service',enc:false,cost:'Your private search page stops opening.',state:'allowed'}]);
+function drawMap(){
+  const n=s=>M.filter(m=>m.state===s).length;
+  $('#s-map').innerHTML=`<h1><b>Connections</b> right now
+    <div class="tally"><span><i class="dot ok"></i><b>${n('allowed')}</b> allowed</span><span><i class="dot look"></i><b>${n('trial')}</b> on trial</span><span><i class="dot bad"></i><b>${n('blocked')}</b> blocked</span></div></h1>
+   <div class="map glass" id="map"><svg class="wires" id="wires"></svg>
+    <div class="col"><h5>${I('grid')}Programs</h5>${M.map(m=>`<button class="chip" data-id="${m.id}"><i class="dot ${m.state==='allowed'?'ok':m.state==='trial'?'look':'bad'}"></i>${I(m.icon)}<span>${m.name}</span></button>`).join('')}</div>
+    <div></div>
+    <div class="col lanes">${ZONE.map(([ic,t],z)=>`<div class="col"><h5>${I(ic)}${t}</h5>${M.filter(m=>m.zone===z).map(m=>`<div class="chip" data-to="${m.id}">${I(m.dicon)}<span>${m.dest}</span><small>${m.port}</small></div>`).join('')}</div>`).reverse().join('')}</div>
+    <aside class="sheet glass" id="sheet"></aside></div>`;
+  const map=$('#map');
+  $$('.chip[data-id]',map).forEach(b=>{b.onmouseenter=()=>focus(b.dataset.id);b.onmouseleave=()=>{if(!$('#sheet').classList.contains('on'))focus()};b.onclick=()=>openSheet(b.dataset.id)});
+  requestAnimationFrame(wire);
+}
+function wire(){
+  const map=$('#map'); if(!map||!map.offsetParent)return; const r=map.getBoundingClientRect();
+  $('#wires').innerHTML=M.map(m=>{
+    const a=$(`.chip[data-id="${m.id}"]`,map).getBoundingClientRect(), b=$(`.chip[data-to="${m.id}"]`,map).getBoundingClientRect();
+    const x1=a.right-r.left,y1=a.top+a.height/2-r.top,x2=b.left-r.left,y2=b.top+b.height/2-r.top,mx=(x1+x2)/2;
+    const d=`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, cls=`${m.state==='allowed'?'':m.state} ${m.id===hotId?'hot':''}`;
+    return `<path data-w="${m.id}" class="${cls}" d="${d}"/>`+(m.state==='blocked'?'':`<circle r="2.4" data-w="${m.id}" class="${cls}"><animateMotion dur="${2.4+(m.port%7)*.35}s" repeatCount="indefinite" path="${d}"/></circle>`)}).join('');
+}
+let hotId=null;
+function focus(id){hotId=id||null;const map=$('#map');map.classList.toggle('focus',!!id);$$('.hot',map).forEach(e=>e.classList.remove('hot'));if(id)$$(`[data-id="${id}"],[data-to="${id}"],[data-w="${id}"]`,map).forEach(e=>e.classList.add('hot'))}
+let tick;
+function openSheet(id){
+  const m=M.find(m=>m.id===id), sh=$('#sheet'); focus(id); clearInterval(tick);
+  const bars=Array.from({length:22},(_,i)=>8+((i*37+id.length*13)%23)*(m.state==='blocked'?.15:1));
+  sh.innerHTML=`<button class="x" id="shX">${I('x')}</button>
+   <div class="head"><div class="ic">${I(m.icon)}</div><div><b>${m.name}</b><span>${m.bin}</span></div></div>
+   <span class="sub">Last hour</span><div class="spark">${bars.map(h=>`<i style="height:${h}px"></i>`).join('')}</div>
+   ${tiles(m)}
+   <div class="cost">${I('bolt')}<div><small>If you block it</small>${m.cost}</div></div>
+   <div class="sw"><button class="b ${m.state==='blocked'?'on':''}" data-s="blocked">${I('x')}Blocked</button><button class="a ${m.state!=='blocked'?'on':''}" data-s="allowed">${I('check')}Allowed</button></div>
+   <button class="pill test" id="tst">${I('timer')}${m.state==='blocked'?'Allow for 15 min · watch what it does':'Block for 15 min · see what breaks'}</button>
+   <div class="count" id="cnt">${I('timer')}<span>${m.state==='blocked'?'Allowed':'Blocked'} for a test · <b id="left">15:00</b> left</span><button id="tun">${I('rewind')}Undo</button></div>`;
+  sh.classList.add('on');$('#map').classList.add('has');wire();setTimeout(wire,380);
+  $('#shX').onclick=()=>{sh.classList.remove('on');$('#map').classList.remove('has');focus();clearInterval(tick);wire();setTimeout(wire,380)};
+  $$('.sw button',sh).forEach(b=>b.onclick=()=>{m.state=b.dataset.s;drawMap();openSheet(id)});
+  $('#tst').onclick=()=>{const was=m.state;m.state='trial';redot(m,'look');$('#tst').style.display='none';$('#cnt').classList.add('on');let s=900;tick=setInterval(()=>{s-=7;if(s<=0){s=0;clearInterval(tick)}$('#left').textContent=`${String(s/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`},1000);
+    $('#tun').onclick=()=>{clearInterval(tick);m.state=was;drawMap();openSheet(id)}};
+}
+function redot(m,k){const d=$(`.chip[data-id="${m.id}"] .dot`);d.className='dot '+k;const w=$(`[data-w="${m.id}"]`);w.setAttribute('class','hot trial')}
+drawMap(); addEventListener('resize',wire);
+
+/* ---------- health ---------- */
+const O=[
+ {k:'Security',q:'Who can get in?',ic:'lock',rows:[
+  ['ok','Your disks are locked','Without your key, a stolen or sold disk shows nothing.','lsblk -o NAME,TYPE'],
+  ['ok','The firewall refuses strangers','Nothing from outside reaches a program unless you made an opening.','sudo ufw status'],
+  ['bad','The disk unlocks itself for anyone holding the PC','The unlock is not tied to checked boot files or a PIN yet. Someone with the PC in hand could get in.','bootctl status'],
+  ['look','Remote login accepts passwords','Anyone who can reach it may guess. Keys only is safer.','sudo sshd -T | grep passwordauth'],
+  ['look','4 installed packages have a known flaw','Found by the Arch security list, not by me. Two have a fix waiting in updates.','arch-audit'],
+  ['gap','Secure Boot','Wanted, not built yet.','']]},
+ {k:'Privacy',q:'What leaves this PC?',ic:'eye',rows:[
+  ['ok','Your traffic goes through the VPN','Sites see the VPN, not your home.','mullvad status'],
+  ['ok','Ads and trackers are dropped at lookup','They never load.','mullvad dns get'],
+  ['look','Unanswered connections are allowed','Learning mode. Nothing breaks while you watch.','open Connections'],
+  ['ok','Your own services answer only this PC','Nobody on the network can open them.','docker ps']]},
+ {k:'Apps',q:'What can each app touch?',ic:'cube',rows:[
+  ['ok','5 apps are fenced in','Each sees only its own folder, and leaves nothing behind when removed.','flatpak list --app'],
+  ['look','Krita can read your whole home','Its fence has a gate. Close it if you only open files by hand.','open Flatseal'],
+  ['gap','127 parts run without a fence','The system itself, Steam, the browsers.','pacman -Qe']]},
+ {k:'Recovery',q:'Can I undo a mistake?',ic:'rewind',rows:[
+  ['ok','A snapshot before every update','A bad update is one restart away from undone.','sudo snapper -c root list'],
+  ['ok','Older systems wait in the boot menu','If it will not start, pick yesterday.','systemctl status limine-snapper-sync'],
+  ['gap','No copy on a second disk','If the home disk dies, its snapshots die with it.',''],
+  ['gap','No monthly copy kept unplugged','Wanted, not built yet.','']]},
+ {k:'Speed',q:'Is anything slowing me down?',ic:'bolt',rows:[
+  ['look','LibreWolf is using twice its usual memory','Compared with its own last 7 days. One tab is usually the cause.','ps -eo rss,comm --sort=-rss | head'],
+  ['look','Startup is 9 s slower than last week','The backup now runs during startup.','systemd-analyze blame'],
+  ['ok','Disks have room','System 37%, home 10%.','df -h']]}
+];
+const METERS=[['cpu','Processor',14,'%','Steam',false],['mem','Memory',61,'%','LibreWolf',true],['disk','Disk activity',6,'%','backup',false],['game','Graphics card',22,'%','Hyprland',false]];
+/* things nobody wrote a check for: found because they are new or different */
+let CHG=[
+ ['bad','A new admin rule lets one account skip the password','Added today, 14:02. No check looks for this by name; it showed up because it was not there yesterday.','sudo grep -r NOPASSWD /etc/sudoers.d'],
+ ['look','Something new listens on your network: Syncthing','First seen 2 days ago, on door 22000.','sudo ss -tulnp'],
+ ['look','A program now starts with the PC: sunshine','It was not in the startup list last week.','systemctl list-unit-files --state=enabled'],
+ ['ok','3 known flaws closed by yesterday\'s update','','arch-audit']
+];
+const COL={ok:'var(--ok)',look:'var(--look)',bad:'var(--bad)',gap:'var(--faint)'};
+let mt;
+function drawOver(sel=-1){
+  clearInterval(mt);
+  $('#s-over').innerHTML=`<h1><b>Health</b></h1><div class="cards">${O.map((o,i)=>{
+    const n=o.rows.length,ok=o.rows.filter(r=>r[0]==='ok').length,worst=o.rows.some(r=>r[0]==='bad')?'bad':o.rows.some(r=>r[0]==='look')?'look':'ok',L=2*Math.PI*36;
+    return `<div class="card glass ${i===sel?'on':''}" data-i="${i}"><div class="ring"><svg viewBox="0 0 84 84"><circle class="t" cx="42" cy="42" r="36"/><circle cx="42" cy="42" r="36" stroke="${COL[worst]}" stroke-dasharray="${L*ok/n} ${L}"/></svg><div class="i2">${I(o.ic)}</div></div><b>${o.k}</b><div class="q">${o.q}</div><div class="dots">${o.rows.map(r=>`<i class="dot" style="background:${COL[r[0]]}"></i>`).join('')}</div></div>`}).join('')}</div>
+   <div class="two">
+    <div class="rows glass">${sel<0?'<div class="ph">Pick a ring</div>':`<div class="ph">${O[sel].k}</div>
+      ${sel===4?`<div class="meters">${METERS.map((m,i)=>`<div class="meter ${m[5]?'look':'acc'}"><h6>${I(m[0])}${m[1]}</h6><div class="n"><span data-m="${i}">${m[2]}</span><small>${m[3]}</small></div><div class="bar"><i style="width:${m[2]}%"></i></div><p>most: <b>${m[4]}</b>${m[5]?'<span class="up">2× usual</span>':''}</p></div>`).join('')}</div>`:''}
+      ${O[sel].rows.map(r=>`<div class="rowi"><button><i class="dot" style="background:${COL[r[0]]}"></i>${r[1]}${r[0]==='gap'?'<span class="tag" style="--c:var(--faint)">not built yet</span>':''}${I('down')}</button><div class="in"><div><p>${r[2]}</p>${r[3]?`<div class="acts"><button class="pill sm">${I('eye')}Show me</button><code class="cmd">${r[3]}</code></div>`:'<div style="height:10px"></div>'}</div></div></div>`).join('')}`}</div>
+    <div class="rows glass"><div class="ph">New since you last looked<b>${CHG.length}</b></div>
+      ${CHG.map((c,i)=>`<div class="chg" data-c="${i}"><i class="dot" style="background:${COL[c[0]]}"></i><div class="t">${c[1]}${c[2]?`<small>${c[2]}</small>`:''}<code>${c[3]}</code></div><div class="a"><button class="mini q" data-q>Look</button><button class="mini" data-me>${c[0]==='ok'?'Got it':'That was me'}</button></div></div>`).join('')||'<div class="ph" style="text-transform:none;letter-spacing:0;font-size:13px;color:var(--muted)">Nothing new. Everything matches what you have already seen.</div>'}</div>
+   </div>
+   <div class="srcs"><span>Checked by</span>
+     <div class="src">${I('shield')}<b>38</b> checks written for this PC</div>
+     <div class="src">${I('users')}<b>262</b> tests from Lynis, a public audit tool</div>
+     <div class="src">${I('box')}<b>1,412</b> packages against the Arch list of known flaws</div>
+     <div class="src">${I('camera')}<b>Everything</b> compared with last time</div>
+     <button class="src blind" id="blindB">${I('eye')}What this cannot see</button></div>
+   <div class="blindp glass" id="blindP"><div>${I('cpu')}Firmware and hardware</div><div>${I('globe')}What sites do with what you give them</div><div>${I('lock')}What happens inside a sealed connection</div><div>${I('home')}Other devices in your home</div></div>`;
+  $$('#s-over .card').forEach(c=>c.onclick=()=>drawOver(+c.dataset.i===sel?-1:+c.dataset.i));
+  $$('#s-over .rowi>button').forEach(b=>b.onclick=()=>b.parentNode.classList.toggle('open'));
+  $$('#s-over .pill.sm').forEach(b=>b.onclick=()=>b.nextElementSibling.classList.toggle('on'));
+  $$('#s-over [data-q]').forEach(b=>b.onclick=()=>b.closest('.chg').classList.toggle('open'));
+  $$('#s-over [data-me]').forEach(b=>b.onclick=()=>{const el=b.closest('.chg');el.classList.add('gone');setTimeout(()=>{CHG.splice(+el.dataset.c,1);drawOver(sel)},380)});
+  $('#blindB').onclick=()=>$('#blindP').classList.toggle('on');
+  if(sel===4)mt=setInterval(()=>$$('[data-m]').forEach(e=>{const m=METERS[+e.dataset.m],v=Math.max(2,Math.min(96,m[2]+Math.round((Math.random()-.5)*8)));e.textContent=v;e.closest('.meter').querySelector('.bar i').style.width=v+'%'}),1400);
+}
+drawOver(0);
+
+/* ---------- desktops ---------- */
+const D=[
+ ['HyDE','Yours today.','linear-gradient(135deg,#2a2f6b,#7a3fb8)',[[8,8,84,6],[14,26,38,56],[58,26,34,26],[58,58,34,24]]],
+ ['illogical-impulse','Widgets everywhere, colours from the wallpaper.','linear-gradient(135deg,#0f5e63,#9bd3a5)',[[30,6,40,6],[8,22,26,64],[40,22,52,40],[40,68,52,18]]],
+ ['ML4W','Full desktop with its own settings apps.','linear-gradient(135deg,#27406e,#e8a86b)',[[6,6,88,7],[10,24,52,62],[68,24,24,62]]],
+ ['Caelestia','A sleek shell with a dashboard.','linear-gradient(135deg,#3a2255,#e58fb0)',[[4,10,5,78],[16,10,50,52],[72,10,22,78],[16,68,50,20]]],
+ ['JaKooLit','Many ready layouts and themes.','linear-gradient(135deg,#14324a,#63b0e0)',[[8,84,84,7],[10,10,40,66],[56,10,34,30],[56,46,34,30]]]
+];
+/* state of each: now = in use, saved = a snapshot you can return to, new = never tried */
+const DS=D.map((d,i)=>i?'new':'now'); let trying=-1, from=0;
+function drawDesk(){
+  const nowI=DS.indexOf('now');
+  $('#s-desk').innerHTML=`<h1><b>Desktops</b></h1><div class="dgrid">${D.map((d,i)=>{
+    const st=trying===i?'trying':DS[i], tag=st==='now'&&trying<0?'current':st==='trying'?'trying':st==='saved'||(st==='now'&&trying>=0)?'saved':'';
+    let act='';
+    if(trying>=0){ if(i===trying)act=`<button class="pill" data-keep>${I('check')}Keep it</button>`; else if(i===from)act=`<button class="pill pri" data-back>${I('rewind')}Go back to ${d[0]}</button>`; }
+    else if(st==='saved')act=`<button class="pill" data-ret="${i}">${I('rewind')}Return to it</button><button class="pill ghost" data-del="${i}">Forget its snapshot</button>`;
+    else if(st==='new')act=`<button class="pill" data-try="${i}">${I('eye')}Try</button>`;
+    return `<div class="desk glass" style="${trying>=0&&i!==trying&&i!==from?'opacity:.45':''}">
+    <div class="thumb" style="background:${d[2]}">${d[3].map(b=>`<i style="left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%"></i>`).join('')}</div>
+    <div class="b"><b>${d[0]}${tag?`<span class="tag ${tag==='saved'?'':'acc'}" ${tag==='saved'?'style="--c:var(--muted)"':''}>${tag}</span>`:''}</b><span>${d[1]}</span>${act}
+    <div class="steps"><i></i><i></i><i></i></div><div class="steplab"></div></div></div>`}).join('')}</div>
+   <div class="safe glass"><div>${I('camera')}<span><b>A snapshot first.</b> Every time.</span></div><div>${I('rewind')}<span><b>Back goes to where you were.</b> Whichever desktop that was.</span></div><div>${I('layers')}<span><b>Kept desktops stay on the shelf.</b> Return to any of them.</span></div><div>${I('home')}<span><b>Your files are never touched.</b></span></div></div>`;
+  const run=(b,i,after)=>{const box=b.parentNode,st=$('.steps',box),lab=$('.steplab',box),bars=$$('i',st);$$('.pill',box).forEach(x=>x.style.display='none');st.classList.add('on');lab.classList.add('on');
+    ['Taking a snapshot of '+D[nowI][0],after,'Ready'].forEach((t,k)=>setTimeout(()=>{lab.textContent=t;bars[k].classList.add('go')},k*950));setTimeout(()=>{from=nowI;trying=i;drawDesk()},3100)};
+  $$('[data-try]').forEach(b=>b.onclick=()=>run(b,+b.dataset.try,'Installing'));
+  $$('[data-ret]').forEach(b=>b.onclick=()=>run(b,+b.dataset.ret,'Putting its snapshot back'));
+  $$('[data-del]').forEach(b=>b.onclick=()=>{DS[+b.dataset.del]='new';drawDesk()});
+  const bk=$('[data-back]'); if(bk)bk.onclick=()=>{trying=-1;drawDesk()};
+  const kp=$('[data-keep]'); if(kp)kp.onclick=()=>{DS[from]='saved';DS[trying]='now';trying=-1;drawDesk()};
+}
+drawDesk();
+
+/* ---------- settings ---------- */
+const LOOKS=[['night','Glass night','linear-gradient(140deg,#0b0d24,#2a2466)','rgba(255,255,255,.14)','#8fb4ff'],['pastel','Soft pastel','linear-gradient(140deg,#e3eef2,#cfdcf0)','rgba(255,255,255,.85)','#4f9db0'],['forest','Forest dusk','linear-gradient(140deg,#141a16,#2c3a2e)','rgba(255,255,240,.12)','#b4cf8a']];
+const SET={tab:'look',idle:'allow',trial:'15',src:[1,1,1,1],calm:0,r:22};
+function drawSet(){
+  const T=[['look','eye','Appearance'],['conn','flow','Connections'],['chk','shield','Health checks']];
+  const seg=(k,opts)=>`<div class="seg" data-seg="${k}">${opts.map(([v,l])=>`<button data-v="${v}" class="${SET[k]===v?'on':''}">${l}</button>`).join('')}</div>`;
+  const pane={
+   look:`<div class="grp"><label>Look</label><div class="lookc">${LOOKS.map(l=>`<div class="lk ${document.body.dataset.look===l[0]?'on':''}" data-l="${l[0]}"><div class="pv" style="background:${l[2]}"><i style="left:8%;top:10%;width:84%;height:9%;background:${l[3]}"></i><i style="left:8%;top:30%;width:46%;height:56%;background:${l[3]}"></i><i style="left:60%;top:30%;width:32%;height:26%;background:${l[3]}"></i><i style="left:60%;top:64%;width:18%;height:14%;background:${l[4]}"></i></div><b>${l[1]}</b></div>`).join('')}</div></div>
+     <div class="grp"><label>Corners</label><div class="rng"><div class="eg" style="border-radius:4px 0 0 0"></div><input type="range" min="6" max="30" value="${SET.r}" id="rr"><div class="eg" style="border-radius:22px 0 0 0"></div></div></div>
+     <div class="grp"><label>Motion</label><div class="tg"><div>Calm<small>No moving dots, no sliding panels</small></div><button class="tog ${SET.calm?'on':''}" id="calmT"></button></div></div>`,
+   conn:`<div class="grp"><label>When a program asks and I do not answer</label>${seg('idle',[['allow','Allow for now'],['block','Block']])}</div>
+     <div class="grp"><label>A trial lasts</label>${seg('trial',[['5','5 minutes'],['15','15 minutes'],['60','1 hour']])}</div>`,
+   chk:`<div class="grp"><label>Who checks this PC</label>${[['Checks written for this PC','What your own setup is meant to do'],['Lynis','A public audit tool, kept up to date by its community'],['Arch list of known flaws','Published by the Arch security team'],['Change watch','Shows anything new or different, even with no check for it']].map((r,i)=>`<div class="tg"><div>${r[0]}<small>${r[1]}</small></div><button class="tog ${SET.src[i]?'on':''}" data-src="${i}"></button></div>`).join('')}</div>`};
+  $('#s-set').innerHTML=`<h1><b>Settings</b></h1><div class="set"><div class="snav glass">${T.map(t=>`<button data-t="${t[0]}" class="${SET.tab===t[0]?'on':''}">${I(t[1])}${t[2]}</button>`).join('')}</div><div class="spane glass">${pane[SET.tab]}</div></div>`;
+  $$('#s-set .snav button').forEach(b=>b.onclick=()=>{SET.tab=b.dataset.t;drawSet()});
+  $$('#s-set .lk').forEach(b=>b.onclick=()=>{document.body.dataset.look=b.dataset.l;drawSet()});
+  $$('#s-set [data-seg] button').forEach(b=>b.onclick=()=>{SET[b.parentNode.dataset.seg]=b.dataset.v;drawSet()});
+  $$('#s-set [data-src]').forEach(b=>b.onclick=()=>{SET.src[+b.dataset.src]^=1;drawSet()});
+  const rr=$('#rr'); if(rr)rr.oninput=()=>{SET.r=+rr.value;const st=document.documentElement.style;st.setProperty('--r',SET.r+'px');st.setProperty('--r2',Math.round(SET.r*.72)+'px');st.setProperty('--r3',Math.round(SET.r*.5)+'px')};
+  const ct=$('#calmT'); if(ct)ct.onclick=()=>{SET.calm^=1;document.body.classList.toggle('calm',!!SET.calm);drawSet()};
+}
+drawSet();
+
+/* open a given state directly: #map, #over, #desk, #ask-odd, #ask-odd-open, #map-odd */
+(()=>{const h=location.hash.slice(1).split('-');if(!h[0])return;
+  if(h.includes('still'))document.body.insertAdjacentHTML('beforeend','<style>*{transition:none!important}.screen.on,.done{animation:none!important}</style>');
+  if(h[0]==='ask'){const c=C.find(c=>c.id===h[1]);if(c){cur=c;drawAsk()}if(h[2]==='open'){$('#ask').classList.add('open');if(h[3])$('#raw').classList.add('on')}}
+  else{go(h[0]);if(h[0]==='map'){wire();if(M.find(m=>m.id===h[1]))openSheet(h[1])}}
+  if(h.includes('pastel'))document.body.dataset.look='pastel';if(h.includes('forest'))document.body.dataset.look='forest';if(h[0]==='set'){if(h[1]&&h[1]!=='still')SET.tab=h[1];drawSet()}if(h[0]==='over'&&/^[0-9]$/.test(h[1]||''))drawOver(+h[1]);
+})();
+</script>
+</body>
+</html>

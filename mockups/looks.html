@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop looks</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #101114; color: #d9dce3; font: 16px/1.5 system-ui, sans-serif; padding: 32px 16px 80px; }
+  .page { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; }
+  .lead { color: #9aa0ad; margin: 6px 0 12px; max-width: 70ch; }
+  h2 { font-size: 17px; font-weight: 600; margin: 44px 0 10px; }
+  h2 span { color: #9aa0ad; font-weight: 400; }
+
+  /* ---------- shared scene ---------- */
+  .frame { container-type: inline-size; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #2a2d35; }
+  .scene { font-size: 1.22cqw; aspect-ratio: 16 / 9; position: relative; background: var(--wall); color: var(--fg);
+           font-family: var(--font); display: flex; flex-direction: column;
+           --shadow: 0 .6em 2em rgba(0,0,0,.35); --toast-top: 2.4em; }
+  .panel { background: var(--pop-bg); border: var(--border); border-radius: var(--radius); backdrop-filter: var(--blur); box-shadow: var(--shadow); }
+
+  /* bar */
+  .bar { margin: .3em var(--gap) 0; display: flex; align-items: center; position: relative; z-index: 5; font-size: .74em; white-space: nowrap; }
+  .bar > div { flex: 1; display: flex; align-items: center; gap: .3em; }
+  .bar .mid { justify-content: center; }
+  .bar .right { justify-content: flex-end; }
+  .wsg, .tray, .item { background: var(--bar-bg); border: var(--border); backdrop-filter: var(--blur); border-radius: var(--chip);
+                       box-shadow: var(--chip-shadow, none); min-height: 1.5em; display: flex; align-items: center; }
+  .wsg { gap: .15em; padding: 0 .2em; }
+  .ws { min-width: 1.5em; height: 1.2em; display: grid; place-items: center; color: var(--muted); border-radius: var(--chip); }
+  .ws.on { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  .item { position: relative; gap: .3em; padding: 0 .45em; cursor: pointer; user-select: none; }
+  .item:hover, .item.open { background: var(--pop-bg); outline: 1px solid var(--accent); }
+  svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .item.ok > svg { stroke: var(--good); }
+  .time { font-weight: 700; }
+  .stats { display: flex; gap: .7em; }
+  .stats span { display: flex; align-items: center; gap: .25em; }
+  .stats svg { width: 1em; height: 1em; color: var(--accent); }
+  .dot { position: absolute; top: .1em; right: .2em; width: .5em; height: .5em; border-radius: 50%; background: var(--warn); }
+
+  /* hover and click panels */
+  .pop, .menu, .tip { display: none; position: absolute; top: calc(100% + .7em); right: 0; font-size: 1.32em; font-weight: 400;
+                      white-space: normal; cursor: default; text-align: left; }
+  .pop { width: 17em; padding: .8em .9em; }
+  .left .pop { left: 0; right: auto; }
+  .item:hover > .pop, .item.open > .pop { display: block; }
+  .pop b { display: block; margin-bottom: .3em; }
+  .pop p { color: var(--muted); }
+  .hint { margin-top: .6em; font-size: .85em; color: var(--accent); }
+  .deep { display: none; margin-top: .7em; padding-top: .7em; border-top: 1px solid var(--line); }
+  .item.open .deep { display: block; }
+  .item.open .hint { display: none; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: .28em 0; gap: .6em; }
+  .row span:first-child { display: flex; align-items: center; gap: .5em; }
+  .row span:last-child { color: var(--muted); }
+  label.row { cursor: pointer; }
+  .meter { height: .4em; border-radius: 1em; background: var(--line); margin: .5em 0 .2em; }
+  .meter i { display: block; height: 100%; border-radius: 1em; background: var(--accent); }
+  .btn { display: inline-block; margin-top: .6em; padding: .3em .8em; border-radius: var(--chip); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.ghost { background: var(--hover); color: var(--fg); }
+
+  /* tray */
+  .tray { gap: .4em; padding: 0 .1em 0 .45em; }
+  .tray.shut { padding-left: .1em; }
+  .tray.shut .app { display: none; }
+  .tray .item { background: none; border: 0; box-shadow: none; backdrop-filter: none; padding: 0 .3em; min-height: 0; }
+  .app { position: relative; width: 1.1em; height: 1.1em; border-radius: .3em; cursor: context-menu; }
+  .tip { padding: .3em .7em; white-space: nowrap; }
+  .app:hover .tip { display: block; }
+  .tip small { color: var(--muted); display: block; }
+  .menu { width: 11em; padding: .4em; }
+  .app.menu-open .menu { display: block; }
+  .app.menu-open .tip { display: none; }
+  .menu div { padding: .3em .7em; border-radius: var(--chip); cursor: pointer; }
+  .menu div:hover { background: var(--hover); }
+  .menu .q { color: var(--warn); }
+
+  /* windows */
+  .tiles { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr; grid-template-rows: 1fr 1fr; gap: var(--gap);
+           padding: var(--tiles-top) var(--gap) var(--gap); min-height: 0; position: relative; z-index: 1; }
+  .win { background: var(--win-bg); border: var(--win-border); border-radius: var(--radius); backdrop-filter: var(--blur);
+         padding: 1em; overflow: hidden; box-shadow: var(--win-shadow, none); }
+  .win.big { grid-row: span 2; }
+  .win.active { border-color: var(--accent); box-shadow: var(--active-shadow, var(--win-shadow, none)); }
+  .url { background: var(--hover); border-radius: var(--chip); padding: .35em .8em; color: var(--muted); margin-bottom: 1.1em; }
+  .line { height: .65em; border-radius: 1em; background: var(--line); margin: .7em 0; }
+  .term { font-family: ui-monospace, monospace; line-height: 1.6; }
+  .term em { color: var(--accent); font-style: normal; }
+  .folders { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9em .6em; text-align: center; font-size: .9em; }
+  .folders i { display: block; width: 2.6em; height: 2em; margin: 0 auto .3em; border-radius: .4em; background: var(--accent); opacity: .8; }
+
+  /* launcher */
+  .launcher { position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); width: 25em; z-index: 3; display: flex; overflow: hidden; }
+  .wallp { width: 9em; flex: none; background: var(--wall); }
+  .apps { flex: 1; padding: .7em; position: relative; }
+  .apps div { display: flex; align-items: center; gap: .8em; padding: .4em .6em; border-radius: var(--chip); border: 1px solid transparent; }
+  .apps div[hidden] { display: none; }
+  .apps div.sel { border-color: var(--accent); background: var(--hover); }
+  .apps i { width: 1.7em; height: 1.7em; border-radius: var(--chip); flex: none; }
+
+  /* notification */
+  .toast { position: absolute; right: calc(var(--gap) + .4em); top: var(--toast-top); width: 19em; z-index: 4; padding: .8em .9em;
+           display: grid; grid-template-columns: auto 1fr; gap: 0 .8em; }
+  .ticon { width: 2.2em; height: 2.2em; border-radius: var(--chip); background: var(--warn); color: #fff; font-weight: 800;
+           display: grid; place-items: center; grid-row: span 2; font-style: normal; }
+  .toast p { color: var(--muted); font-size: .92em; }
+  .tact { grid-column: 2; display: flex; gap: .5em; margin-top: .6em; }
+  .toast .btn { margin: 0; font-size: .85em; }
+  .imp { position: absolute; top: .8em; right: 1em; font-size: .68em; color: var(--warn); letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+
+  /* ---------- wild ideas ---------- */
+  .pill { display: flex; align-items: center; gap: .7em; border-radius: 2em; white-space: nowrap; }
+  .pill .btn { margin: 0; border-radius: 2em; font-size: .85em; }
+  .mini { width: 1.1em; height: 1.1em; border-radius: .3em; flex: none; }
+  .num { color: var(--muted); } .num.on { color: var(--accent); font-weight: 800; }
+  .cards .apps { padding: .5em; }
+
+  /* 1 island */
+  .k1 .tiles { padding-top: 2.4em; }
+  .island { position: absolute; top: .45em; left: 50%; transform: translateX(-50%); z-index: 5; padding: .25em .9em; font-size: .8em; cursor: pointer; }
+  .island .more { display: flex; align-items: center; gap: .7em; max-width: 0; overflow: hidden; transition: max-width .45s; }
+  .island:hover .more { max-width: 34em; }
+  .island-note { position: absolute; top: 2.75em; left: 50%; transform: translateX(-50%); z-index: 4; padding: .35em .4em .35em .9em; font-size: .85em; }
+
+  /* 2 side rail */
+  .k2 { flex-direction: row; }
+  .rail { width: 3em; margin: .9em 0 .9em .5em; padding: .7em 0; z-index: 5; font-size: .74em; display: flex; flex-direction: column;
+          align-items: center; justify-content: space-between; background: var(--bar-bg); border: var(--border); border-radius: var(--radius); }
+  .rail > div { display: flex; flex-direction: column; align-items: center; gap: .55em; }
+  .rail .time { font-size: 1.25em; line-height: 1.05; text-align: center; }
+  .rail .stat { display: flex; flex-direction: column; align-items: center; font-size: .85em; }
+  .rail .ws { min-width: 1.7em; height: 1.5em; }
+  .k2 .tiles { padding: var(--gap); }
+  .drawer { position: absolute; left: 3.2em; top: .9em; bottom: .9em; width: 13em; z-index: 3; overflow: hidden; display: flex; flex-direction: column; }
+  .drawer .wallp { width: 100%; height: 4.5em; }
+  .k2 .toast { top: auto; bottom: 1.5em; }
+
+  /* 3 corners and ring */
+  .k3 .tiles { padding: 2.5em 1.4em; }
+  .hud { position: absolute; z-index: 5; display: flex; align-items: center; gap: .9em; font-size: .82em; white-space: nowrap; }
+  .hud.tl { top: .6em; left: 1.4em; } .hud.tr { top: .6em; right: 1.4em; }
+  .hud.bl { bottom: .6em; left: 1.4em; } .hud.br { bottom: .6em; right: 1.4em; }
+  .hud.bc { bottom: .5em; left: 50%; transform: translateX(-50%); }
+  .hud .time { font-size: 1.35em; }
+  .ring { position: absolute; left: 50%; top: 50%; z-index: 3; }
+  .node { position: absolute; width: 3.2em; height: 3.2em; margin: -1.6em; border-radius: 50%; display: grid; place-items: center; }
+  .node i { width: 1.7em; height: 1.7em; border-radius: 50%; }
+  .node.sel { outline: 2px solid var(--accent); }
+  .hub { position: absolute; width: 8em; margin: -1.5em -4em; text-align: center; padding: .4em; border-radius: 2em; }
+  .hub small { display: block; color: var(--muted); font-size: .75em; }
+
+  /* 4 home screen */
+  .cards { flex: 1; display: grid; grid-template-columns: 12em 1fr 1fr 1fr; grid-template-rows: auto 1fr 1fr; gap: var(--gap); padding: 1em; min-height: 0; }
+  .cards > .panel { padding: 1em; box-shadow: none; overflow: hidden; }
+  .cards .drawer2 { grid-row: 1 / -1; padding: 0; }
+  .strip { grid-column: 2 / -1; display: flex; gap: var(--gap); }
+  .thumb { flex: 1; height: 5.2em; padding: .35em; display: grid; grid-auto-flow: column; gap: .25em; position: relative; box-shadow: none; }
+  .thumb.on { border-color: var(--accent); }
+  .thumb i { background: var(--hover); border-radius: .3em; }
+  .thumb b { position: absolute; left: .7em; bottom: .4em; font-size: .8em; }
+  .bigclock { grid-column: 2 / 4; display: flex; flex-direction: column; justify-content: center; }
+  .bigclock b { font-size: 5.5em; font-weight: 300; line-height: 1; }
+  .rings { display: flex; justify-content: space-around; align-items: center; text-align: center; font-size: .85em; }
+  .gauge { position: relative; width: 4em; aspect-ratio: 1; display: grid; place-items: center; margin-bottom: .3em; }
+  .gauge::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--v) * 1%), var(--line) 0);
+                   -webkit-mask: radial-gradient(circle, transparent 56%, #000 58%); mask: radial-gradient(circle, transparent 56%, #000 58%); }
+  .cards h3 { font-size: .8em; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: .5em; font-weight: 600; }
+
+  /* 5 constellations */
+  .sky { position: absolute; inset: 0; width: 100%; height: 100%; stroke: none; }
+  .sky circle { fill: #fff; }
+  .sky text { font-size: 3.2px; fill: var(--fg); font-family: var(--font); }
+  .cg { cursor: pointer; }
+  .cg path { stroke: var(--accent); stroke-width: .3; opacity: .55; fill: none; }
+  .cg:hover path { opacity: 1; stroke-width: .55; }
+  .cg:hover circle { fill: var(--accent); }
+  .cg.draw path { stroke-dasharray: 1.2 1.2; opacity: .9; }
+  .k5 .float { position: absolute; right: 1.5em; bottom: 1.5em; width: 21em; height: 9em; z-index: 2; }
+
+  /* ---------- A: glass night ---------- */
+  .a { --font: "Inter", system-ui, sans-serif; --fg: #eef0ff; --muted: #a9add0; --accent: #8fb4ff; --on-accent: #0c1030;
+       --good: #7fe0b0; --warn: #f0705c; --line: rgba(255,255,255,.14); --hover: rgba(255,255,255,.1);
+       --wall: radial-gradient(circle at 20% 25%, #5b3fa8 0, transparent 45%), radial-gradient(circle at 85% 75%, #1d6a8f 0, transparent 50%), #0b0d24;
+       --bar-bg: rgba(20,22,50,.55); --pop-bg: rgba(24,26,58,.85); --win-bg: rgba(18,20,46,.62);
+       --border: 1px solid rgba(255,255,255,.16); --win-border: 2px solid rgba(255,255,255,.12); --blur: blur(14px);
+       --radius: 1.1em; --chip: .7em; --gap: .9em; --tiles-top: .6em; }
+
+  /* ---------- B: soft pastel ---------- */
+  .p { --font: "Nunito", "Quicksand", system-ui, sans-serif; --fg: #34404f; --muted: #76849a; --accent: #5fa8b8; --on-accent: #fff;
+       --good: #4fae8c; --warn: #d9775f; --line: #dde6ee; --hover: #e8f0f4;
+       --wall: linear-gradient(135deg, #cdeadf, #d3e3f8 50%, #e2dcf6);
+       --bar-bg: #fbfdfc; --pop-bg: #fbfdfc; --win-bg: #fbfdfc;
+       --border: 0 solid transparent; --win-border: 3px solid #fbfdfc; --blur: none;
+       --radius: 1.5em; --chip: 1em; --gap: 1.3em; --tiles-top: .8em;
+       --chip-shadow: 0 .2em .7em rgba(70,100,130,.16); --win-shadow: 0 .4em 1.2em rgba(70,100,130,.16); --shadow: 0 .6em 2em rgba(70,100,130,.3); }
+
+  /* ---------- C: starfield ---------- */
+  .s { --font: "Inter", system-ui, sans-serif; --fg: #e9ecf7; --muted: #8f97b8; --accent: #e9cf8a; --on-accent: #1a1608;
+       --good: #8fd6c0; --warn: #f08a6e; --line: rgba(233,207,138,.2); --hover: rgba(233,207,138,.1);
+       --wall: radial-gradient(circle at 12% 22%, #fff 0 .08em, transparent .1em), radial-gradient(circle at 31% 71%, #fff 0 .06em, transparent .08em),
+               radial-gradient(circle at 47% 14%, #cfe 0 .07em, transparent .09em), radial-gradient(circle at 58% 55%, #fff 0 .05em, transparent .07em),
+               radial-gradient(circle at 72% 33%, #fff 0 .08em, transparent .1em), radial-gradient(circle at 86% 82%, #ffe 0 .06em, transparent .08em),
+               radial-gradient(circle at 93% 12%, #fff 0 .05em, transparent .07em), radial-gradient(circle at 6% 88%, #fff 0 .06em, transparent .08em),
+               radial-gradient(ellipse at 70% 110%, #1c2a66 0, transparent 60%), linear-gradient(#05071a, #0b1030);
+       --bar-bg: rgba(8,11,32,.5); --pop-bg: rgba(9,12,34,.9); --win-bg: rgba(8,11,32,.4);
+       --border: 1px solid rgba(233,207,138,.3); --win-border: 1px solid rgba(233,207,138,.28); --blur: blur(3px);
+       --radius: .5em; --chip: .4em; --gap: 1em; --tiles-top: .7em; --active-shadow: 0 0 1.2em rgba(233,207,138,.25); }
+
+  /* ---------- E: forest dusk ---------- */
+  .e { --font: "Inter", system-ui, sans-serif; --fg: #e6dfca; --muted: #9aa58f; --accent: #a9c47f; --on-accent: #1c2419;
+       --good: #a9c47f; --warn: #e08a5b; --line: #3b4a40; --hover: #323e36;
+       --wall: radial-gradient(ellipse 60% 45% at 25% 105%, #18231c 69%, transparent 70%), radial-gradient(ellipse 70% 40% at 80% 108%, #223328 69%, transparent 70%),
+               linear-gradient(#d7a565, #8e9a6d 45%, #3d5546);
+       --bar-bg: #232c26; --pop-bg: #232c26; --win-bg: #232c26;
+       --border: 1px solid #3b4a40; --win-border: 2px solid #3b4a40; --blur: none;
+       --radius: .7em; --chip: .5em; --gap: .7em; --tiles-top: .5em; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Desktop looks</h1>
+  <p class="lead">First the three looks you kept. Hover anything on the bar for more, click to go deeper. Scroll the mouse wheel over the launcher: the outline steps down, then flips the page.</p>
+  <p class="lead">Below them, five ideas that change how the desktop works, not just its colours. They are sketches to react to.</p>
+  <div id="out"></div>
+</div>
+
+<script>
+const ICON = {
+  tray: 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z',
+  perf: 'M4 18a9 9 0 1 1 16 0M12 14l4-5',
+  cpu:  'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  gpu:  'M2 7h20v9H2zM9.5 11.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M6 16v3M10 16v3',
+  ram:  'M3 8h18v7H3zM7 15v3M12 15v3M17 15v3M7 10.5v2M12 10.5v2M17 10.5v2',
+  temp: 'M12 3a2 2 0 0 0-2 2v9a4 4 0 1 0 4 0V5a2 2 0 0 0-2-2zM12 10v6',
+  pwr:  'M13 3L5 14h6l-1 7 8-11h-6z',
+  vol:  'M4 9v6h4l5 4V5L8 9H4zM16 9a4 4 0 0 1 0 6',
+  net:  'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01',
+  vpn:  'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
+  upd:  'M12 4v11M7 11l5 5 5-5M5 20h14',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0'
+};
+const svg = k => `<svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>`;
+const row = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`;
+const item = (k, cls, extra, title, glance, deep) => `
+  <div class="item ${cls}">${svg(k)}${extra}
+    <div class="pop panel"><b>${title}</b>${glance}<div class="hint">Click for more</div><div class="deep">${deep}</div></div>
+  </div>`;
+const COL = ['#e58f6b', '#6bb5e5', '#9b8fe5', '#6bd0a0', '#e5c56b'];
+const sw = i => `<i style="background:${COL[i % 5]}"></i>`;
+
+const TRAY = [['Steam', 'Downloading 1 update'], ['Signal', '2 unread'], ['Syncthing', 'Up to date'], ['1Password', 'Locked']];
+const app = ([n, s], i) => `<div class="app" style="background:${COL[i % 5]}">
+  <div class="tip panel">${n}<small>${s} · right-click for options</small></div>
+  <div class="menu panel"><div>Open ${n}</div><div>${n} settings</div><div>Hide from tray</div><div class="q">Quit</div></div></div>`;
+
+const METRICS = [['cpu', 'CPU', '12%', 1], ['gpu', 'GPU', '8%', 1], ['ram', 'Memory', '41%', 0], ['temp', 'Hottest part', '51°', 1], ['pwr', 'Power draw', '118 W', 0]];
+const syncPerf = p => {
+  const on = [...p.querySelectorAll('input:checked')].map(c => METRICS[c.value]);
+  p.querySelector('.stats').innerHTML = on.length ? on.map(m => `<span>${svg(m[0])}${m[2]}</span>`).join('') : svg('perf');
+};
+
+const APPS = ['Obsidian', 'Prism', 'VSCodium', 'Signal', 'Steam', 'LibreWolf', 'Dolphin', '1Password', 'Kitty', 'Mullvad', 'Gale', 'Sunshine', 'Virt Manager', 'Volume', 'Flatseal'];
+const PER = 5;
+const showPage = l => l.querySelectorAll('.apps div').forEach((d, k) => {
+  d.hidden = Math.floor(k / PER) != Math.floor(l.dataset.p / PER);
+  d.classList.toggle('sel', k == l.dataset.p);
+});
+
+const TILES = `<div class="tiles">
+    <div class="win big active"><div class="url">archlinux.org/news</div>
+      <div class="line" style="width:55%;height:1em"></div><div class="line"></div><div class="line" style="width:92%"></div>
+      <div class="line" style="width:78%"></div><div class="line" style="width:40%"></div></div>
+    <div class="win term"><em>cam@arch</em> ~ $ snapshot "before modding"<br>Snapshot 212 saved.<br><em>cam@arch</em> ~ $ ▍</div>
+    <div class="win"><div class="folders">${['Downloads', 'Gaming', 'Local hosting', 'Art', 'Documents', 'Projects'].map(f => `<div><i></i>${f}</div>`).join('')}</div></div>
+  </div>`;
+const TOAST = `<div class="toast panel"><i class="ticon">!</i><b>Daily backup failed</b><p>The backup drive was not found.</p>
+    <div class="tact"><span class="btn">Retry</span><span class="btn ghost">Open Backups</span></div><span class="imp">Important</span></div>`;
+const stats = ks => `<span class="stats">${ks.map(k => METRICS.find(m => m[0] == k)).map(m => `<span>${svg(m[0])}${m[2]}</span>`).join('')}</span>`;
+const minis = TRAY.map((_, i) => `<i class="mini" style="background:${COL[i]}"></i>`).join('');
+const status = ['vol', 'net', 'vpn', 'upd', 'bell'].map(svg).join('');
+const appRows = n => `<div class="apps">${APPS.slice(0, n).map((a, i) => `<div class="${i ? '' : 'sel'}">${sw(i)}${a}</div>`).join('')}</div>`;
+const wrap = (cls, body) => `<div class="frame"><div class="scene ${cls}">${body}</div></div>`;
+
+const WILD = [
+  ['1. The island', 'no bar at all: one small pill holds the time and workspace, and grows when you hover it. Notifications drop out of it. Hover the pill.',
+   wrap('a k1', `
+    <div class="island pill panel"><b>2:32</b><span><span class="num on">1</span> <span class="num">2 5</span></span>
+      <div class="more">${stats(['cpu', 'gpu', 'temp'])}${minis}${status}</div></div>
+    <div class="island-note pill panel"><b>Daily backup failed</b><span class="btn">Retry</span></div>${TILES}`)],
+  ['2. The side rail', 'the bar stands up on the left edge, so windows get the full height. The launcher slides out of it as a tall drawer.',
+   wrap('e k2', `
+    <div class="rail">
+      <div><b class="time">2<br>32</b>${['cpu', 'gpu', 'temp'].map(k => METRICS.find(m => m[0] == k)).map(m => `<span class="stat">${svg(m[0])}${m[2]}</span>`).join('')}</div>
+      <div class="wsg" style="padding:.2em"><span class="ws on">1</span><span class="ws">2</span><span class="ws">5</span></div>
+      <div>${minis}${status}</div>
+    </div>
+    <div class="drawer panel"><div class="wallp"></div>${appRows(10)}</div>${TILES}${TOAST}`)],
+  ['3. Corners and ring', 'nothing has a background: readings sit straight on the wallpaper in the four corners. The launcher is a ring that opens around your pointer.',
+   wrap('p k3', `
+    <div class="hud tl"><b class="time">2:32</b>${stats(['cpu', 'gpu', 'temp'])}</div>
+    <div class="hud tr">${status}</div>
+    <div class="hud bl"><span class="num on">1</span><span class="num">2</span><span class="num">5</span></div>
+    <div class="hud br">${minis}</div>
+    <div class="hud bc"><i class="dot" style="position:static"></i><b>Daily backup failed</b><span style="color:var(--accent)">Retry</span></div>
+    ${TILES}
+    <div class="ring">${APPS.slice(0, 8).map((a, i) => `<div class="node panel ${i ? '' : 'sel'}" style="left:${(7 * Math.sin(i * Math.PI / 4)).toFixed(2)}em;top:${(-7 * Math.cos(i * Math.PI / 4)).toFixed(2)}em">${sw(i)}</div>`).join('')}
+      <div class="hub panel"><b>Obsidian</b><small>release to open</small></div></div>`)],
+  ['4. The home screen', 'one key hides your windows and shows everything at once: workspaces as live thumbnails, apps, a big clock, and status as cards. No bar needed.',
+   wrap('a k4', `<div class="cards">
+    <div class="panel drawer2">${appRows(11)}</div>
+    <div class="strip">${[[1, 3], [2, 1], [5, 2]].map(([n, w], i) => `<div class="thumb panel ${i ? '' : 'on'}">${'<i></i>'.repeat(w)}<b>${n}</b></div>`).join('')}</div>
+    <div class="panel bigclock"><b>2:32</b><span style="color:var(--muted)">Tuesday 10 November</span></div>
+    <div class="panel rings">${[['CPU', 12], ['GPU', 8], ['Memory', 41]].map(([n, v]) => `<div><div class="gauge" style="--v:${v}">${v}%</div>${n}</div>`).join('')}</div>
+    <div class="panel"><h3>Backups</h3>${row('Daily', '<b style="color:var(--warn)">Failed today</b>')}${row('External', 'Due in 9 days')}<span class="btn">Retry</span></div>
+    <div class="panel"><h3>Updates</h3><b>14 waiting</b><p style="color:var(--muted)">A snapshot is taken first.</p><span class="btn">Update now</span></div>
+    <div class="panel"><h3>Notifications</h3>${row('Backup failed', '2:30')}${row('Claude (muted)', '4')}${row('Steam (muted)', '1')}</div>
+   </div>`)],
+  ['5. Constellations', 'your idea: the wallpaper is the launcher. Each constellation is a shortcut, and you make a new one by linking stars. Hover a constellation.',
+   wrap('s k5', `
+    <svg class="sky" viewBox="0 0 160 90">
+      ${[[8,12],[22,28],[70,10],[76,58],[124,78],[150,14],[146,40],[12,82],[52,64],[100,70],[134,8],[64,84]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".45" opacity=".6"/>`).join('')}
+      ${[['Steam', 'M18 60L30 44L46 50L58 34', [[18,60],[30,44],[46,50],[58,34]]],
+         ['Obsidian', 'M84 20L98 28L112 22M98 28L96 46', [[84,20],[98,28],[112,22],[96,46]]],
+         ['Browser', 'M30 76L42 70L50 80L38 84Z', [[30,76],[42,70],[50,80],[38,84]]]]
+        .map(([n, d, pts]) => `<g class="cg"><path d="${d}"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".9"/>`).join('')}<text x="${pts[pts.length - 1][0] + 3}" y="${pts[pts.length - 1][1] + 1}">${n}</text></g>`).join('')}
+      <g class="cg draw"><path d="M112 54L124 46L136 56"/><circle cx="112" cy="54" r=".9"/><circle cx="124" cy="46" r=".9"/><circle cx="136" cy="56" r=".5"/><text x="116" y="62">linking a new one…</text></g>
+    </svg>
+    <div class="hud tl"><b class="time">2:32</b></div>
+    <div class="win term float"><em>cam@arch</em> ~ $ ▍</div>`)]
+];
+
+const scene = (t, mods) => `
+<div class="frame"><div class="scene ${t} ${mods}">
+  <div class="bar">
+    <div class="left">
+      <div class="item"><span class="time">2:32</span>
+        <div class="pop panel"><b>Tuesday 10 November</b><div class="hint">Click for more</div>
+          <div class="deep">${row('24-hour clock', 'Off')}${row('Show seconds', 'Off')}${row('Show date on bar', 'Off')}</div></div></div>
+      <div class="item perf"><span class="stats"></span>
+        <div class="pop panel"><b>Performance</b>${METRICS.map(m => row(svg(m[0]) + m[1], m[2])).join('')}<div class="hint">Click for more</div>
+          <div class="deep"><b>Show on the bar</b>${METRICS.map((m, i) => `<label class="row"><span>${svg(m[0])}${m[1]}</span><input type="checkbox" value="${i}"${m[3] ? ' checked' : ''}></label>`).join('')}</div></div></div>
+    </div>
+    <div class="mid"><div class="wsg"><span class="ws on">1</span><span class="ws">2</span><span class="ws">5</span></div></div>
+    <div class="right">
+      <div class="tray">${TRAY.map(app).join('')}
+        <div class="item traybtn">${svg('tray')}<div class="pop panel"><b>Tray</b>${row('Showing', '4 apps')}${row('Hidden', '2 apps')}
+          <div class="hint">Click to fold · right-click for task manager</div>
+          <div class="deep"><b>Task manager</b>${TRAY.map(a => row(a[0], 'Hide · End')).join('')}${row('Sunshine (hidden)', 'Show · End')}${row('Mullvad (hidden)', 'Show · End')}</div></div></div>
+      </div>
+      ${item('vol', '', '', 'Speakers · 62%',
+        '<div class="meter"><i style="width:62%"></i></div>',
+        row('Output', 'Speakers') + row('Steam', '80%') + row('Browser', '45%') + row('Now playing', '⏮ ⏯ ⏭'))}
+      ${item('net', '', '', 'Connections',
+        row('Wired', 'Connected'),
+        row('Wi-Fi', 'Off') + row('Bluetooth', 'No devices') + '<span class="btn">Add a device</span>')}
+      ${item('vpn', 'ok', '', 'VPN connected',
+        '<p>Your traffic is going through the VPN.</p>',
+        row('Kill switch', 'On') + '<span class="btn">Change location</span>')}
+      ${item('upd', '', '<span>14</span>', '14 updates waiting',
+        '<p>Nothing installs until you start it.</p>',
+        row('Snapshot first', 'Yes') + '<span class="btn">Update now</span>')}
+      ${item('bell', '', '<i class="dot"></i>', 'Notifications',
+        row('Important', '1') + row('Muted', '5'),
+        row('Backup failed', '2:30') + row('Claude (muted)', '4') + row('Steam (muted)', '1'))}
+    </div>
+  </div>
+  ${TILES}
+  <div class="launcher panel" data-p="0">
+    <div class="wallp"></div>
+    <div class="apps">${APPS.map((a, i) => `<div>${sw(i)}${a}</div>`).join('')}</div>
+  </div>
+  ${TOAST}
+</div></div>`;
+
+const LOOKS = [
+  ['a', '', 'A. Glass night', 'dark, see-through panels, wallpaper glows through'],
+  ['p', '', 'B. Soft pastel', 'light, big rounded corners, wide gaps, cooler colours'],
+  ['e', '', 'E. Forest dusk', 'solid earthy panels, warm and calm, nothing see-through']
+];
+document.getElementById('out').innerHTML = LOOKS.map(([t, mods, name, desc]) =>
+  `<h2>${name} <span>· ${desc}</span></h2>${scene(t, mods)}`).join('') +
+  WILD.map(([name, desc, html]) => `<h2>${name} <span>· ${desc}</span></h2>${html}`).join('');
+
+document.querySelectorAll('.perf').forEach(syncPerf);
+document.querySelectorAll('.launcher').forEach(showPage);
+document.addEventListener('change', e => e.target.closest('.perf') && syncPerf(e.target.closest('.perf')));
+
+let wheelLock = 0;
+document.addEventListener('wheel', e => {
+  const l = e.target.closest('.launcher');
+  if (!l) return;
+  e.preventDefault();
+  if (Date.now() < wheelLock) return;
+  wheelLock = Date.now() + 70;
+  l.dataset.p = Math.max(0, Math.min(APPS.length - 1, +l.dataset.p + (e.deltaY > 0 ? 1 : -1)));
+  showPage(l);
+}, { passive: false });
+
+const closeAll = keep => {
+  document.querySelectorAll('.menu-open').forEach(m => m.classList.remove('menu-open'));
+  document.querySelectorAll('.item.open').forEach(o => o !== keep && o.classList.remove('open'));
+};
+document.addEventListener('contextmenu', e => {
+  const a = e.target.closest('.app'), t = e.target.closest('.traybtn');
+  if (!a && !t) return closeAll();
+  e.preventDefault();
+  closeAll(t);
+  if (a) a.classList.add('menu-open'); else t.classList.toggle('open');
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('.pop')) return;
+  const it = e.target.closest('.item');
+  closeAll(it);
+  if (!it) return;
+  if (it.matches('.traybtn')) { it.classList.remove('open'); it.parentElement.classList.toggle('shut'); }
+  else it.classList.toggle('open');
+});
+</script>
+</body>
+</html>

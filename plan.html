@@ -1,0 +1,1532 @@
+<title>Dream OS Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+<style>
+/* Layout: the same strata as the workbook; every decision is a closed card that opens into its why, its picture and its sources. */
+:root {
+	--paper: #F1F3F6; --panel: #FFFFFF; --sunk: #E9ECF1; --ink: #151C26; --ink-2: #4A5564; --ink-3: #737E8D;
+	--line: #D9DEE6; --line-2: #BFC7D2;
+	--accent: #2F4FD0; --accent-bg: #E6EBFC; --on-accent: #FFFFFF;
+	--ok: #1D7650; --ok-bg: #DDF1E5; --wait: #8E5B06; --wait-bg: #FAEDD2; --info: #2F4FD0; --info-bg: #E6EBFC;
+	--bad: #B23B2E; --bad-bg: #FBE3DF; --none: #66707F; --none-bg: #E6E9EE;
+	--s-hardware: #DCDFE5; --s-disk: #CFDCF2; --s-boot: #CBE5E9; --s-system: #D6E8D1; --s-desktop: #EFE4C8; --s-apps: #F0D9CF; --s-internet: #E0D8F2;
+	--s-ink: #19212C;
+	--f-display: "Manrope", system-ui, sans-serif;
+	--f-body: "IBM Plex Sans", system-ui, sans-serif;
+	--f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+	--r: 18px; --r-sm: 11px;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--paper: #11151B; --panel: #191F28; --sunk: #222935; --ink: #E7EBF1; --ink-2: #A8B2BF; --ink-3: #7F8998;
+		--line: #2B333F; --line-2: #3B4553;
+		--accent: #91A8FF; --accent-bg: #1E2A4E; --on-accent: #0E1426;
+		--ok: #7ED3A5; --ok-bg: #153628; --wait: #F0C46C; --wait-bg: #382B11; --info: #91A8FF; --info-bg: #1E2A4E;
+		--bad: #F29A8C; --bad-bg: #3D1D19; --none: #9AA4B2; --none-bg: #252C37;
+		--s-hardware: #252A32; --s-disk: #1D2B44; --s-boot: #1A3338; --s-system: #1F321E; --s-desktop: #383020; --s-apps: #3B2721; --s-internet: #2C2444;
+		--s-ink: #E7EBF1;
+		color-scheme: dark;
+	}
+}
+:root[data-theme="dark"] {
+	--paper: #11151B; --panel: #191F28; --sunk: #222935; --ink: #E7EBF1; --ink-2: #A8B2BF; --ink-3: #7F8998;
+	--line: #2B333F; --line-2: #3B4553;
+	--accent: #91A8FF; --accent-bg: #1E2A4E; --on-accent: #0E1426;
+	--ok: #7ED3A5; --ok-bg: #153628; --wait: #F0C46C; --wait-bg: #382B11; --info: #91A8FF; --info-bg: #1E2A4E;
+	--bad: #F29A8C; --bad-bg: #3D1D19; --none: #9AA4B2; --none-bg: #252C37;
+	--s-hardware: #252A32; --s-disk: #1D2B44; --s-boot: #1A3338; --s-system: #1F321E; --s-desktop: #383020; --s-apps: #3B2721; --s-internet: #2C2444;
+	--s-ink: #E7EBF1;
+	color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+	background: var(--paper); color: var(--ink); font: 15px/1.55 var(--f-body);
+	padding-left: max(16px, env(safe-area-inset-left, 0px));
+	padding-right: max(16px, env(safe-area-inset-right, 0px));
+	padding-block: 28px 80px;
+}
+.wrap { max-width: 1000px; margin: 0 auto; display: grid; gap: 30px; }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 30px; font-weight: 800; line-height: 1.15; }
+h2 { font-size: 21px; font-weight: 800; }
+p { margin: 0; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.eyebrow { font: 600 11px var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+
+.top { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.top .brand { display: grid; gap: 4px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 999px; padding: 8px 16px; font-weight: 500; font-size: 14px; text-decoration: none; color: var(--ink); }
+.btn:hover { border-color: var(--ink-3); }
+
+.path { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.step { border-radius: var(--r-sm); padding: 9px 6px; text-align: center; font-size: 12px; color: var(--ink-3); background: var(--panel); border: 1px solid var(--line); }
+.step b { display: block; font: 700 14px var(--f-display); color: var(--ink-2); }
+.step.done { background: var(--ok-bg); border-color: transparent; color: var(--ok); }
+.step.done b { color: var(--ok); }
+.step.here { background: var(--accent-bg); border-color: transparent; color: var(--info); }
+.step.here b { color: var(--info); }
+
+.over { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.strata { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; }
+.band { border-radius: var(--r); padding: 15px 18px; color: var(--s-ink); display: grid; gap: 6px; text-decoration: none; }
+a.band:hover { filter: brightness(.97); }
+.band .bn { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.band .bn b { font: 800 18px var(--f-display); }
+.band .bw { font-size: 13px; opacity: .82; }
+.b-internet { grid-column: 2; grid-row: 1 / span 3; align-content: start; }
+.b-boot, .b-disk, .b-hardware { grid-column: 1 / -1; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.fact { font: 500 12px var(--f-mono); background: color-mix(in srgb, var(--panel) 55%, transparent); padding: 3px 9px; border-radius: 999px; }
+.tally { display: grid; gap: 8px; }
+.tile { display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px; text-decoration: none; color: inherit; }
+.tile:hover { border-color: var(--line-2); }
+.tile .n { font: 800 26px var(--f-display); min-width: 34px; text-align: center; }
+.tile b { font-family: var(--f-display); display: block; }
+.tile span { font-size: 13px; color: var(--ink-3); }
+
+.pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; display: inline-block; }
+.p-kept { background: var(--ok-bg); color: var(--ok); }
+.p-later { background: var(--wait-bg); color: var(--wait); }
+.p-build { background: var(--info-bg); color: var(--info); }
+.p-open { background: var(--none-bg); color: var(--none); }
+
+.marks { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--ink-3); align-items: center; }
+.mk { display: inline-flex; align-items: center; gap: 5px; }
+.mk::before { content: ""; width: 9px; height: 9px; border-radius: 3px; }
+.mk.m-src::before { background: var(--info); }
+.mk.m-pc::before { background: var(--ok); }
+.mk.m-judge::before { background: var(--wait); }
+.mk.m-unp::before { background: transparent; border: 1.5px dashed var(--bad); }
+
+.layer { display: grid; gap: 12px; scroll-margin-top: 16px; }
+.lhead { background: var(--band); color: var(--s-ink); border-radius: var(--r); padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: end; }
+.lhead .eyebrow { color: inherit; opacity: .65; }
+.lhead p { opacity: .82; margin-top: 3px; }
+details.dec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+details.dec[open] { border-color: var(--line-2); }
+details.dec > summary { list-style: none; cursor: pointer; padding: 15px 18px; display: flex; align-items: center; gap: 14px; }
+details.dec > summary::-webkit-details-marker { display: none; }
+details.dec > summary:hover { background: color-mix(in srgb, var(--sunk) 50%, transparent); border-radius: var(--r); }
+.st { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.st b { font: 700 16px var(--f-display); }
+.st span { color: var(--ink-2); font-size: 14px; }
+.chev { color: var(--ink-3); transition: transform .15s ease; flex: none; }
+details[open] > summary .chev { transform: rotate(90deg); }
+.body { padding: 0 18px 18px; display: grid; gap: 14px; }
+.why { display: grid; gap: 6px; font-size: 14.5px; }
+.why p { display: flex; gap: 8px; }
+.why p svg { margin-top: 4px; color: var(--ink-3); }
+.src { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; font-size: 13px; }
+.src li { margin: 0; }
+.src ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ink-2); }
+
+/* pictures */
+.pic { background: var(--sunk); border-radius: 14px; padding: 14px; display: grid; gap: 10px; overflow-x: auto; }
+.pic .cap { font-size: 12.5px; color: var(--ink-3); }
+.flow { display: grid; grid-template-columns: 96px minmax(0, 1fr) 18px minmax(0, 1fr) 18px minmax(0, 1fr); gap: 8px; align-items: center; min-width: 560px; }
+.flow .h { font: 700 13px var(--f-display); color: var(--ink-2); text-align: center; }
+.flow .rl { font: 700 13px var(--f-display); }
+.node { border-radius: 10px; padding: 9px 10px; text-align: center; display: grid; gap: 1px; font-size: 14px; color: var(--s-ink); }
+.node b { font-family: var(--f-display); font-weight: 700; }
+.node span { font-size: 12px; opacity: .8; }
+.n-win { background: var(--s-internet); }
+.n-eng { background: var(--s-boot); }
+.n-land { background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
+.n-plan { background: transparent; color: var(--ink-2); border: 1.5px dashed var(--line-2); }
+.arr { color: var(--ink-3); display: grid; place-items: center; }
+.drives { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-width: 520px; }
+.drive { border-radius: 10px; padding: 10px; display: grid; gap: 2px; text-align: center; font-size: 13px; }
+.drive b { font-family: var(--f-display); font-size: 14px; }
+.rules { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; min-width: 520px; }
+.rule { border-radius: 10px; padding: 8px 6px; text-align: center; font-size: 12.5px; font-weight: 600; }
+.r-ok { background: var(--ok-bg); color: var(--ok); }
+.r-plan { background: var(--wait-bg); color: var(--wait); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-3); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.rows { display: grid; gap: 6px; }
+.row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.row .what { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.act { border-radius: 10px; padding: 9px 12px; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.a-ok { background: var(--ok-bg); color: var(--ok); }
+.a-bad { background: var(--bad-bg); color: var(--bad); }
+.a-info { background: var(--info-bg); color: var(--info); }
+.hops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-width: 540px; }
+.hop { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; }
+.hop b { font-family: var(--f-display); font-size: 14px; }
+.hop span { font-size: 12px; color: var(--ink-3); }
+.hop.new { border: 1.5px solid var(--accent); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+.ck { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; padding: 8px 10px; border-radius: 10px; }
+.ck svg { margin-top: 3px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
+.box h4 { margin: 0; font: 700 15px var(--f-display); display: flex; gap: 8px; align-items: center; }
+.door { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 14px; padding: 7px 0; border-top: 1px solid var(--line); }
+.door .lim { font-size: 12px; color: var(--ink-3); text-align: right; }
+.door .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--info-bg); color: var(--info); white-space: nowrap; }
+.chipkey { font-family: var(--f-mono); font-size: 12px; padding: 2px 9px; border-radius: 999px; }
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr); gap: 8px; align-items: stretch; min-width: 520px; }
+.cmp .c { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; font-size: 13px; }
+.cmp .c b { font-family: var(--f-display); font-size: 14px; }
+.fp { font: 500 13px var(--f-mono); letter-spacing: 1px; }
+.steps3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.s3 { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; display: grid; gap: 4px; }
+.s3 b { font-family: var(--f-display); }
+.notice { background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; max-width: 460px; }
+.notice .q { display: flex; gap: 10px; font-size: 14px; }
+.notice .q svg { color: var(--wait); width: 20px; height: 20px; }
+.fake { display: flex; gap: 8px; flex-wrap: wrap; }
+.fake span { border: 1px solid var(--line-2); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.lens { display: grid; gap: 8px; }
+.len { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.len b { font-family: var(--f-display); }
+.len .who { font-size: 12.5px; color: var(--ink-3); display: grid; gap: 2px; }
+.bar { height: 8px; border-radius: 4px; background: var(--accent); }
+.len .ex { font: 12px var(--f-mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.tl { position: relative; min-width: 520px; height: 92px; }
+.tl .axis { position: absolute; left: 0; right: 0; top: 46px; border-top: 1.5px solid var(--line-2); }
+.tl .dot { position: absolute; top: 40px; width: 12px; height: 12px; border-radius: 50%; background: var(--wait); transform: translateX(-50%); }
+.tl .dot.you { background: var(--accent); width: 14px; height: 14px; top: 39px; }
+.tl .yr { position: absolute; top: 58px; font-size: 11.5px; color: var(--ink-3); transform: translateX(-50%); }
+.tl .lab { position: absolute; top: 6px; font-size: 12px; transform: translateX(-50%); white-space: nowrap; }
+.tl .gap { position: absolute; top: 38px; height: 16px; border: 1.5px dashed var(--line-2); border-radius: 6px; }
+.rooms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border: 1.5px solid var(--line-2); border-radius: 12px; overflow: hidden; min-width: 360px; }
+.rooms div { padding: 14px; display: grid; gap: 4px; background: var(--panel); }
+.rooms div + div { border-left: 1.5px solid var(--line-2); }
+.rooms b { font-family: var(--f-display); }
+
+.todo { display: grid; gap: 8px; }
+.item { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.item .bx { width: 18px; height: 18px; border: 1.5px solid var(--line-2); border-radius: 5px; margin-top: 3px; }
+.item b { font-family: var(--f-display); display: block; }
+.item span { font-size: 13.5px; color: var(--ink-2); }
+.item .where { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.toplan { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.tp { border-radius: 14px; padding: 14px 16px; color: var(--s-ink); display: grid; gap: 4px; }
+.tp b { font: 800 17px var(--f-display); }
+.tp span { font-size: 13px; opacity: .82; }
+
+@media (max-width: 760px) {
+	.over { grid-template-columns: minmax(0, 1fr); }
+	.path { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	.strata { grid-template-columns: minmax(0, 1fr); }
+	.b-internet, .b-boot, .b-disk, .b-hardware { grid-column: auto; grid-row: auto; }
+	.row { grid-template-columns: minmax(0, 1fr); }
+	.len { grid-template-columns: minmax(0, 1fr); }
+	.rooms, .drives, .rules, .hops, .cmp { min-width: 0; }
+	.drives, .hops { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.rules { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.cmp { grid-template-columns: minmax(0, 1fr); }
+	.cmp .arr { transform: rotate(90deg); }
+	h1 { font-size: 25px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+[hidden] { display: none !important; }
+.slices { display: grid; gap: 8px; }
+.slice { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; text-decoration: none; color: inherit; }
+.slice:hover { border-color: var(--line-2); }
+.slice.now { border: 2px solid var(--accent); }
+.slice .sn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 800 16px var(--f-display); background: var(--sunk); color: var(--ink-2); }
+.slice.now .sn { background: var(--accent); color: var(--on-accent); }
+.slice .sb { display: grid; gap: 2px; min-width: 0; }
+.slice .sb b { font: 700 16px var(--f-display); }
+.slice .sb span { font-size: 13.5px; color: var(--ink-2); }
+.slice .sc { display: grid; gap: 4px; justify-items: end; }
+.item.stp { grid-template-columns: 26px minmax(0, 1fr) auto; }
+.item .num.done { background: var(--ok-bg); color: var(--ok); }
+.item .num.done svg { width: 14px; height: 14px; }
+.slice.done .sn { background: var(--ok-bg); color: var(--ok); }
+.slice.done .sn svg { width: 18px; height: 18px; }
+.item .num { width: 24px; height: 24px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; font: 700 12px var(--f-display); color: var(--ink-2); margin-top: 1px; }
+details.more { margin-top: 6px; }
+details.more > summary { cursor: pointer; font-size: 12.5px; color: var(--accent); list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "+ "; }
+details.more[open] > summary::before { content: "- "; }
+.kv { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 4px 10px; font-size: 13px; margin-top: 6px; padding: 8px 10px; background: var(--sunk); border-radius: 10px; }
+.kv > span:nth-child(odd) { color: var(--ink-3); }
+.kv code { font: 12px var(--f-mono); }
+.doneline { display: flex; gap: 10px; align-items: flex-start; background: var(--ok-bg); color: var(--ok); border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+.doneline svg { margin-top: 3px; }
+.p-default { background: var(--sunk); color: var(--ink-2); border: 1px dashed var(--line-2); }
+.back { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 500; font-size: 14px; justify-self: start; }
+.back svg { transform: rotate(180deg); }
+.layer.one .lhead { display: none; }
+details.dec[open] > summary { cursor: default; }
+details.dec[open] > summary:hover { background: none; }
+details.dec[open] > summary .chev { display: none; }
+details.dec[open] > summary .st b { font-size: 22px; font-weight: 800; }
+#needs:not([open]) { cursor: pointer; }
+.fence { display: flex; gap: 3px; }
+.fence i { width: 13px; height: 18px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); display: inline-block; }
+.fence i.on { background: var(--ok); border-color: transparent; }
+.fence.bad i.on { background: var(--bad); }
+.lad { display: grid; gap: 8px; }
+.rg { display: grid; grid-template-columns: 74px minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.rg b { font-family: var(--f-display); display: block; }
+.rg .u { font-size: 13px; color: var(--ink-2); }
+.rg .cv { font-size: 13px; color: var(--ink-3); }
+@media (max-width: 560px) { .rg { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+/* Road ahead, 4 Dec: progress, stations, risks, test ladder, proposals */
+.cap { font-size: 12.5px; color: var(--ink-3); }
+.p-prop { background: transparent; color: var(--accent); border: 1.5px dashed var(--accent); }
+.item .pill { font-size: 12px; font-weight: 600; }
+.item .p-prop { color: var(--accent); }
+.item .mk { font-size: 12px; color: var(--ink-3); }
+.prop-line { display: block; margin-top: 6px; }
+.slice.prop { border: 1.5px dashed var(--accent); }
+.slice.prop .sn { background: transparent; border: 1.5px dashed var(--accent); color: var(--accent); }
+.box.newbox { border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent-bg) 45%, var(--panel)); }
+.newbox .ck { padding: 2px 0; color: var(--ink); }
+.newbox .ck svg { color: var(--accent); }
+.ck.plain { background: var(--panel); border: 1px solid var(--line); }
+.ck.plain svg { color: var(--ok); }
+.ck.note { background: var(--info-bg); color: var(--ink); }
+.ck.note svg { color: var(--info); }
+.split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.tiles4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.prog { display: flex; gap: 10px; min-width: 560px; }
+.pg { display: grid; gap: 6px; min-width: 0; }
+.pg .cells { display: flex; gap: 3px; }
+.pg .cells i { flex: 1; height: 18px; border-radius: 4px; background: var(--panel); border: 1px solid var(--line-2); }
+.pg .cells i.d { background: var(--ok); border-color: transparent; }
+.pg .cells i.n { background: var(--accent-bg); border: 1.5px solid var(--accent); }
+.pg .cells i.p { background: transparent; border: 1.5px dashed var(--accent); }
+.pg > span { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.road { display: grid; }
+.stn { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; position: relative; padding-bottom: 10px; text-decoration: none; color: inherit; }
+.stn::before { content: ""; position: absolute; left: 16px; top: 34px; bottom: 0; border-left: 2px solid var(--line-2); }
+.stn:last-child::before { display: none; }
+.stn .dn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 800 13px var(--f-display); background: var(--sunk); color: var(--ink-2); position: relative; z-index: 1; }
+.stn .sb2 { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: grid; gap: 3px; }
+a.stn:hover .sb2 { border-color: var(--ink-3); }
+.stn .sb2 b { font: 700 15.5px var(--f-display); }
+.stn .sb2 > span { font-size: 13.5px; color: var(--ink-2); }
+.stn .sm { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.est { font: 500 12px var(--f-mono); padding: 2px 8px; border-radius: 999px; background: var(--sunk); color: var(--ink-2); white-space: nowrap; }
+.stn.k-vm .dn { background: var(--accent-bg); color: var(--info); }
+.stn.k-pc .dn { background: var(--wait-bg); color: var(--wait); }
+.stn.k-gate .dn { background: var(--ok-bg); color: var(--ok); }
+.stn.k-prop .dn { background: var(--panel); border: 2px dashed var(--accent); color: var(--accent); }
+.stn.k-prop .sb2 { border: 1.5px dashed var(--accent); }
+.chain { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chain .lk { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; display: grid; gap: 1px; }
+.chain .lk b { font: 700 13.5px var(--f-display); }
+.chain .lk span { font-size: 12px; color: var(--ink-3); }
+.chain .lk.p { border: 1.5px dashed var(--accent); }
+.chain .lk.g { background: var(--ok-bg); border-color: transparent; }
+.chain > svg { color: var(--ink-3); }
+.ladder { display: grid; gap: 6px; }
+.rung { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.rung b { font-family: var(--f-display); display: block; }
+.rung .u { font-size: 13px; color: var(--ink-2); }
+.rung .tm { display: grid; gap: 4px; font-size: 12px; color: var(--ink-3); }
+.rung .bar2 { height: 8px; border-radius: 4px; background: var(--accent); }
+.heat { display: grid; grid-template-columns: 78px repeat(3, minmax(0, 1fr)); gap: 6px; min-width: 460px; }
+.heat .hl { font-size: 12px; color: var(--ink-3); display: grid; place-items: center; text-align: center; padding: 4px; }
+.cell { border-radius: 10px; min-height: 60px; padding: 8px; display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; }
+.cell.c1 { background: var(--ok-bg); }
+.cell.c2 { background: var(--wait-bg); }
+.cell.c3 { background: var(--bad-bg); }
+.rk { font: 600 12px var(--f-mono); padding: 2px 8px; border-radius: 999px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
+.risks { display: grid; gap: 8px; }
+.risk { display: grid; grid-template-columns: 44px minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.rid { font: 700 13px var(--f-mono); padding: 5px 0; text-align: center; border-radius: 8px; }
+.rid.c1 { background: var(--ok-bg); color: var(--ok); }
+.rid.c2 { background: var(--wait-bg); color: var(--wait); }
+.rid.c3 { background: var(--bad-bg); color: var(--bad); }
+.rw { display: grid; gap: 2px; font-size: 13.5px; color: var(--ink-2); }
+.rw b { font: 700 15px var(--f-display); color: var(--ink); }
+.rw .lv { font-size: 12px; color: var(--ink-3); }
+.rm { display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.rm i { font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; margin-right: 5px; }
+.rm i.ip { background: var(--ok-bg); color: var(--ok); }
+.rm i.td { background: var(--info-bg); color: var(--info); }
+@media (max-width: 760px) {
+	.split { grid-template-columns: minmax(0, 1fr); }
+	.rung { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+	.risk { grid-template-columns: 44px minmax(0, 1fr); }
+	.risk .rm { grid-column: 2; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+	<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+	<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+	<symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></symbol>
+	<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol>
+	<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-2a1.5 1.5 0 0 1 3 0V12M14 10.5a1.5 1.5 0 0 1 3 0V12M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L4.3 15a1.5 1.5 0 0 1 2.4-1.8L8 15"/></symbol>
+	<symbol id="i-usb" viewBox="0 0 24 24"><path d="M12 3v14M9 6l3-3 3 3M7 10v3l5 3 5-3v-3M12 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/></symbol>
+	<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+	<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l3 3M14 9l2 2"/></symbol>
+	<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9.5a2 2 0 0 1 4 0V11"/></symbol>
+	<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0"/></symbol>
+	<symbol id="i-login" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M3 12h12M11 8l4 4-4 4"/></symbol>
+	<symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+	<symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+	<symbol id="i-paper" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></symbol>
+	<symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+	<symbol id="i-finger" viewBox="0 0 24 24"><path d="M6 11a6 6 0 0 1 12 0v2M9 21c1-2 1.5-4 1.5-7a1.5 1.5 0 0 1 3 0c0 3.5-.6 6-2 8M6 15c0 2-.4 3.5-1 5M18 16c0 2-.5 3.5-1.2 5"/></symbol>
+	<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
+	<symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/></symbol>
+	<symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+	<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+	<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+	<symbol id="i-inf" viewBox="0 0 24 24"><path d="M7 9a3 3 0 1 0 0 6c2.5 0 4.5-6 7-6a3 3 0 1 1 0 6c-2.5 0-4.5-6-7-6z"/></symbol>
+	<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+	<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+	<symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16"/></symbol>
+</svg>
+
+<div class="wrap">
+	<header class="top">
+		<div class="brand">
+			<h1>Dream OS Plan</h1>
+			<p class="muted">What's decided, why, and what gets built next. Updated 5 December 2026.</p>
+		</div>
+		<a class="btn" href="https://claude.ai/artifact/JMMPSDyz3BYowPt1rDADip" target="_blank" rel="noopener">Open the workbook <svg class="i"><use href="#i-arrow"/></svg></a>
+	</header>
+
+	<a class="back" id="back" href="#home" hidden><svg class="i"><use href="#i-arrow"/></svg><span>All layers</span></a>
+
+	<div class="path" aria-label="The seven steps" data-home>
+		<div class="step done"><b>Needs</b>done</div>
+		<div class="step done"><b>Map</b>done</div>
+		<div class="step done"><b>Choices</b>done</div>
+		<div class="step here"><b>Build</b>next, VM first</div>
+		<div class="step"><b>Proof</b>&nbsp;</div>
+		<div class="step"><b>Move</b>&nbsp;</div>
+		<div class="step"><b>Tune</b>&nbsp;</div>
+	</div>
+
+	<section class="over" data-home>
+		<div style="display:grid;gap:10px">
+			<p class="eyebrow">Your OS, bottom to top</p>
+			<div class="strata">
+				<a class="band" href="#apps" style="background:var(--s-apps)"><span class="bn"><b>Apps</b><span class="pill p-kept">1 chosen · 1 default</span></span><span class="bw">Steam trial, browsers</span></a>
+				<a class="band" href="#desktop" style="background:var(--s-desktop)"><span class="bn"><b>Desktop</b><span class="pill p-kept">2 chosen · 2 defaults</span></span><span class="bw">HyDE for now, brightness by the clock</span></a>
+				<a class="band" href="#system" style="background:var(--s-system)"><span class="bn"><b>System</b><span class="pill p-kept">4 chosen</span></span><span class="bw">Fenced first, btop, spare kernel, 4 am updates</span></a>
+				<a class="band b-internet" href="#internet" style="background:var(--s-internet)"><span class="bn"><b>Internet</b></span><span class="bw">Gufw, Mullvad, Tailscale on the Pi, rootless services</span><span class="pill p-kept" style="justify-self:start">5 chosen · 1 to test</span></a>
+				<a class="band b-boot" href="#boot" style="background:var(--s-boot)"><span class="bn"><b>Boot</b><span class="pill p-kept">5 decided</span></span><span class="bw">Limine, chip and PIN, keys, seal</span></a>
+				<a class="band b-disk" href="#disk" style="background:var(--s-disk)"><span class="bn"><b>Disk</b><span class="pill p-kept">4 decided</span></span><span class="bw">Rewind, lock, rooms, copies</span></a>
+				<div class="band b-hardware" style="background:var(--s-hardware)"><span class="bn"><b>Hardware</b><span style="font-size:13px;opacity:.75">facts</span></span>
+					<span class="facts"><span class="fact">i7-9700K</span><span class="fact">RTX 3060 Ti, 8 GB</span><span class="fact">ASUS TUF Z390-PLUS</span><span class="fact">2 SSDs + 1 HDD</span></span></div>
+			</div>
+		</div>
+		<aside style="display:grid;gap:12px">
+			<div class="tally">
+				<a class="tile" href="#road"><span class="n" style="color:var(--accent)"><svg class="i" style="width:24px;height:24px"><use href="#i-arrow"/></svg></span><span><b>Road ahead</b><span>What's left, the best way to do it, risks, install day</span></span></a>
+				<a class="tile" href="#disk"><span class="n" style="color:var(--ok)">21</span><span><b>Decided</b><span>Plus 3 defaults you can change</span></span></a>
+				<a class="tile" href="#finish"><span class="n" style="color:var(--ok)"><svg class="i" style="width:24px;height:24px"><use href="#i-check"/></svg></span><span><b>Finish line</b><span>When install day is done</span></span></a>
+				<a class="tile" href="#build"><span class="n" style="color:var(--info)">4</span><span><b>Build order</b><span>Slice 1 done; next: Groundwork</span></span></a>
+				<a class="tile" href="#later"><span class="n" style="color:var(--wait)">9</span><span><b>Later</b><span>Parked on purpose</span></span></a>
+			</div>
+			<div class="tile" style="display:grid;gap:8px">
+				<p class="eyebrow">How claims are marked</p>
+				<div class="marks">
+					<span class="mk m-src">Source</span>
+					<span class="mk m-pc">Read from your PC</span>
+					<span class="mk m-judge">Claude's judgment</span>
+					<span class="mk m-unp">Not proven yet</span>
+				</div>
+			</div>
+		</aside>
+	</section>
+
+	<details class="dec" id="needs">
+		<summary><span class="st"><b>What you need</b><span>Your uses, your top three, what gets in your way</span></span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+		<div class="body">
+			<div class="why">
+				<p><svg class="i"><use href="#i-dot"/></svg><span><b>You use it for</b> gaming, web, video, music, chat, coding, art, notes, photos and files, AI tools.</span></p>
+				<p><svg class="i"><use href="#i-dot"/></svg><span><b>Top three</b> security, privacy, clarity. When two options pull apart, these win.</span></p>
+				<p><svg class="i"><use href="#i-dot"/></svg><span><b>In your way</b> games stutter, updates break things, don't know what's running, not sure you're safe online, afraid to change things, can't fully remove apps, too many steps, looks unfinished.</span></p>
+			</div>
+		</div>
+	</details>
+
+	<!-- ================= DISK ================= -->
+	<section class="layer" id="disk" data-name="Disk">
+		<div class="lhead" style="--band:var(--s-disk)"><div><p class="eyebrow">Layer</p><h2>Disk</h2><p>Where everything is kept</p></div><span class="pill p-kept">4 decided · seal moved to Boot</span></div>
+
+		<details class="dec" id="rewind">
+			<summary><span class="st"><b>Rewind points</b><span>Snapper takes them; Btrfs Assistant is the window</span></span><span class="pill p-kept">Kept</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>A rewind point is taken before every update. A bad update or setting is undone in minutes.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>They live on the same SSD, so they are not a backup. Copies elsewhere covers that.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Window: Btrfs Assistant. snapper-gui hasn't changed since June 2022.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-pc">snapper and the update hooks are installed</span><span class="mk m-src">Btrfs Assistant is in Arch's official repo</span><span class="mk m-src">snapper-gui's last commit, 2022-06-26</span></div>
+					<ul><li><a href="https://www.archlinux.org/packages/extra/x86_64/btrfs-assistant" target="_blank" rel="noopener">btrfs-assistant on archlinux.org</a></li><li><a href="https://github.com/ricardomv/snapper-gui" target="_blank" rel="noopener">snapper-gui on GitHub</a></li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="lock">
+			<summary><span class="st"><b>Disk lock</b><span>The whole disk is scrambled until your key is given</span></span><span class="pill p-kept">Kept</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>A stranger holding the disk sees noise.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>It only protects while the PC is off. Once unlocked, the login password and the rest take over.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">LUKS2, set by the installer</span></div></div>
+			</div>
+		</details>
+
+		<details class="dec" id="rooms">
+			<summary><span class="st"><b>Separate rooms</b><span>System and your files rewind on their own</span></span><span class="pill p-kept">Kept</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="rooms"><div><b>System</b><span class="small muted">Rewound to yesterday</span></div><div><b>Your files</b><span class="small muted">Today's drawing stays</span></div></div>
+					<p class="cap">Two rooms on one locked disk. Rewinding one leaves the other alone.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">btrfs subvolumes, set by the installer</span></div></div>
+			</div>
+		</details>
+
+		<details class="dec" id="copies">
+			<summary><span class="st"><b>Copies elsewhere</b><span>HDD inside plus an external drive, both with Pika Backup</span></span><span class="pill p-kept">Kept</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="flow">
+						<span></span><span class="h">You click</span><span></span><span class="h">Does the work</span><span></span><span class="h">Where it lands</span>
+						<span class="rl">Rewind</span><div class="node n-win"><b>Btrfs Assistant</b><span>Arch official</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-eng"><b>Snapper</b><span>Uses btrfs</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-land"><b>Same SSD</b><span>Not a backup</span></div>
+						<span class="rl">Copy inside</span><div class="node n-win"><b>Pika Backup</b><span>Flathub</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-eng"><b>Borg</b><span>Encrypted archives</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-land"><b>HDD inside</b><span>1.8 TB</span></div>
+						<span class="rl">Copy outside</span><div class="node n-win"><b>Pika Backup</b><span>Same window</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-eng"><b>Borg</b><span>Same engine</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-land"><b>External HDD</b><span>Unplug after</span></div>
+						<span class="rl">Away</span><div class="node n-plan"><b>Pika Backup</b><span>Later</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-plan"><b>Borg</b><span>Later</span></div><span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span><div class="node n-plan"><b>2nd external</b><span>At a relative's</span></div>
+					</div>
+					<div class="legend"><span><i class="sw" style="background:var(--s-internet)"></i>Window</span><span><i class="sw" style="background:var(--s-boot)"></i>Engine</span><span><i class="sw" style="border:1.5px dashed var(--line-2)"></i>Later</span></div>
+				</div>
+				<div class="pic">
+					<div class="drives">
+						<div class="drive" style="background:var(--panel);border:1px solid var(--line)"><b>Your SSD</b><span class="muted">The original</span></div>
+						<div class="drive" style="background:var(--s-boot);color:var(--s-ink)"><b>HDD inside</b><span>Copy 1</span></div>
+						<div class="drive" style="background:var(--s-boot);color:var(--s-ink)"><b>External HDD</b><span>Copy 2, unplugged</span></div>
+						<div class="drive" style="border:1.5px dashed var(--wait);color:var(--wait)"><b>Away from home</b><span>Later</span></div>
+					</div>
+					<div class="rules">
+						<div class="rule r-ok">3 copies</div><div class="rule r-ok">2 drive kinds</div><div class="rule r-plan">1 away</div><div class="rule r-ok">1 unplugged</div><div class="rule r-plan">0 failed tests</div>
+					</div>
+					<p class="cap">The 3-2-1-1-0 rule against your drives. Green is met by this plan; amber is on the Later list.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>One tool for both copies. btrbk would do the inside copy without a window, so it's skipped.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Pika's Flatpak can read and write your whole system. A backup tool has to, so no tighter fence exists.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Away from home without paying: a second external drive kept at a relative's, swapped monthly. Borg's archives are encrypted.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>On hold, yours to try: A, Snapper undo points for your files plus Pika copies, or B, btrbk alone. Both are set up in the test VM: <code>vm-test.sh open</code>.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">Pika is a window for Borg</span><span class="mk m-src">Pika's Flatpak permissions</span><span class="mk m-src">3-2-1-1-0 is Veeam's extension</span><span class="mk m-pc">Drive kinds</span><span class="mk m-judge">Skipping btrbk</span></div>
+					<ul>
+						<li><a href="https://apps.gnome.org/PikaBackup/" target="_blank" rel="noopener">Pika Backup on GNOME Apps</a> and its <a href="https://github.com/flathub/org.gnome.World.PikaBackup" target="_blank" rel="noopener">Flathub manifest</a></li>
+						<li><a href="https://man.archlinux.org/man/btrbk.1.en" target="_blank" rel="noopener">btrbk manual</a></li>
+						<li><a href="https://www.veeam.com/blog/321-backup-rule.html" target="_blank" rel="noopener">Veeam on 3-2-1</a> and <a href="https://www.techtarget.com/searchDataBackup/tip/How-the-3-2-1-1-0-backup-rule-reflects-modern-needs" target="_blank" rel="noopener">TechTarget on 3-2-1-1-0</a></li>
+					</ul></div>
+			</div>
+		</details>
+	</section>
+
+	<!-- ================= BOOT ================= -->
+	<section class="layer" id="boot" data-name="Boot">
+		<div class="lhead" style="--band:var(--s-boot)"><div><p class="eyebrow">Layer</p><h2>Boot</h2><p>How the PC starts and unlocks</p></div><span class="pill p-kept">5 decided</span></div>
+
+		<details class="dec" id="menu">
+			<summary><span class="st"><b>Start menu</b><span>Limine, with rewind points in the menu</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="rows">
+						<div class="row"><span class="what">New kernel won't start</span><span class="act a-ok"><svg class="i"><use href="#i-hand"/></svg>Pick a rewind point in the menu</span></div>
+						<div class="row"><span class="what">Desktop or driver broken</span><span class="act a-ok"><svg class="i"><use href="#i-hand"/></svg>Pick a rewind point in the menu</span></div>
+						<div class="row"><span class="what">System core broken</span><span class="act a-ok"><svg class="i"><use href="#i-hand"/></svg>Pick a rewind point in the menu</span></div>
+						<div class="row"><span class="what">Start menu itself broken</span><span class="act a-bad"><svg class="i"><use href="#i-usb"/></svg>USB stick rescue</span></div>
+						<div class="row"><span class="what">Rewind points quietly missing</span><span class="act a-info"><svg class="i"><use href="#i-bell"/></svg>Automatic check warns you</span></div>
+					</div>
+					<p class="cap">What you do with Limine when something breaks. The last row is the safety net that gets built.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Chosen over systemd-boot because one menu pick fixes three of the four breakages.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Accepted costs: fewer guides, and Limine changes fast (9.0 dropped the old config, 12.0 changed seal rules). Your PC runs 12.11, installed by a hook.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-pc">Limine 12.11.1 from Arch's extra repo; deploy hook installed</span><span class="mk m-src">Breaking changes in Limine's ChangeLog</span><span class="mk m-src">Default on CachyOS</span><span class="mk m-judge">Choice of Limine</span></div>
+					<ul>
+						<li><a href="https://iczelia.net/git/limine/raw/ChangeLog" target="_blank" rel="noopener">Limine ChangeLog (mirror)</a></li>
+						<li><a href="https://wiki.cachyos.org/ko/installation/boot_managers" target="_blank" rel="noopener">CachyOS boot managers</a></li>
+						<li>Limine's USAGE.md and FAQ.md, installed on your PC</li>
+					</ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="addon">
+			<summary><span class="st"><b>Rewind add-on</b><span>limine-snapper-sync, built from one version you approved</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="hops">
+						<div class="hop"><b>Zesko</b><span>Writes the code, on GitLab</span></div>
+						<div class="hop"><b>AUR recipe</b><span>Also Zesko, since Aug 2024</span></div>
+						<div class="hop new"><b>Installer builds it</b><span>At the version you approved</span></div>
+						<div class="hop"><b>Installed</b><span>Now 1.33.1</span></div>
+					</div>
+					<div class="checks">
+						<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>Code from the author's own repo</div>
+						<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>Pinned version with a fingerprint</div>
+						<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>Build tool from its official site</div>
+						<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>No extra install script</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-hand"/></svg>Your part: approve each new version</div>
+						<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-user"/></svg>Still trust: one person's code</div>
+					</div>
+					<p class="cap">The blue step is new: no surprise updates, and the person you trust stays the same.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-pc">Recipe read from yay's copy; installed files</span><span class="mk m-src">AUR: maintainer Zesko, 15 votes</span><span class="mk m-unp">Installer build step</span></div>
+					<ul><li><a href="https://aur.archlinux.org/packages/limine-snapper-sync" target="_blank" rel="noopener">AUR package</a> and <a href="https://gitlab.com/Zesko/limine-snapper-sync" target="_blank" rel="noopener">GitLab source</a></li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="unlock">
+			<summary><span class="st"><b>Unlock at start</b><span>The chip plus a short PIN; a long spare passphrase on paper</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="cmp">
+						<div class="c"><b><svg class="i"><use href="#i-finger"/></svg> How the PC started</b><span class="fp">A7·3F·91</span><span class="muted">Secure Boot settings and keys</span></div>
+						<span class="arr">=</span>
+						<div class="c"><b><svg class="i"><use href="#i-chip"/></svg> What the chip remembers</b><span class="fp">A7·3F·91</span><span class="muted">From when it was paired</span></div>
+						<span class="arr"><svg class="i"><use href="#i-arrow"/></svg></span>
+						<div class="c" style="background:var(--ok-bg);color:var(--ok);border-color:transparent"><b><svg class="i"><use href="#i-key"/></svg> Asks your PIN</b><span>Then opens the disk</span></div>
+					</div>
+					<p class="cap">Normal start. If the two fingerprints differ, the chip stays shut and asks for the spare passphrase instead.</p>
+				</div>
+				<div class="pic">
+					<div class="steps3">
+						<div class="s3"><b>Fingerprint changed</b><span class="muted">BIOS update, or turning the seal on</span></div>
+						<div class="s3"><b>Type the spare passphrase</b><span class="muted">It asks by itself</span></div>
+						<div class="s3"><b>Answer one question</b><span class="muted">After you log in</span></div>
+					</div>
+					<div class="notice">
+						<div class="q"><svg class="i"><use href="#i-lock"/></svg><span><b style="font-weight:600">The chip didn't open your disk this time.</b><br>Did you update the BIOS or change the seal?</span></div>
+						<div class="fake"><span>Yes, re-pair it</span><span>No, I didn't</span></div>
+					</div>
+					<p class="cap">"Yes" asks your admin password and re-pairs. "No" leaves the chip shut and shows what changed, because that could be tampering.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>A wrong PIN counts toward the chip's own lockout, so a short PIN holds.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Your board's last BIOS came out in November 2021, so the spare-key ask should be rare.</span></p>
+				</div>
+				<div class="pic">
+					<div class="tl" role="img" aria-label="BIOS releases from 2018 to November 2021; yours is from April 2020; none since">
+						<span class="axis"></span>
+						<span class="yr" style="left:4%">2018</span><span class="yr" style="left:16%">2019</span><span class="yr" style="left:28%">2020</span><span class="yr" style="left:40%">2021</span><span class="yr" style="left:52%">2022</span><span class="yr" style="left:64%">2023</span><span class="yr" style="left:76%">2024</span><span class="yr" style="left:88%">2025</span><span class="yr" style="left:97%">2026</span>
+						<span class="dot" style="left:23%"></span><span class="dot" style="left:26%"></span><span class="dot you" style="left:31%"></span><span class="dot" style="left:43%"></span><span class="dot" style="left:47%"></span><span class="dot" style="left:51%"></span>
+						<span class="lab" style="left:31%;color:var(--accent)">Yours, Apr 2020</span><span class="lab" style="left:51%">Last, Nov 2021</span>
+						<span class="gap" style="left:53%;right:1%"></span>
+					</div>
+					<p class="cap">Dots for 2019 and 2021 releases are placed by their dates; earlier ones aren't shown. Nothing new since late 2021.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">PCR 7, lockout and --wipe-slot: systemd-cryptenroll manual</span><span class="mk m-src">ASUS BIOS list</span><span class="mk m-pc">Board and BIOS version</span><span class="mk m-pc">How a shut chip shows: seen in the test VM</span></div>
+					<ul><li><a href="https://asus.com/supportonly/tuf%20z390-plus%20gaming%20(wi-fi)/helpdesk_bios" target="_blank" rel="noopener">ASUS BIOS page for your board</a></li><li>systemd-cryptenroll manual, installed on your PC</li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="keys">
+			<summary><span class="st"><b>Keys and passwords</b><span>One short PIN for the doors you use daily; a long password for admin</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="two">
+						<div class="box">
+							<h4><svg class="i"><use href="#i-key"/></svg>Short PIN <span class="chipkey" style="background:var(--accent-bg);color:var(--info)">8 characters</span></h4>
+							<div class="door"><span><svg class="i"><use href="#i-power"/></svg> Power on</span><span class="lim">Chip locks out guessing</span></div>
+							<div class="door"><span><svg class="i"><use href="#i-login"/></svg> Login</span><span class="lim">3 wrong, then 10 min</span></div>
+							<div class="door"><span><svg class="i"><use href="#i-lock"/></svg> Lock screen</span><span class="lim">3 wrong, then 10 min</span></div>
+						</div>
+						<div class="box">
+							<h4><svg class="i"><use href="#i-shield"/></svg>Long admin password <span class="chipkey" style="background:var(--ok-bg);color:var(--ok)">15+</span></h4>
+							<div class="door"><span><svg class="i"><use href="#i-term"/></svg> Admin in the terminal</span><span class="tag">To build</span></div>
+							<div class="door"><span><svg class="i"><use href="#i-window"/></svg> Admin pop-up windows</span><span class="tag">To build</span></div>
+						</div>
+						<div class="box">
+							<h4><svg class="i"><use href="#i-paper"/></svg>Spare passphrase <span class="chipkey" style="background:var(--wait-bg);color:var(--wait)">6 words</span></h4>
+							<div class="door"><span><svg class="i"><use href="#i-chip"/></svg> When the chip stays shut</span><span class="lim">On paper, away from the PC</span></div>
+						</div>
+					</div>
+				</div>
+				<div class="pic">
+					<div class="lens">
+						<div class="len"><b>Short PIN</b><span class="who"><span>Someone at your PC</span><span>A few tries, then a wait</span></span><span style="display:grid;gap:4px"><span class="bar" style="width:30%"></span><span class="small">8 characters</span><span class="ex">tulip-47</span></span></div>
+						<div class="len"><b>Admin password</b><span class="who"><span>A program on your PC</span><span>A few tries, then a wait</span></span><span style="display:grid;gap:4px"><span class="bar" style="width:62%"></span><span class="small">15+, or 4 random words</span><span class="ex">cobalt-ferry-humid-sprout</span></span></div>
+						<div class="len"><b>Spare passphrase</b><span class="who"><span>A thief with the disk</span><span>Unlimited tries, no wait</span></span><span style="display:grid;gap:4px"><span class="bar" style="width:100%"></span><span class="small">6 random words</span><span class="ex">maple-orbit-quiet-lantern-ridge-fable</span></span></div>
+					</div>
+					<p class="cap">Examples only, never use these. Length matters most where guessing has no limit.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Admin remembers your password for 5 minutes, then asks again.</span></p>
+					<p><svg class="i"><use href="#i-alert"/></svg><span>Departs from NIST, which asks 15 characters for a password used alone. The guess limits are why 8 is reasonable at home.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Costs: someone who watches you type the PIN gets disk and desk, not admin. The saved-passwords store is locked with the PIN.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">NIST SP 800-63B-4, section 3.1.1.2</span><span class="mk m-pc">Login limit (faillock), pop-ups take your password today (polkit)</span><span class="mk m-judge">8 characters for the PIN</span><span class="mk m-unp">Lock screen counts tries</span></div>
+					<ul><li><a href="https://pages.nist.gov/800-63-4/sp800-63b/authenticators" target="_blank" rel="noopener">NIST SP 800-63B-4</a></li><li>faillock.conf, sudoers and polkit rules, read on your PC</li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="seal">
+			<summary><span class="st"><b>Seal</b><span>On, once the test VM proves it</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="two">
+						<div class="box"><h4><svg class="i"><use href="#i-flask"/></svg>The test VM proves</h4>
+							<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>Turning the seal on with your keys</div>
+							<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>The spare-key ask and the re-pair question</div>
+							<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>A changed start menu file is refused</div>
+							<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>Rewind points still start with the seal on</div>
+						</div>
+						<div class="box"><h4><svg class="i"><use href="#i-pc"/></svg>Only your real PC shows</h4>
+							<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-alert"/></svg>Your ASUS menus for adding keys</div>
+							<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-alert"/></svg>The graphics card's own firmware passing</div>
+							<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-alert"/></svg>The NVIDIA driver with the seal on</div>
+						</div>
+					</div>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Keep Microsoft's certificates when adding keys, so the graphics card's firmware still passes.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Turning it on changes the chip's fingerprint once, so expect the spare-key ask that day.</span></p>
+				</div>
+				<div class="box newbox"><h4><svg class="i"><use href="#i-info"/></svg>New, 4 December: what the research adds</h4>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>The seal must cover the start menu too. Limine keeps a fingerprint of its menu file inside its signed file, and each kernel line has one. Every kernel update and new rewind point needs new fingerprints and a new signature, done by itself.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>On ASUS boards, add keys with Microsoft's certificates (<code>--microsoft</code>), not the board's built-in list.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Microsoft's 2011 certificates expired in June and October 2026. What's already signed keeps starting; newer signing uses the 2023 ones. sbctl 0.17 and later carries both sets.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Proposed: the USB rescue card is made and tested before the seal goes on the real PC.</span></div>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">sbctl warns it "could brick devices" without them</span><span class="mk m-pc">Seal firmware for the VM is on your PC</span><span class="mk m-src">Limine's manual and CachyOS's guide, read 4 Dec</span><span class="mk m-src">Microsoft: 2011 certificates expire</span><span class="mk m-unp">The fingerprint hook</span></div>
+					<ul><li><a href="https://github.com/Foxboron/sbctl/blob/master/docs/sbctl.8.txt" target="_blank" rel="noopener">sbctl manual</a></li><li><a href="https://github.com/limine-bootloader/limine/blob/trunk/USAGE.md" target="_blank" rel="noopener">Limine USAGE</a>, <a href="https://wiki.cachyos.org/configuration/secure_boot_setup/" target="_blank" rel="noopener">CachyOS: Secure Boot setup</a>, <a href="https://github.com/Foxboron/sbctl/releases" target="_blank" rel="noopener">sbctl releases</a></li>
+<li><a href="https://support.microsoft.com/en-us/servicing/os/secure-boot/2025/06/windows-secure-boot-certificate-expiration-and-ca-updates" target="_blank" rel="noopener">Microsoft: certificate expiration and updates</a>, <a href="https://techcommunity.microsoft.com/blog/linuxandopensourceblog/what-it-teams-need-to-know-about-linux-secure-boot-certificates-expiring-in-2026/4530725" target="_blank" rel="noopener">Microsoft: Linux and the 2026 expiry</a> (both read through search results, not opened)</li></ul></div>
+			</div>
+		</details>
+	</section>
+
+	<!-- ================= SYSTEM ================= -->
+	<section class="layer" id="system" data-name="System">
+		<div class="lhead" style="--band:var(--s-system)"><div><p class="eyebrow">Layer</p><h2>System</h2><p>Runs everything underneath</p></div><span class="pill p-kept">4 chosen</span></div>
+
+		<details class="dec" id="sources">
+			<summary><span class="st"><b>Software sources</b><span>Fenced first: the strongest fence that still works</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="lad">
+						<div class="rg"><span class="fence"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span><b>Throwaway VM</b><span class="u">Anything unknown you want to try</span></span><span class="cv">Slow graphics; not for daily use</span></div>
+						<div class="rg"><span class="fence"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span><b>Flatpak</b><span class="u">Desktop apps: chat, video, art, notes</span></span><span class="cv">Fence set per app; Flatseal shows and tightens it</span></div>
+						<div class="rg"><span class="fence"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span><b>Rootless, own account</b><span class="u">Services: private search, media</span></span><span class="cv">A break-out lands in an empty account</span></div>
+						<div class="rg"><span class="fence"><i class="on"></i><i></i><i></i><i></i></span><span><b>Arch official</b><span class="u">The system itself, drivers; Steam for now</span></span><span class="cv">Can't be fenced: it is the PC. Signed and rewindable</span></div>
+						<div class="rg"><span class="fence bad"><i class="on"></i><i></i><i></i><i></i></span><span><b>AUR</b><span class="u">Only by name, when nothing fenced exists</span></span><span class="cv">Read the recipe; you trust its author fully</span></div>
+						<div class="rg"><span class="fence bad"><i></i><i></i><i></i><i></i></span><span><b>Distrobox</b><span class="u">Tidy, removable coding tools</span></span><span class="cv">Not a fence: sees your whole home folder</span></div>
+					</div>
+					<p class="cap">Strongest fence at the top. Each kind of software goes as high up as it can while still working.</p>
+				</div>
+				<div class="pic">
+					<div class="two">
+						<div class="box"><h4><svg class="i"><use href="#i-check"/></svg>To Flathub <span class="chipkey" style="background:var(--ok-bg);color:var(--ok)">5</span></h4>
+							<div class="door"><span>VSCodium, Sunshine</span><span class="lim">verified</span></div>
+							<div class="door"><span>Prism Launcher</span><span class="lim">verified; replaces minecraft-launcher</span></div>
+							<div class="door"><span>1Password</span><span class="lim">verified; extension works on its own</span></div>
+							<div class="door"><span>Mullvad Browser</span><span class="lim">same file, now fenced</span></div>
+						</div>
+						<div class="box"><h4><svg class="i"><use href="#i-paper"/></svg>AUR list <span class="chipkey" style="background:var(--accent-bg);color:var(--info)">6</span></h4>
+							<div class="door"><span>hyprquery, wlogout</span><span class="lim">HyDE needs</span></div>
+							<div class="door"><span>yay</span><span class="lim">installs from the AUR</span></div>
+							<div class="door"><span>limine-snapper-sync</span><span class="lim">rewind menu</span></div>
+							<div class="door"><span>claude-desktop</span><span class="lim">Anthropic's own file</span></div>
+							<div class="door"><span>gale</span><span class="lim">not on Flathub</span></div>
+						</div>
+						<div class="box"><h4><svg class="i"><use href="#i-alert"/></svg>Leaving <span class="chipkey" style="background:var(--bad-bg);color:var(--bad)">2</span></h4>
+							<div class="door"><span>wluma</span><span class="lim">replaced by the brightness timer</span></div>
+							<div class="door"><span>ddcutil-service</span><span class="lim">nothing uses it</span></div>
+						</div>
+					</div>
+					<p class="cap">Your 13 AUR packages, sorted.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Desktop apps come from Flathub. The verify report already lists any app whose fence is open to your home folder or the whole system.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Services move to rootless containers under their own account. Nobody logs in to it; it starts its services at boot by itself. Docker stays as the fallback.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>Steam gets a trial as a Flatpak, beside the Arch one, after today's stutter is measured. Steam's own game container isn't a fence: it shares your home folder.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>The AUR becomes a short named list. Five apps move to Flathub; the verify report flags any AUR package not on the list.</span></p>
+				</div>
+				<div class="box newbox"><h4><svg class="i"><use href="#i-info"/></svg>New, 4 December: two of the five have a catch</h4>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>VSCodium's Flatpak terminal runs inside the fence. Reaching your PC's tools needs host access, which opens the fence.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Sunshine's Flatpak can't use the fastest screen capture; it asks once to share the screen, and again after a crash, a desktop switch or a monitor change. LizardByte's own Arch repo has the full version, but its signature check is optional.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>So both are your call at slice 3, step 7: Flatpak anyway, or stay on the AUR list.</span></div>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">Docker group is root-level</span><span class="mk m-src">Distrobox isn't a sandbox</span><span class="mk m-src">Steam's container is for compatibility</span><span class="mk m-pc">Your Flatpak apps; not in the docker group</span><span class="mk m-pc">Lingering: loginctl manual</span><span class="mk m-pc">13 AUR packages; Flathub verified status</span><span class="mk m-src">Steam Flatpak and Mullvad manifests</span><span class="mk m-judge">Own account; allowlist; Steam trial</span><span class="mk m-unp">Services work rootless; games work fenced</span><span class="mk m-src">Sunshine's docs, read 4 Dec</span><span class="mk m-src">VSCodium on Flathub</span></div>
+					<ul>
+						<li><a href="https://docs.docker.com/engine/install/linux-postinstall/" target="_blank" rel="noopener">Docker: Linux post-install</a></li>
+						<li><a href="https://wiki.archlinux.org/title/Distrobox" target="_blank" rel="noopener">Arch Wiki: Distrobox</a> (read through search results, not opened)</li>
+						<li><a href="https://gitlab.steamos.cloud/steamrt/steam-runtime-tools" target="_blank" rel="noopener">Steam Runtime tools</a></li>
+						<li><a href="https://github.com/flathub/com.valvesoftware.Steam/blob/master/com.valvesoftware.Steam.yml" target="_blank" rel="noopener">Steam Flatpak manifest</a> and <a href="https://github.com/flathub/net.mullvad.MullvadBrowser/blob/master/net.mullvad.MullvadBrowser.yml" target="_blank" rel="noopener">Mullvad Browser Flatpak manifest</a></li>
+						<li><a href="https://github.com/ValveSoftware/steam-runtime/blob/master/doc/steamlinuxruntime-known-issues.md" target="_blank" rel="noopener">Valve: Steam container shares your home</a></li>
+						<li><a href="https://github.com/HyDE-Project/HyDE/blob/master/Scripts/pkg_core.lst" target="_blank" rel="noopener">HyDE core package list</a></li>
+						<li><a href="https://docs.docker.com/engine/security/rootless/troubleshoot/" target="_blank" rel="noopener">Docker rootless limits</a></li>
+						<li><a href="https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html" target="_blank" rel="noopener">Sunshine: getting started</a>; <a href="https://github.com/flathub/com.vscodium.codium" target="_blank" rel="noopener">VSCodium on Flathub</a> (read through search results, not opened)</li>
+					</ul></div>
+			</div>
+		</details>
+		<details class="dec" id="btop">
+			<summary><span class="st"><b>Seeing what runs</b><span>btop, themed to match HyDE</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="checks">
+						<div class="ck a-info"><svg class="i"><use href="#i-check"/></svg>49 themes, or your own: about 40 colours</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-check"/></svg>Graphs in braille dots, blocks or TTY</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-check"/></svg>Up to 9 saved layouts, one key to switch</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-check"/></svg>See-through, so HyDE's blur shows behind</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-check"/></svg>Rounded or square corners</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-check"/></svg>Very light, from Arch's own repo</div>
+					</div>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">btop README and themes folder</span><span class="mk m-pc">In Arch's extra repo</span></div>
+					<ul><li><a href="https://github.com/aristocratos/btop" target="_blank" rel="noopener">btop on GitHub</a></li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="core">
+			<summary><span class="st"><b>Core</b><span>Standard kernel every day, long-term as the spare</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="rows">
+						<div class="row"><span class="what">New kernel won't start</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>Pick the spare; keep the rest of the update</span></div>
+						<div class="row"><span class="what">NVIDIA not ready for a new kernel</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>Stay on the spare until it is</span></div>
+						<div class="row"><span class="what">Rewind entries missing</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>The spare is still in the menu</span></div>
+						<div class="row"><span class="what">Desktop or system core broken</span><span class="act a-info"><svg class="i"><use href="#i-hand"/></svg>Use a rewind point instead</span></div>
+					</div>
+					<p class="cap">The spare is a second way back that doesn't depend on the AUR add-on. It needs its own start menu entry.</p>
+				</div>
+				<div class="why"><p><svg class="i"><use href="#i-dot"/></svg><span>Costs about 240 MB of the 3.6 GB free on the boot partition, and updates take a bit longer because the graphics driver is built twice.</span></p></div>
+				<div class="src"><div class="marks"><span class="mk m-pc">Boot partition use; startup image size</span><span class="mk m-src">Rewind entries carry their kernel (add-on README)</span><span class="mk m-judge">240 MB estimate</span></div></div>
+			</div>
+		</details>
+
+		<details class="dec" id="updates">
+			<summary><span class="st"><b>Updates</b><span>A daily 4 am check; you choose when to update</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="steps3">
+						<div class="s3"><b>4 am</b><span class="muted">The PC checks for updates once</span></div>
+						<div class="s3"><b>Icon in the bar</b><span class="muted">HyDE's update icon shows the count</span></div>
+						<div class="s3"><b>You choose when</b><span class="muted">Rewind point and Arch news first</span></div>
+					</div>
+					<p class="cap">Updates that appear after the 4 am check show up the next morning, as you asked.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-pc">HyDE has an update checker (system.update.py)</span><span class="mk m-pc">Rewind before every update is installed</span><span class="mk m-unp">The 4 am schedule</span></div></div>
+			</div>
+		</details>
+	</section>
+
+	<!-- ================= DESKTOP ================= -->
+	<section class="layer" id="desktop" data-name="Desktop">
+		<div class="lhead" style="--band:var(--s-desktop)"><div><p class="eyebrow">Layer</p><h2>Desktop</h2><p>What you see and touch</p></div><span class="pill p-kept">2 chosen · 2 defaults</span></div>
+
+		<details class="dec" id="hyde">
+			<summary><span class="st"><b>HyDE for now</b><span>Tiling windows; MangoWM as a second choice at login</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="hops">
+						<div class="hop new"><b>Now: HyDE</b><span>Hyprland, HyDE's themes</span></div>
+						<div class="hop"><b>Also: MangoWM</b><span>Pick it on the login screen</span></div>
+						<div class="hop"><b>Try others</b><span>In the test VM: desktop try, desktop back</span></div>
+						<div class="hop"><b>Tune</b><span>Your own desktop, later</span></div>
+					</div>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>HyDE needs two AUR packages, hyprquery and wlogout. Both are on the list.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>MangoWM is in Arch's own repo, so it needs no AUR. It keeps its own settings, so it sits beside HyDE.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">HyDE core package list</span><span class="mk m-pc">mangowm 0.19.9 in Arch's extra repo, 4 Dec</span><span class="mk m-unp">MangoWM beside HyDE</span></div>
+					<ul><li><a href="https://github.com/HyDE-Project/HyDE" target="_blank" rel="noopener">HyDE</a> and <a href="https://archlinux.org/packages/extra/x86_64/mangowm/" target="_blank" rel="noopener">mangowm on archlinux.org</a></li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="brightness">
+			<summary><span class="st"><b>Brightness by the clock</b><span>A small timer sets both monitors; replaces wluma</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<svg viewBox="0 0 600 210" width="100%" role="img" aria-label="Brightness steps through the day: 0 until 7am, 10 at 7, 40 at 9, 70 at noon, 50 at 4pm, 10 at 7pm, 0 at 9pm">
+						<line x1="50" y1="60" x2="580" y2="60" stroke="var(--line-2)" stroke-dasharray="3 4"/>
+						<line x1="50" y1="170" x2="580" y2="170" stroke="var(--line-2)"/>
+						<text x="42" y="64" text-anchor="end" font-size="12" fill="var(--ink-3)">70%</text>
+						<text x="42" y="174" text-anchor="end" font-size="12" fill="var(--ink-3)">0%</text>
+						<text x="50" y="192" text-anchor="middle" font-size="12" fill="var(--ink-3)">12am</text>
+						<text x="182.5" y="192" text-anchor="middle" font-size="12" fill="var(--ink-3)">6am</text>
+						<text x="315" y="192" text-anchor="middle" font-size="12" fill="var(--ink-3)">12pm</text>
+						<text x="447.5" y="192" text-anchor="middle" font-size="12" fill="var(--ink-3)">6pm</text>
+						<text x="580" y="192" text-anchor="middle" font-size="12" fill="var(--ink-3)">12am</text>
+						<path d="M50 170 H204.6 V154.3 H248.8 V107.1 H315 V60 H403.3 V91.4 H469.6 V154.3 H513.8 V170 H580" fill="none" stroke="var(--wait)" stroke-width="2.5" stroke-linejoin="round"/>
+						<text x="204.6" y="146" text-anchor="middle" font-size="12" fill="var(--ink-2)">10</text>
+						<text x="248.8" y="99" text-anchor="middle" font-size="12" fill="var(--ink-2)">40</text>
+						<text x="315" y="52" text-anchor="middle" font-size="12" fill="var(--ink-2)">70</text>
+						<text x="403.3" y="83" text-anchor="middle" font-size="12" fill="var(--ink-2)">50</text>
+						<text x="469.6" y="146" text-anchor="middle" font-size="12" fill="var(--ink-2)">10</text>
+					</svg>
+					<p class="cap">Your own levels, taken from wluma's settings. The clock alone decides.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>wluma also reacts to what's on screen and learns from you, and your settings had no monitor section.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>The timer uses ddcutil from Arch's repo, which already sees both monitors. wluma and ddcutil-service leave.</span></p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-pc">wluma settings; ddcutil sees both monitors</span><span class="mk m-judge">A timer instead of wluma</span><span class="mk m-unp">The timer itself</span></div></div>
+			</div>
+		</details>
+
+		<details class="dec" id="login">
+			<summary><span class="st"><b>Login screen</b><span>SDDM, the one HyDE uses; themed later</span></span><span class="pill p-default">Default</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body"><div class="why"><p><svg class="i"><use href="#i-dot"/></svg><span>It already works, and it lists HyDE and MangoWM. Change any time.</span></p></div></div>
+		</details>
+
+		<details class="dec" id="idle">
+			<summary><span class="st"><b>Lock when away</b><span>Lock after 5 minutes, screen off at 10</span></span><span class="pill p-default">Default</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body"><div class="why"><p><svg class="i"><use href="#i-dot"/></svg><span>Fits security first, and unlocking is your short PIN. Stretch it if it gets in the way.</span></p></div></div>
+		</details>
+	</section>
+
+	<!-- ================= APPS ================= -->
+	<section class="layer" id="apps" data-name="Apps">
+		<div class="lhead" style="--band:var(--s-apps)"><div><p class="eyebrow">Layer</p><h2>Apps</h2><p>What you open and use</p></div><span class="pill p-kept">1 chosen · 1 default</span></div>
+
+		<details class="dec" id="steam">
+			<summary><span class="st"><b>Games</b><span>Try Steam as a Flatpak, beside the Arch one</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="two">
+						<div class="box"><h4>Arch Steam, now</h4>
+							<div class="door"><span>Your whole home folder</span><span class="lim" style="color:var(--bad)">sees it</span></div>
+							<div class="door"><span>External drives</span><span class="lim" style="color:var(--bad)">sees them</span></div>
+						</div>
+						<div class="box"><h4>Steam Flatpak, trial</h4>
+							<div class="door"><span>Its own folder</span><span class="lim" style="color:var(--ok)">only this</span></div>
+							<div class="door"><span>Music and pictures</span><span class="lim">read only</span></div>
+							<div class="door"><span>External drives</span><span class="lim" style="color:var(--bad)">sees them</span></div>
+						</div>
+					</div>
+					<p class="cap">Measure today's stutter with MangoHud first, so you can tell whether the Flatpak changes anything.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">Steam Flatpak manifest; Valve's container notes</span><span class="mk m-unp">Your games work fenced</span></div></div>
+			</div>
+		</details>
+
+		<details class="dec" id="browser">
+			<summary><span class="st"><b>Browser</b><span>LibreWolf daily, Mullvad Browser as the spare</span></span><span class="pill p-default">Default</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body"><div class="why"><p><svg class="i"><use href="#i-dot"/></svg><span>Both already installed. Mullvad Browser moves to its Flatpak, fenced to Downloads. Change any time.</span></p></div></div>
+		</details>
+	</section>
+
+	<!-- ================= INTERNET ================= -->
+	<section class="layer" id="internet" data-name="Internet">
+		<div class="lhead" style="--band:var(--s-internet)"><div><p class="eyebrow">Layer</p><h2>Internet</h2><p>What comes in and goes out</p></div><span class="pill p-kept">5 chosen · 1 to test</span></div>
+
+		<details class="dec" id="incoming">
+			<summary><span class="st"><b>Coming in</b><span>Nothing unasked; each opening is a switch in Gufw</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="box" style="max-width:460px">
+						<h4><svg class="i"><use href="#i-shield"/></svg>Firewall window</h4>
+						<div class="door"><span>Everything from outside</span><span class="tag" style="background:var(--bad-bg);color:var(--bad)">Closed</span></div>
+						<div class="door"><span>Sunshine, for streaming</span><span class="tag" style="background:var(--sunk);color:var(--ink-2)">Off · click to open</span></div>
+						<div class="door"><span>File sharing at home</span><span class="tag" style="background:var(--sunk);color:var(--ink-2)">Off · click to open</span></div>
+					</div>
+					<p class="cap">No code to edit. Open a door when you need it and close it after.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-pc">ufw installed; Gufw added by the installer</span></div></div>
+			</div>
+		</details>
+
+		<details class="dec" id="outgoing">
+			<summary><span class="st"><b>Going out</b><span>OpenSnitch and Portmaster, side by side in the test VM</span></span><span class="pill p-build">To test</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body"><div class="why">
+				<p><svg class="i"><use href="#i-dot"/></svg><span>Watch both for an evening, then pick the one whose questions you understand.</span></p>
+				<p><svg class="i"><use href="#i-dot"/></svg><span>Check Portmaster works with Mullvad before choosing it.</span></p>
+				<p><svg class="i"><use href="#i-dot"/></svg><span>OpenSnitch lets the system's own helpers through unasked (lookups, clock, network, updates, AUR, Flatpak, VPN), so only your own programs ask. A question left unanswered allows.</span></p>
+			</div>
+				<div class="box newbox"><h4><svg class="i"><use href="#i-info"/></svg>New, 4 December: proposed, needs your OK</h4>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Test OpenSnitch alone. It's in Arch's repo, and its Mullvad problem is marked solved.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Portmaster is now run by IVPN, comes for Arch only through the AUR, and updates itself outside pacman.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Its compatibility page reportedly says it doesn't work with Mullvad on Linux right now. The page wouldn't load, so this rests on a search snippet.</span></div>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">safing.io; OpenSnitch discussion</span><span class="mk m-pc">opensnitch 1.7.2 in Arch's repo</span><span class="mk m-unp">Portmaster with Mullvad: weak source</span></div>
+					<ul><li><a href="https://safing.io/about/" target="_blank" rel="noopener">Safing: about</a>, <a href="https://docs.safing.io/portmaster/install/linux" target="_blank" rel="noopener">Portmaster on Linux</a></li>
+					<li><a href="https://github.com/gustavo-iniguez-goya/opensnitch/discussions/129" target="_blank" rel="noopener">OpenSnitch and Mullvad</a> (read through search results, not opened)</li></ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="vpn">
+			<summary><span class="st"><b>Hiding where you are</b><span>Mullvad, with home network sharing on</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body"><div class="why">
+				<p><svg class="i"><use href="#i-dot"/></svg><span>No email or name needed. Home network sharing lets the Pi reach your PC; it's already on.</span></p>
+			</div><div class="src"><div class="marks"><span class="mk m-pc">Local network sharing: allow</span></div></div></div>
+		</details>
+
+		<details class="dec" id="dns">
+			<summary><span class="st"><b>Name lookups</b><span>Mullvad's, while connected</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body"><div class="why">
+				<p><svg class="i"><use href="#i-dot"/></svg><span>Nothing extra to set up, and it can block trackers. A leak test confirms it.</span></p>
+			</div></div>
+		</details>
+
+		<details class="dec" id="remote">
+			<summary><span class="st"><b>Reaching in from away</b><span>Tailscale on your Pi Zero 2 W, which also wakes the PC</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="hops">
+						<div class="hop"><b>Laptop or phone</b><span>Tailscale app, anywhere</span></div>
+						<div class="hop new"><b>Pi Zero 2 W</b><span>Always on; Tailscale and a wake button</span></div>
+						<div class="hop"><b>Home network</b><span>Mullvad lets it through</span></div>
+						<div class="hop"><b>Your PC</b><span>No Tailscale needed</span></div>
+					</div>
+					<div class="checks">
+						<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>No clash with Mullvad</div>
+						<div class="ck a-ok"><svg class="i"><use href="#i-check"/></svg>Wake, terminal, remote desktop</div>
+						<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-alert"/></svg>Game streaming squeezed by the Pi's Wi-Fi</div>
+						<div class="ck a-info"><svg class="i"><use href="#i-lock"/></svg>Tailnet Lock and two-factor login on</div>
+					</div>
+					<p class="cap">Start here. Estimate: about 17 Mbps through the Pi, against about 20 for a 1080p stream. If streaming isn't good enough, the next options are free first (split tunnel, or a streaming mode that pauses Mullvad), then Mullvad inside Tailscale for $5 a month.</p>
+				</div>
+				<div class="why">
+					<p><svg class="i"><use href="#i-dot"/></svg><span>You trust Tailscale with who joins and when devices are online, not with your traffic: that's encrypted end to end.</span></p>
+					<p><svg class="i"><use href="#i-dot"/></svg><span>A wake signal can't cross Tailscale, which is why the Pi sends it from inside the home.</span></p>
+				</div>
+				<div class="box newbox"><h4><svg class="i"><use href="#i-info"/></svg>New, 4 December: proposed, needs your OK</h4>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>Waking from off stops at the chip-and-PIN prompt, which can't be typed from away. Proposed: wake from sleep; the disk stays open and you unlock the lock screen from away.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>The other way, unlocking the disk over SSH at start, works but adds a second way into the disk.</span></div>
+					<div class="ck"><svg class="i"><use href="#i-dot"/></svg><span>The Pi's whole setup can be one cloud-init file in the repo, with no secrets in it.</span></div>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">Tailscale security, Tailnet Lock, subnet routers, wake-on-LAN</span><span class="mk m-src">Pi Zero 2 W specs</span><span class="mk m-pc">PC is wired; Mullvad lets home traffic through</span><span class="mk m-judge">Pi as the helper</span><span class="mk m-unp">Wake works; streaming quality</span><span class="mk m-src">Arch Wiki: Wake-on-LAN, remote unlock</span><span class="mk m-src">Raspberry Pi: cloud-init</span></div>
+					<ul>
+						<li><a href="https://tailscale.com/security" target="_blank" rel="noopener">Tailscale security</a>, <a href="https://tailscale.com/docs/features/tailnet-lock" target="_blank" rel="noopener">Tailnet Lock</a>, <a href="https://tailscale.com/kb/1019/subnets" target="_blank" rel="noopener">subnet routers</a></li>
+						<li><a href="https://tailscale.com/blog/wake-on-lan-tailscale-upsnap" target="_blank" rel="noopener">Tailscale on wake-on-LAN</a>; <a href="https://tailscale.com/docs/reference/connection-types" target="_blank" rel="noopener">direct and relayed connections</a></li>
+						<li><a href="https://tailscale.com/docs/features/exit-nodes/mullvad-exit-nodes" target="_blank" rel="noopener">Mullvad inside Tailscale</a>; <a href="https://raspberrypi.com/products/raspberry-pi-zero-2-w" target="_blank" rel="noopener">Pi Zero 2 W</a></li>
+						<li><a href="https://wiki.archlinux.org/title/Wake-on-LAN" target="_blank" rel="noopener">Arch Wiki: Wake-on-LAN</a>, <a href="https://wiki.archlinux.org/title/Dm-crypt/Specialties" target="_blank" rel="noopener">Dm-crypt specialties</a>, <a href="https://raspberrypi.com/news/cloud-init-on-raspberry-pi-os" target="_blank" rel="noopener">Raspberry Pi: cloud-init</a> (read through search results, not opened)</li>
+					</ul></div>
+			</div>
+		</details>
+
+		<details class="dec" id="hosting">
+			<summary><span class="st"><b>Services you host</b><span>Rootless Podman that updates itself; Docker as the fallback</span></span><span class="pill p-kept">Chosen</span><svg class="i chev"><use href="#i-chev"/></svg></summary>
+			<div class="body">
+				<div class="pic">
+					<div class="steps3">
+						<div class="s3"><b>Once a day</b><span class="muted">Checks each service for a newer version</span></div>
+						<div class="s3"><b>Restarts it</b><span class="muted">On the new version, by itself</span></div>
+						<div class="s3"><b>Failed to start?</b><span class="muted">Goes back to the old version</span></div>
+					</div>
+					<p class="cap">Under its own account, so a break-out lands in an empty account. Docker comes in only if a service won't work this way.</p>
+				</div>
+				<div class="src"><div class="marks"><span class="mk m-src">podman-auto-update: daily timer, rollback on by default</span><span class="mk m-unp">Your services run rootless</span></div>
+					<ul><li><a href="https://docs.podman.io/en/latest/markdown/podman-auto-update.1.html" target="_blank" rel="noopener">podman-auto-update manual</a></li></ul></div>
+			</div>
+		</details>
+	</section>
+
+	<!-- ================= FINISH ================= -->
+	<section class="layer" id="finish" data-name="Finish line">
+		<div class="lhead" style="--band:var(--ok-bg)"><div><p class="eyebrow">Goal</p><h2>Finish line</h2><p>Install day is done when all of these are true</p></div><span class="pill p-kept">After this, no reinstalls</span></div>
+		<div class="todo">
+			<div class="item"><span class="bx"></span><span><b>Starts with Limine</b><span>Rewind points and the spare kernel are in the menu.</span></span><span class="where">Boot</span></div>
+			<div class="item"><span class="bx"></span><span><b>Opens with the chip and your PIN</b><span>The spare passphrase is on paper, away from the PC.</span></span><span class="where">Boot</span></div>
+			<div class="item"><span class="bx"></span><span><b>HyDE runs</b><span>Login and lock take the PIN; admin asks the long password.</span></span><span class="where">Desktop</span></div>
+			<div class="item"><span class="bx"></span><span><b>Rewind before every change</b><span>Taken automatically before each update.</span></span><span class="where">Disk</span></div>
+			<div class="item"><span class="bx"></span><span><b>Two copies running</b><span>Pika copies to the HDD inside and the external drive.</span></span><span class="where">Disk</span></div>
+			<div class="item"><span class="bx"></span><span><b>The report is clean</b><span>rebuild verify shows nothing bad.</span></span><span class="where">All</span></div>
+		</div>
+		<div class="pic">
+			<div class="steps3">
+				<div class="s3"><b>Make a change</b><span class="muted">An update, an app, a setting</span></div>
+				<div class="s3"><b>Rewind point first</b><span class="muted">Taken for you</span></div>
+				<div class="s3"><b>Broken? Pick it</b><span class="muted">In the start menu, and you're back</span></div>
+			</div>
+			<p class="cap">Past the finish line, every change follows this loop. That's what makes changes safe without a full reinstall.</p>
+		</div>
+	</section>
+
+	<!-- ================= BUILD ================= -->
+	<section class="layer" id="build" data-name="Build order">
+		<div class="lhead" style="--band:var(--accent-bg)"><div><p class="eyebrow">Next</p><h2>Build order</h2><p>Four slices, one at a time, each proven in the test VM first</p></div><span class="pill p-build">Next: Groundwork</span></div>
+		<div class="slices">
+			<a class="slice done" href="#slice-1"><span class="sn"><svg class="i"><use href="#i-check"/></svg></span><span class="sb"><b>ISO to first boot</b><span>Spare kernel, chip and PIN, admin password</span></span><span class="sc"><span class="pill p-kept">Done in the VM</span><span class="small muted">5 steps</span></span></a>
+			<a class="slice now" href="#groundwork"><span class="sn">G</span><span class="sb"><b>Groundwork</b><span>Save the work, serial out, time limits, pinned HyDE, automatic checks</span></span><span class="sc"><span class="pill p-build">Next</span><span class="small muted">7 steps</span></span></a>
+			<a class="slice" href="#slice-2"><span class="sn">2</span><span class="sb"><b>Disk and Boot</b><span>Rewind menu, checks, backups, seal, fast disk keys</span></span><span class="sc"><span class="pill p-open">After Groundwork</span><span class="small muted">8 steps</span></span></a>
+			<a class="slice" href="#slice-3"><span class="sn">3</span><span class="sb"><b>Desktop and System</b><span>HyDE, MangoWM, btop, brightness, apps, PIN once</span></span><span class="sc"><span class="small muted">10 steps</span></span></a>
+			<a class="slice" href="#slice-4"><span class="sn">4</span><span class="sb"><b>Internet</b><span>Firewall, watcher, Pi helper, real PC tests, fast firmware</span></span><span class="sc"><span class="small muted">7 steps</span></span></a>
+		</div>
+		<a class="tile" href="#road"><span class="n" style="color:var(--accent)"><svg class="i" style="width:24px;height:24px"><use href="#i-arrow"/></svg></span><span><b>Road ahead</b><span>Every step left with its best way, the risks, and the install-day runbook</span></span></a>
+		<div class="pic">
+			<div class="steps3">
+				<div class="s3"><b>Change the script</b><span class="muted">One step at a time</span></div>
+				<div class="s3"><b>Test in the VM</b><span class="muted">A failed test stops the line</span></div>
+				<div class="s3"><b>Tick it off</b><span class="muted">Then the next step</span></div>
+			</div>
+			<p class="cap">How every step is built. Real PC steps come only after the VM passes.</p>
+		</div>
+		<div class="two">
+			<div class="box"><h4><svg class="i"><use href="#i-alert"/></svg>Watch out</h4>
+				<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-alert"/></svg>Brightness: an old note says plain ddcutil gave garbled readings on your NVIDIA card. Prove the timer before removing ddcutil-service.</div>
+				<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-lock"/></svg>The repo is public. Nothing from planning is committed until you've read it.</div>
+				<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-key"/></svg>No secrets in files: you type the PIN, passwords and Mullvad account yourself.</div>
+			</div>
+			<div class="box"><h4><svg class="i"><use href="#i-info"/></svg>Where things live</h4>
+				<div class="door"><span>Every decision and the build order</span><span class="lim">This plan</span></div>
+				<div class="door"><span>Your own picks, notes, questions</span><span class="lim">The workbook</span></div>
+				<div class="door"><span>If they disagree</span><span class="lim">This plan wins</span></div>
+			</div>
+		</div>
+	</section>
+
+	<section class="layer" id="slice-1" data-name="Slice 1" data-parent="build">
+		<div class="lhead" style="--band:var(--accent-bg)"><div><p class="eyebrow">Slice 1 of 4</p><h2>ISO to first boot</h2><p>In the test VM</p></div><span class="pill p-kept">Done in the VM</span></div>
+		<div class="doneline"><svg class="i"><use href="#i-flag"/></svg><span><b>Done when</b> the VM starts from Limine, opens the disk with the chip and PIN, and you log in with the PIN.</span></div>
+		<div class="todo">
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Spare kernel</b><span>Long-term kernel installed beside the standard one, both in the start menu.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>iso.sh</code> Install, <code>limine-header-fix.sh</code></span><span>Test</span><span>The menu lists both kernels; the VM starts from each.</span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Chip and PIN</b><span>The chip is paired with your PIN; the long passphrase stays as the spare.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>iso.sh</code> Bootloader, <code>--tpm2-with-pin=yes</code></span><span>Test</span><span>Start asks the PIN; a wrong PIN fails; the passphrase still opens.</span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>The installer's questions</b><span>Asks the spare passphrase, then your PIN (8+ characters, also your login), then a separate admin password (15+ characters or 4 words).</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>iso.sh</code> Answers, Users</span><span>Test</span><span>Answers saved; no secret written to <code>~/.install-config</code>.</span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Admin asks the long password</b><span>In the terminal and in pop-up windows, remembered 5 minutes, never the PIN.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>iso.sh</code> Users: sudo <code>rootpw</code>, polkit admin is root</span><span>Test</span><span><code>sudo</code> and <code>pkexec</code> both ask the admin password.</span></div></details></span><span class="where">System</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>The report shows it</b><span>rebuild verify reports chip and PIN, the spare kernel, and the admin setup.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>verify.sh</code></span><span>Test</span><span>Those report lines read ok in the VM.</span></div></details></span><span class="where">All</span></div>
+		</div>
+		<div class="box"><h4><svg class="i"><use href="#i-flask"/></svg>What the VM proved</h4>
+			<div class="ck" style="background:var(--ok-bg);color:var(--ok)"><svg class="i"><use href="#i-check"/></svg>Start asks the PIN. A wrong PIN is refused and it asks again. The right PIN opens the disk, on both kernels.</div>
+			<div class="ck" style="background:var(--ok-bg);color:var(--ok)"><svg class="i"><use href="#i-check"/></svg>You log in with the PIN. sudo wants the admin password and refuses the PIN.</div>
+			<div class="ck" style="background:var(--ok-bg);color:var(--ok)"><svg class="i"><use href="#i-check"/></svg>The spare passphrase still opens the disk. No secret is written anywhere on it.</div>
+			<div class="ck" style="background:var(--info-bg);color:var(--info)"><svg class="i"><use href="#i-chip"/></svg>Seen in testing: after several wrong PINs the chip locks for a while and start asks the spare passphrase instead.</div>
+		</div>
+		<div class="box"><h4><svg class="i"><use href="#i-alert"/></svg>Left open</h4>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-window"/></svg>Pop-up windows ask for root's password, proven. Typing it into a real pop-up needs the desktop: slice 3, step 1.</div>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-paper"/></svg>Suggesting 6 random words for the spare passphrase needs a word list added to the repo. Not built yet.</div>
+		</div>
+	</section>
+
+	<section class="layer" id="slice-2" data-name="Slice 2" data-parent="build">
+		<div class="lhead" style="--band:var(--s-disk)"><div><p class="eyebrow">Slice 2 of 4</p><h2>Disk and Boot</h2><p>After first boot, in the test VM</p></div><span class="pill p-open">After Groundwork</span></div>
+		<div class="todo">
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Rewind add-on, approved version</b><span>limine-snapper-sync built from the version you approved, never the -git one.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>50-bkp-net.sh</code> (today it takes whatever yay builds)</span><span>Test</span><span>Installed version matches the approved one; rewind points appear in the menu.</span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Automatic rewind check</b><span>After every update and once a day; a notification only when the newest rewind point is missing.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span>A new update hook and daily timer</span><span>Test</span><span>Remove an entry on purpose; the warning appears.</span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Btrfs Assistant</b><span>The window for rewind points.</span></span><span class="where">Disk</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Pika Backup, two copies</b><span>To the HDD inside and the external drive.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>configs/flatpaks.conf</code>, set up in <code>60-uprefs.sh</code></span><span>Test</span><span>Back up, then bring one file back.</span></div></details></span><span class="where">Disk</span></div>
+			<div class="item stp"><span class="num done"><svg class="i"><use href="#i-check"/></svg></span><span><b>Re-pair question</b><span>After a start where the chip stayed shut. Detected by the one line start logs when the chip refuses.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span>New <code>chip-check.sh</code>, set up in <code>30-security.sh</code>; a line in <code>verify.sh</code></span><span>Test</span><span>Blank chip: the note and the question's text. Wrong spare passphrase: refused, nothing changed. Re-pair: the next start takes the PIN alone. One wrong PIN: no question.</span><span>Later</span><span>A changed start fingerprint is seen at the seal steps. A cleared chip also stops libvirt until its key is renewed. In the VM the admin pop-up only draws in the fast graphics mode; in plain mode the re-pair waits for a window that never shows.</span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num">6</span><span><b>Seal-ready test VM</b><span>The VM switches to the seal firmware already on your PC.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>vm-test.sh</code>, <code>OVMF_CODE.secboot.4m.fd</code></span><span>Test</span><span>The VM starts in setup mode, ready for keys.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Give the VM the seal firmware with its own blank settings file, so it starts in setup mode, ready for your keys. QEMU then needs <code>-machine q35,smm=on</code> and <code>-global driver=cfi.pflash01,property=secure,value=on</code>.</span><span>Watch</span><span>Keep a copy of the blank settings file: going back to setup mode is copying it over again. The VM's chip stays as it is.</span><span>Proof</span><span>Inside the VM, <code>sbctl status</code> says setup mode is on.</span><span>Marks</span><span class="marks"><span class="mk m-src">OVMF's own notes</span><span class="mk m-pc">edk2-ovmf 202611 in Arch's repo</span></span><span>Sources</span><span><a href="https://qemu.googlesource.com/edk2/+/refs/heads/master/OvmfPkg/README" target="_blank" rel="noopener">OvmfPkg README</a> (read through search results, not opened)</span></div></details></span><span class="where">Testing</span></div>
+			<div class="item stp"><span class="num">7</span><span><b>Seal on</b><span>Your keys plus Microsoft's certificates; rewind points still start. Real PC only after the VM passes.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>sbctl 0.18 (Arch's repo) makes your keys and adds them with <code>--microsoft</code>, keeping Microsoft's certificates. Only Limine's own file is signed. Limine then carries a fingerprint of its menu file, and each kernel line carries its own, so a changed menu or kernel is refused.</span><span>Watch</span><span>Every kernel update and every new rewind point rewrites the menu, so a hook must redo the fingerprints and the signature each time, by itself. With the seal on, a wrong fingerprint stops the start, and the menu editor is off. CachyOS does this with limine-entry-tool; check its open issue about signing first. On ASUS boards, don't use the board's built-in key list.</span><span>Proof</span><span>In the VM, seal on, then a kernel update and a new rewind point: both still start. A hand-edited menu file is refused. <code>sbctl list-enrolled-keys</code> shows the 2023 certificates too.</span><span>Marks</span><span class="marks"><span class="mk m-src">Limine's manual, CachyOS's guide, sbctl's releases</span><span class="mk m-pc">sbctl 0.18 in Arch's repo</span><span class="mk m-unp">The hook; that --microsoft adds the 2023 set</span></span><span>Sources</span><span><a href="https://github.com/limine-bootloader/limine/blob/trunk/USAGE.md" target="_blank" rel="noopener">Limine USAGE</a>, <a href="https://wiki.cachyos.org/configuration/secure_boot_setup/" target="_blank" rel="noopener">CachyOS: Secure Boot setup</a>, <a href="https://github.com/Foxboron/sbctl/releases" target="_blank" rel="noopener">sbctl releases</a>, <a href="https://github.com/Foxboron/sbctl/tree/master/certs/microsoft" target="_blank" rel="noopener">sbctl's Microsoft certificates</a></span></div></details></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num">8</span><span><b>Fast disk keys</b><span>The data disk and backup HDD open with key files, each in a slot with a light lock; the backup HDD opens only when a backup runs. Today they take 7.8 s and 5.9 s.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>iso.sh</code> Bootloader, <code>50-bkp-net.sh</code></span><span>Test</span><span><code>systemd-analyze blame</code>: each disk opens in under 1 s.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>The data disk's key file already exists; the backup HDD gets one the same way. The slow part is each key slot's slow lock, which key files go through too. Add the key-file slots with a light lock (<code>--pbkdf pbkdf2 --pbkdf-force-iterations 1000</code>): safe, because a key file is long and random and sits on the locked system disk.</span><span>Backup HDD</span><span><code>noauto</code> in crypttab, and <code>noauto,x-systemd.automount,x-systemd.idle-timeout=10min</code> in fstab: it opens when a backup touches it and closes after.</span><span>Watch</span><span>Without <code>noauto</code> on its fstab line, the HDD still opens at every start.</span><span>Proof</span><span><code>systemd-analyze blame</code>: each disk under 1 s. A backup opens the HDD; 10 minutes later it's shut.</span><span>Marks</span><span class="marks"><span class="mk m-src">crypttab manual</span><span class="mk m-judge">Light lock for key files</span><span class="mk m-pc">7.8 s and 5.9 s today</span></span><span>Sources</span><span><a href="https://man.archlinux.org/man/crypttab.5" target="_blank" rel="noopener">crypttab(5)</a> (read through search results, not opened)</span></div></details></span><span class="where">Fast start</span></div>
+		</div>
+	</section>
+
+	<section class="layer" id="slice-3" data-name="Slice 3" data-parent="build">
+		<div class="lhead" style="--band:var(--s-desktop)"><div><p class="eyebrow">Slice 3 of 4</p><h2>Desktop and System</h2><p>In the test VM</p></div><span class="pill p-open">After slice 2</span></div>
+		<div class="todo">
+			<div class="item stp"><span class="num">1</span><span><b>HyDE, and MangoWM beside it</b><span>Both on the login screen; MangoWM from Arch's repo. Then a pop-up admin window takes the admin password and refuses the PIN.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>HyDE from its release tag (Groundwork, step 4); MangoWM 0.19.9 from Arch's repo.</span><span>Watch</span><span>MangoWM keeps its own settings, so HyDE's keys and theme don't carry over.</span><span>Proof</span><span>Both on the login screen. In each, an admin pop-up takes the admin password and refuses the PIN.</span><span>Marks</span><span class="marks"><span class="mk m-pc">mangowm 0.19.9 in Arch's repo, 4 Dec</span><span class="mk m-src">HyDE's releases</span></span><span>Sources</span><span><a href="https://github.com/HyDE-Project/HyDE/releases" target="_blank" rel="noopener">HyDE releases</a></span></div></details></span><span class="where">Desktop</span></div>
+			<div class="item stp"><span class="num">2</span><span><b>Lock screen guess limit</b><span>Wrong tries count like the login screen.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Probably already true: on Arch, Hyprlock checks the PIN through the same system rules as the login screen, which lock you out for 10 minutes after 3 wrong tries. So this step becomes a test, not a change. Hyprlock can also show how many tries went wrong.</span><span>Proof</span><span>3 wrong PINs at the lock screen; the right one is refused until 10 minutes pass. <code>faillock</code> shows the tries.</span><span>Marks</span><span class="marks"><span class="mk m-src">Hyprlock and pam_faillock</span><span class="mk m-unp">Not tried in the VM yet</span></span><span>Sources</span><span><a href="https://github.com/hyprwm/hyprlock" target="_blank" rel="noopener">Hyprlock</a>, <a href="https://man.archlinux.org/man/pam_faillock.8" target="_blank" rel="noopener">pam_faillock(8)</a> (read through search results, not opened)</span></div></details></span><span class="where">Desktop</span></div>
+			<div class="item stp"><span class="num">3</span><span><b>btop, themed</b><span>Matches HyDE, see-through, one key to open it.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>btop 1.4.8 from Arch's repo. A theme file in HyDE's colours, <code>theme_background = False</code> for see-through, and one key in HyDE's key list.</span><span>Proof</span><span>The key opens it; its colours follow a HyDE theme change.</span><span>Marks</span><span class="marks"><span class="mk m-pc">btop 1.4.8</span><span class="mk m-judge">How</span><span class="mk m-unp">HyDE's own btop colours</span></span></div></details></span><span class="where">System</span></div>
+			<div class="item stp"><span class="num">4</span><span><b>4 am update check</b><span>Feeds HyDE's update icon; later updates show the next morning.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>A timer at 4:00 with <code>Persistent=true</code>, so a missed 4 am runs at the next start. It runs <code>checkupdates</code>, which keeps its own copy of the package list and needs no admin. HyDE's icon then reads it with <code>checkupdates -n</code>, which doesn't go online.</span><span>Watch</span><span>Exit code 2 means no updates, not an error.</span><span>Proof</span><span>Set the timer a minute ahead in the VM: the icon's count matches <code>checkupdates</code>.</span><span>Marks</span><span class="marks"><span class="mk m-src">checkupdates manual</span><span class="mk m-judge">Timer and icon</span></span><span>Sources</span><span><a href="https://man.archlinux.org/man/checkupdates.8.en" target="_blank" rel="noopener">checkupdates(8)</a></span></div></details></span><span class="where">System</span></div>
+			<div class="item stp"><span class="num">5</span><span><b>Brightness timer</b><span>Both monitors by the clock. Prove it on the real PC before removing wluma and ddcutil-service.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>ddcutil 3.0.2 sets each monitor's brightness over its cable; a timer does it by the clock. On NVIDIA cards this is known to be flaky: try <code>--sleep-multiplier</code> first, then the driver option people use for it, <code>NVreg_RegistryDwords=RMUseSwI2c=0x01;RMI2cSpeed=100</code>.</span><span>Watch</span><span>The VM has no monitors to talk to, so it proves only that the timer fires.</span><span>Proof</span><span>On the real PC, a week of right changes; then wluma and ddcutil-service go.</span><span>Marks</span><span class="marks"><span class="mk m-src">Users' reports, weak</span><span class="mk m-pc">ddcutil 3.0.2</span><span class="mk m-unp">Works on your card</span></span><span>Sources</span><span><a href="https://github.com/rockowitz/ddcutil/issues/424" target="_blank" rel="noopener">ddcutil issue</a> (read through search results, not opened)</span></div></details></span><span class="where">Desktop</span></div>
+			<div class="item stp"><span class="num">6</span><span><b>AUR list and its check</b><span>Only the six named packages; the report flags anything else.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>The six names live in one list file in <code>configs/</code>; the installer builds only those, each with a time limit (Groundwork, step 3). The report compares <code>pacman -Qmq</code> with the list and flags anything else.</span><span>Watch</span><span>A recipe can change after you read it. Read it again when its version changes.</span><span>Proof</span><span>Install a seventh AUR package in the VM: the report flags it.</span><span>Marks</span><span class="marks"><span class="mk m-pc">The report already counts AUR packages</span><span class="mk m-judge">The list file</span></span></div></details></span><span class="where">System</span></div>
+			<div class="item stp"><span class="num">7</span><span><b>Five apps to Flathub</b><span>VSCodium, Sunshine, Prism Launcher, Mullvad Browser, 1Password.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>configs/flatpaks.conf</code>, <code>60-uprefs.sh</code></span><span>Test</span><span>Each opens; its AUR version is gone.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span><span class="pill p-prop">New, 4 Dec · your call</span> Prism Launcher and Mullvad Browser move as planned. Three have a catch.</span><span>VSCodium</span><span>Its terminal runs inside the fence and can't see your PC's tools. Reaching them needs host access, which opens the fence. Flatpak anyway, or keep it on the AUR list?</span><span>Sunshine</span><span>The Flatpak can't use the fastest screen capture. It asks once on screen to share, and asks again after a crash, a desktop switch or a monitor change. It also needs a one-time helper for its input devices. LizardByte's own Arch repo has the full version, but its signature check is optional.</span><span>1Password</span><span>Can't talk to the browser add-on. The plan already accepts that.</span><span>Watch</span><span>The from-scratch run hung 2 hours building vscodium-bin; moving it off the AUR removes that too.</span><span>Proof</span><span>Each opens and does its main job; its AUR version is gone.</span><span>Marks</span><span class="marks"><span class="mk m-src">Sunshine's docs; VSCodium's and 1Password's pages</span><span class="mk m-judge">Per-app call</span></span><span>Sources</span><span><a href="https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html" target="_blank" rel="noopener">Sunshine: getting started</a>, <a href="https://github.com/flathub/com.vscodium.codium" target="_blank" rel="noopener">VSCodium on Flathub</a> and <a href="https://www.1password.community/1password-at-home-31/sandboxed-application-can-t-communicate-with-browser-extension-11505" target="_blank" rel="noopener">1Password community</a> (both read through search results, not opened)</span></div></details></span><span class="where">Apps</span></div>
+			<div class="item stp"><span class="num">8</span><span><b>Services under their own account</b><span>Rootless Podman, updating itself; Docker only if a service won't work this way.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>70-docker.sh</code> and the stacks it starts</span><span>Test</span><span>Private search runs after a restart with nobody logged in to that account.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Podman 6.2.1 (Arch's repo). Each service is one Quadlet file in the service account's settings, with <code>AutoUpdate=registry</code>, the image's full name, and a health check, so the daily update can tell a bad version and go back. Lingering starts it at boot with nobody logged in.</span><span>Watch</span><span>Since Podman 5.3, only that account's services wait for the network, not your desktop.</span><span>Proof</span><span>Restart: with nobody logged in to that account, private search answers. In the VM, a broken image version is rolled back by itself.</span><span>Marks</span><span class="marks"><span class="mk m-src">Quadlet and auto-update manuals, Podman 5.3 notes</span><span class="mk m-pc">podman 6.2.1</span><span class="mk m-unp">Your services run this way</span></span><span>Sources</span><span><a href="https://man.archlinux.org/man/quadlet.5" target="_blank" rel="noopener">quadlet(5)</a>, <a href="https://docs.podman.io/en/latest/markdown/podman-auto-update.1.html" target="_blank" rel="noopener">podman-auto-update</a>, <a href="https://blog.podman.io/2024/10/podman-5-3-changes-for-improved-networking-experience-with-pasta/" target="_blank" rel="noopener">Podman 5.3 changes</a></span></div></details></span><span class="where">System</span></div>
+			<div class="item stp"><span class="num">9</span><span><b>Type the PIN once</b><span>After the PIN opens the disk, the desktop opens straight away and your saved passwords unlock. The lock screen still asks the PIN.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span><code>20-desktop.sh</code>: SDDM auto-login, <code>pam_systemd_loadkey</code> with the PIN from start</span><span>Test</span><span>In the VM: PIN at start, then the desktop with no second login; locking asks the PIN.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>SDDM logs you in by itself, and <code>pam_systemd_loadkey</code> passes the PIN that opened the disk (<code>keyname=tpm2-pin</code>) to the keyring, which unlocks. SDDM's service needs <code>KeyringMode=inherit</code>. This works because your keyring password is your PIN.</span><span>Watch</span><span>If the PIN ever changes, change it in three places together: the chip, the login and the keyring.</span><span>Proof</span><span>In the VM: PIN at start, then the desktop with no second login; saved passwords open; locking asks the PIN.</span><span>Marks</span><span class="marks"><span class="mk m-src">pam_systemd_loadkey manual</span><span class="mk m-judge">Nothing gets weaker: starting needs the PIN anyway</span><span class="mk m-unp">Works with SDDM here</span></span><span>Sources</span><span><a href="https://man.archlinux.org/man/pam_systemd_loadkey.8" target="_blank" rel="noopener">pam_systemd_loadkey(8)</a> (read through search results, not opened)</span></div></details></span><span class="where">Fast start</span></div>
+			<div class="item stp"><span class="num">10</span><span><b>Nothing waits for the network</b><span>The desktop no longer waits for the network to be fully up. Today Docker makes it wait 5.8 s.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span>Services from step 8, <code>NetworkManager-wait-online</code> off the path</span><span>Test</span><span><code>systemd-analyze critical-chain</code> has no network wait.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Once Docker is gone (step 8), nothing asks to wait for the network, and NetworkManager's wait costs nothing. Leave that wait service on: anything that truly needs the network still gets it.</span><span>Proof</span><span><code>systemd-analyze critical-chain</code> shows no network wait.</span><span>Marks</span><span class="marks"><span class="mk m-src">systemd's network-online notes</span><span class="mk m-pc">Docker waits 5.8 s today</span></span><span>Sources</span><span><a href="https://systemd.io/NETWORK_ONLINE/" target="_blank" rel="noopener">systemd: network-online</a>, <a href="https://man.archlinux.org/man/NetworkManager-wait-online.service.8.en" target="_blank" rel="noopener">NetworkManager-wait-online(8)</a></span></div></details></span><span class="where">Fast start</span></div>
+		</div>
+	</section>
+
+	<section class="layer" id="slice-4" data-name="Slice 4" data-parent="build">
+		<div class="lhead" style="--band:var(--s-internet)"><div><p class="eyebrow">Slice 4 of 4</p><h2>Internet</h2><p>VM first; the last three on your real PC</p></div><span class="pill p-open">After slice 3</span></div>
+		<div class="todo">
+			<div class="item stp"><span class="num">1</span><span><b>Gufw switches</b><span>Everything closed; each opening is a switch.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>ufw 0.36.2 and Gufw 26.04 from Arch's repo. Everything coming in is refused; Sunshine and file sharing each get an app profile, so each door is one switch, off by default.</span><span>Proof</span><span>From the PC, a port scan of the VM finds nothing open; switching Sunshine on opens only its ports.</span><span>Marks</span><span class="marks"><span class="mk m-pc">ufw 0.36.2, gufw 26.04</span><span class="mk m-judge">App profiles</span></span></div></details></span><span class="where">VM</span></div>
+			<div class="item stp"><span class="num">2</span><span><b>Watch what goes out</b><span>OpenSnitch and Portmaster side by side, Mullvad on. You sign in to Mullvad in the VM yourself.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span><span class="pill p-prop">New, 4 Dec · needs your OK</span> Test OpenSnitch alone. OpenSnitch 1.7.2 is in Arch's repo, and its Mullvad problem is marked solved. Portmaster is now run by IVPN, comes for Arch only through the AUR, updates itself outside pacman, and may not work with Mullvad on Linux.</span><span>Watch</span><span>That last point is from a search snippet; Portmaster's own page wouldn't load. Check again before ruling it out for good.</span><span>Proof</span><span>An evening with Mullvad on, OpenSnitch asking only about your own programs.</span><span>Marks</span><span class="marks"><span class="mk m-src">safing.io; OpenSnitch discussion</span><span class="mk m-pc">opensnitch 1.7.2</span><span class="mk m-unp">Portmaster with Mullvad: weak source</span></span><span>Sources</span><span><a href="https://safing.io/about/" target="_blank" rel="noopener">Safing: about</a>, <a href="https://docs.safing.io/portmaster/install/linux" target="_blank" rel="noopener">Portmaster on Linux</a>, <a href="https://wiki.safing.io/en/Portmaster/App/Compatibility/Software/MullvadVPN" target="_blank" rel="noopener">Portmaster and Mullvad</a> (page didn't load), <a href="https://github.com/gustavo-iniguez-goya/opensnitch/discussions/129" target="_blank" rel="noopener">OpenSnitch and Mullvad</a> (read through search results, not opened)</span></div></details></span><span class="where">VM</span></div>
+			<div class="item stp"><span class="num">3</span><span><b>Pi helper</b><span>Tailscale passing through to home, Tailnet Lock, two-factor login, a wake button.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Raspberry Pi OS with cloud-init, the default since Imager 2.0 and images from 24 November 2025: the Pi's whole setup is one file in the repo, with no secrets in it. Tailscale with Tailnet Lock and two-factor login, as decided. UpSnap for the wake button, as in Tailscale's own write-up.</span><span>Watch</span><span>The Tailscale join key is typed on the day, never written into the file.</span><span>Proof</span><span>From a phone on mobile data: reach the Pi, press wake.</span><span>Marks</span><span class="marks"><span class="mk m-src">Raspberry Pi news; Tailscale blog</span><span class="mk m-judge">One file in the repo</span></span><span>Sources</span><span><a href="https://raspberrypi.com/news/cloud-init-on-raspberry-pi-os" target="_blank" rel="noopener">Raspberry Pi: cloud-init</a> (read through search results, not opened), <a href="https://tailscale.com/blog/wake-on-lan-tailscale-upsnap" target="_blank" rel="noopener">Tailscale and UpSnap</a></span></div></details></span><span class="where">Pi</span></div>
+			<div class="item stp"><span class="num">4</span><span><b>Wake test</b><span>Turn on waking in the BIOS, then wake the PC from the Pi.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span><span class="pill p-prop">New, 4 Dec · needs your OK</span> Wake from sleep, not from off. From off, the start stops at the chip-and-PIN prompt, which can't be typed from away. From sleep the disk is already open; you unlock the lock screen through the stream or SSH. Wake-on-LAN for the wired connection is one NetworkManager setting: <code>802-3-ethernet.wake-on-lan magic</code>.</span><span>Watch</span><span>Sleep and wake must work with the NVIDIA card first. Some boards wake only from sleep anyway. The other way, unlocking the disk over SSH at start, works but adds a second way into the disk.</span><span>Proof</span><span>Sleep, wake from the Pi, unlock, play.</span><span>Marks</span><span class="marks"><span class="mk m-src">Arch Wiki: Wake-on-LAN, remote unlock</span><span class="mk m-judge">From sleep</span><span class="mk m-unp">Sleep on your NVIDIA card</span></span><span>Sources</span><span><a href="https://wiki.archlinux.org/title/Wake-on-LAN" target="_blank" rel="noopener">Arch Wiki: Wake-on-LAN</a>, <a href="https://wiki.archlinux.org/title/Dm-crypt/Specialties" target="_blank" rel="noopener">Arch Wiki: Dm-crypt specialties</a> (both read through search results, not opened)</span></div></details></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">5</span><span><b>Streaming test</b><span>Measure the Pi path and your home upload, then stream. Free direct options first if it's too slow.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Measure before judging: the path through the Pi with iperf3 from a laptop away from home, your home upload from a speed test, then Moonlight's own stats while streaming (dropped frames, delay).</span><span>Proof</span><span>A short table: Pi path, home upload, stream quality at 1080p. If it falls short, free options first.</span><span>Marks</span><span class="marks"><span class="mk m-judge">What to measure</span><span class="mk m-unp">About 17 against 20 Mbps, an estimate</span></span></div></details></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">6</span><span><b>Steam Flatpak trial</b><span>Measure today's stutter with MangoHud, then the same games in the Flatpak.</span>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>The same 2 or 3 games, same settings, same spot, 3 runs each. MangoHud logs each run (<code>output_folder</code>, <code>log_duration</code>; Shift_L+F2 starts a log) and gives the average, 1% and 0.1% lows. With gamescope, use <code>--mangoapp</code>.</span><span>Watch</span><span>Flatpak Steam on an NVIDIA card needs a <code>GBM_BACKENDS_PATH</code> override for gamescope.</span><span>Proof</span><span>A table, Arch Steam against Flatpak Steam. Decide on the numbers, not the feel.</span><span>Marks</span><span class="marks"><span class="mk m-src">MangoHud's README; Arch Wiki: Gamescope</span><span class="mk m-unp">Not measured yet</span></span><span>Sources</span><span><a href="https://github.com/flightlessmango/MangoHud" target="_blank" rel="noopener">MangoHud</a>, <a href="https://wiki.archlinux.org/title/Gamescope" target="_blank" rel="noopener">Arch Wiki: Gamescope</a> (both read through search results, not opened)</span></div></details></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">7</span><span><b>Fast firmware start</b><span>Turn on Fast Boot in your board's setup screen; you do this yourself. Today the board takes 11.9 s before the menu. It can make the setup screen harder to reach, so try it and check you still can.</span>
+				<details class="more"><summary>How it's built and tested</summary><div class="kv"><span>Changes</span><span>Nothing in the scripts, a board setting</span><span>Test</span><span><code>systemd-analyze</code>: the firmware time drops; you can still reach setup and start a USB stick.</span></div></details>
+				<details class="more"><summary>Best way, from research</summary><div class="kv"><span>Best way</span><span>Do it last: the seal and wake steps need the setup screen. Before turning Fast Boot on, try <code>systemctl reboot --firmware-setup</code>, which asks the board to open setup at the next start. If that works, Fast Boot can't keep you out of setup.</span><span>Watch</span><span>Some boards ignore that request. Then keep Fast Boot off.</span><span>Marks</span><span class="marks"><span class="mk m-src">bootctl manual</span><span class="mk m-judge">Last, and why</span></span><span>Sources</span><span><a href="https://man.archlinux.org/man/bootctl.1" target="_blank" rel="noopener">bootctl(1)</a> (read through search results, not opened)</span></div></details></span><span class="where">Real PC</span></div>
+		</div>
+	</section>
+
+	<!-- ================= ROAD AHEAD ================= -->
+	<section class="layer" id="road" data-name="Road ahead">
+		<div class="lhead" style="--band:var(--accent-bg)"><div><p class="eyebrow">From here to the finish line</p><h2>Road ahead</h2><p>What's left, the best way to do each part, and what makes it professional work</p></div><span class="pill p-build">Researched 4 December</span></div>
+
+		<div class="pic">
+			<div class="prog">
+				<div class="pg" style="flex:5"><div class="cells"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></div><span>Slice 1 · 5 of 5</span></div>
+				<div class="pg" style="flex:7"><div class="cells"><i class="n"></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Groundwork · 0 of 7</span></div>
+				<div class="pg" style="flex:8"><div class="cells"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i></i><i></i><i></i></div><span>Slice 2 · 5 of 8</span></div>
+				<div class="pg" style="flex:10"><div class="cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Slice 3 · 0 of 10</span></div>
+				<div class="pg" style="flex:7"><div class="cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Slice 4 · 0 of 7</span></div>
+			</div>
+			<div class="legend"><span><span class="sw" style="background:var(--ok)"></span>Done</span><span><span class="sw" style="background:var(--accent-bg);border:1.5px solid var(--accent)"></span>Next</span><span><span class="sw" style="background:var(--panel);border:1px solid var(--line-2)"></span>Left</span></div>
+			<p class="cap">10 of 37 steps done: the 30 build steps plus 7 for Groundwork. Each square is one step.</p>
+		</div>
+
+		<div class="tiles4">
+			<a class="tile" href="#groundwork"><span class="n" style="color:var(--accent)">7</span><span><b>Groundwork</b><span>Next: make the repo safe and repeatable first</span></span></a>
+			<a class="tile" href="#quality"><span class="n" style="color:var(--ok)"><svg class="i" style="width:24px;height:24px"><use href="#i-check"/></svg></span><span><b>Professional quality</b><span>The test ladder, what done means, rules of thumb</span></span></a>
+			<a class="tile" href="#risks"><span class="n" style="color:var(--bad)">12</span><span><b>Risks</b><span>What could go wrong, and what's in place</span></span></a>
+			<a class="tile" href="#installday"><span class="n" style="color:var(--wait)"><svg class="i" style="width:24px;height:24px"><use href="#i-pc"/></svg></span><span><b>Install day</b><span>Go or no-go, the day, after, if it goes wrong</span></span></a>
+		</div>
+
+		<div class="split">
+			<div style="display:grid;gap:10px">
+				<p class="eyebrow">The road, in order</p>
+				<div class="road">
+					<a class="stn k-vm" href="#groundwork"><span class="dn">G</span><span class="sb2"><b>Groundwork</b><span>Save today's work, take the monitor serial out, time limits on downloads, pin HyDE, automatic checks.</span><span class="sm"><span class="est" style="background:var(--accent-bg);color:var(--info)">Next</span><span class="est">7 steps</span><span class="est">2–3 sessions</span><span class="est">Repo and VM</span></span></span></a>
+					<a class="stn k-vm" href="#slice-2"><span class="dn">2</span><span class="sb2"><b>Slice 2, the rest</b><span>Seal-ready test VM, seal on, fast disk keys.</span><span class="sm"><span class="est">3 steps</span><span class="est">3–5 sessions</span><span class="est">VM</span></span></span></a>
+					<a class="stn k-vm" href="#slice-3"><span class="dn">3</span><span class="sb2"><b>Slice 3</b><span>Desktops, lock screen, btop, updates, brightness, AUR list, Flathub, services, PIN once, no network wait.</span><span class="sm"><span class="est">10 steps</span><span class="est">8–12 sessions</span><span class="est">VM</span></span></span></a>
+					<a class="stn k-vm" href="#slice-4"><span class="dn">4</span><span class="sb2"><b>Slice 4, VM and Pi</b><span>Firewall switches, what goes out, the Pi helper.</span><span class="sm"><span class="est">3 steps</span><span class="est">3–4 sessions</span><span class="est">VM and Pi</span></span></span></a>
+					<a class="stn k-gate" href="#installday"><span class="dn">RC</span><span class="sb2"><b>Release candidate</b><span>A tagged version; a from-scratch VM run on it with nothing bad; a file back from each backup; the rescue card rehearsed.</span><span class="sm"><span class="est">1–2 sessions</span><span class="est">VM</span></span></span></a>
+					<a class="stn k-pc" href="#installday"><span class="dn"><svg class="i"><use href="#i-pc"/></svg></span><span class="sb2"><b>Install day</b><span>The real PC, by the runbook.</span><span class="sm"><span class="est">1 day</span><span class="est">Real PC</span></span></span></a>
+					<a class="stn k-pc" href="#installday"><span class="dn">PC</span><span class="sb2"><b>Real-PC steps</b><span>Seal, brightness, wake, streaming, Steam trial, Fast Boot last.</span><span class="sm"><span class="est">6 steps</span><span class="est">5–7 sessions</span><span class="est">Real PC</span></span></span></a>
+					<a class="stn k-gate" href="#finish"><span class="dn"><svg class="i"><use href="#i-check"/></svg></span><span class="sb2"><b>Finish line</b><span>No more reinstalls.</span></span></a>
+				</div>
+				<p class="cap">About 22 to 33 sessions plus install day. A session is one sitting with Claude Code. Claude's estimate, not a promise.</p>
+			</div>
+			<div style="display:grid;gap:10px">
+				<div class="box"><h4><svg class="i"><use href="#i-hand"/></svg>Your calls</h4>
+					<div class="door"><span>Groundwork before slice 2 goes on?</span><span class="tag" style="background:var(--ok-bg);color:var(--ok)">Yes, 5 Dec</span></div>
+					<div class="door"><span>Clean the monitor serial out of the repo's history?</span><span class="tag">Now</span></div>
+					<div class="door"><span>Backups: A (Snapper and Pika) or B (btrbk), waiting in the test VM</span><span class="tag">Before the release candidate</span></div>
+					<div class="door"><span>VSCodium and Sunshine: Flatpak anyway, or stay on the AUR list</span><span class="tag">Slice 3, step 7</span></div>
+					<div class="door"><span>Going out: OpenSnitch alone?</span><span class="tag">Before slice 4</span></div>
+					<div class="door"><span>Waking from away: from sleep, or unlock the disk from away</span><span class="tag">Before slice 4</span></div>
+					<div class="door"><span>Restore test and rescue card before install day?</span><span class="tag">Before the release candidate</span></div>
+					<div class="door"><span>BIOS update before install day, or never</span><span class="tag">Before install day</span></div>
+				</div>
+				<div class="box"><h4><svg class="i"><use href="#i-paper"/></svg>Loose ends from slice 1</h4>
+					<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-window"/></svg>Typing the admin password into a real pop-up comes with slice 3, step 1.</div>
+					<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-key"/></svg>Six random words for the spare passphrase: EFF's long list has 7,776 words, so six give about 77 bits. Its licence is CC BY 3.0 US, so the repo keeps its credit line. Any time before the release candidate.</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="box"><h4><svg class="i"><use href="#i-info"/></svg>What the research changed</h4>
+			<div class="ck note"><svg class="i"><use href="#i-shield"/></svg><span>The seal must also cover the start menu file, so every kernel update and new rewind point needs new fingerprints and a new signature, done by itself. <a href="#slice-2">Slice 2, step 7</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-key"/></svg><span>sbctl 0.18 also carries Microsoft's 2023 certificates; the 2011 ones expired this year. <a href="#seal">Seal</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-power"/></svg><span>Waking from off stops at the PIN prompt, which can't be typed from away. Proposed: wake from sleep. <a href="#slice-4">Slice 4, step 4</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-alert"/></svg><span>Portmaster comes for Arch only through the AUR, is now run by IVPN, and may not work with Mullvad. Proposed: OpenSnitch alone. <a href="#slice-4">Slice 4, step 2</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-app"/></svg><span>The VSCodium and Sunshine Flatpaks each lose something. Your call per app. <a href="#slice-3">Slice 3, step 7</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-lock"/></svg><span>The lock screen probably already counts wrong tries, so that step becomes a test. <a href="#slice-3">Slice 3, step 2</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-clock"/></svg><span>Downloads have no time limit; that's why the from-scratch run hung 2 hours. <a href="#groundwork">Groundwork</a></span></div>
+			<div class="ck note"><svg class="i"><use href="#i-check"/></svg><span>MangoWM in Arch's repo is 0.19.9 now, not 0.18.6. <a href="#hyde">HyDE card</a>, updated</span></div>
+		</div>
+
+		<div class="src"><div class="marks"><span class="mk m-pc">Steps done: this plan and the repo, 4 Dec</span><span class="mk m-judge">Order, Groundwork, session estimates</span><span class="mk m-src">Each finding links its sources on its step</span></div></div>
+	</section>
+
+	<!-- ================= GROUNDWORK ================= -->
+	<section class="layer" id="groundwork" data-name="Groundwork" data-parent="road">
+		<div class="lhead" style="--band:var(--accent-bg)"><div><p class="eyebrow">Approved 5 December · before slice 2 goes on</p><h2>Groundwork</h2><p>Make the repo safe, repeatable and checked before building more</p></div><span class="pill p-build">Next</span></div>
+		<div class="doneline"><svg class="i"><use href="#i-flag"/></svg><span><b>Done when</b> a fresh copy of the repo passes the checks, a from-scratch VM run finishes without a hang, and nothing in the files or the history breaks the never-store rule.</span></div>
+
+		<div class="pic">
+			<div class="chain">
+				<span class="lk"><b>Save work</b><span>commit, don't push</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Serial out</b><span>then you push</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Time limits</b><span>no more hangs</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Pin HyDE</b><span>same every run</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Checks</b><span>every commit</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Tests</b><span>for the helpers</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>README, tags</b><span>for anyone reading</span></span>
+			</div>
+			<p class="cap">In this order: the serial comes out before anything new is pushed, and the checks exist before the tests they run.</p>
+		</div>
+
+		<div class="box"><h4><svg class="i"><use href="#i-alert"/></svg>Why first</h4>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-clock"/></svg>The from-scratch run on 4 December hung 2 hours on one download, VSCodium from the AUR. Nothing gave it a time limit.</div>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-paper"/></svg>15 changed files and 12 new ones are not committed, and one commit is not pushed. Uncommitted work has no history to go back to.</div>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-lock"/></svg>Two lines in <code>60-uprefs.sh</code> name your monitors, serial included, and they are in the public history.</div>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-inf"/></svg>HyDE is cloned from its newest code on every run, so two test runs can install two different things.</div>
+		</div>
+
+		<div class="todo">
+			<div class="item stp"><span class="num">1</span><span><b>Save today's work</b><span>Small commits, one topic each, each saying why. You read every one first, and you push.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Changes</span><span>The 15 changed and 12 new files, grouped: installer, VM tools, report, plan files</span><span>Best way</span><span>Generated files (<code>STATE.md</code>, the workbook and tracker copies) go in only once you've read them; anything you'd rather keep private goes in <code>.gitignore</code>.</span><span>Proof</span><span><code>git status</code> is clean, apart from files kept out on purpose.</span><span>Marks</span><span class="marks"><span class="mk m-pc">git status, 4 Dec</span><span class="mk m-judge">Grouping</span></span></div></details></span><span class="where">Repo</span></div>
+			<div class="item stp"><span class="num">2</span><span><b>Monitor serial out</b><span>The monitor lines are written on the PC at install time, into a file the repo never holds. Cleaning old copies out of the history is your call.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Changes</span><span><code>60-uprefs.sh</code>: ask Hyprland which monitors are plugged in, write the lines to a local file its settings read</span><span>History</span><span>git-filter-repo 2.47 (Arch's repo) has a mode made for removing sensitive data. It changes every commit's ID and needs a force push; copies others already fetched keep the old history.</span><span>Proof</span><span>A search of all branches and history for the old lines finds nothing.</span><span>Marks</span><span class="marks"><span class="mk m-pc">Lines 399 and 407; git-filter-repo 2.47 in Arch's repo</span><span class="mk m-src">GitHub: removing sensitive data</span></span></div></details></span><span class="where">Repo</span></div>
+			<div class="item stp"><span class="num">3</span><span><b>Time limits and retries</b><span>Every download and AUR build gets a time limit and three tries. A stuck step fails in minutes with one clear line, instead of hanging for hours.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Changes</span><span><code>00-lib.sh</code>: one helper that <code>soft</code>, <code>run</code> and <code>try</code> use; <code>vm-test.sh</code>: a line every few minutes, so a stuck step shows on your screen</span><span>Best way</span><span><code>timeout</code> around each download, retries with a growing wait, and a log line naming what stalled. AUR builds get a longer limit than downloads.</span><span>Proof</span><span>In the VM, point one download at an address that never answers: it fails within its limit and the run reports it.</span><span>Marks</span><span class="marks"><span class="mk m-pc">Only one step has a limit today</span><span class="mk m-judge">Limits and retries</span></span></div></details></span><span class="where">Install</span></div>
+			<div class="item stp"><span class="num">4</span><span><b>Pin HyDE to a release</b><span>Clone v26.08.21, HyDE's newest release (21 August 2026), not its newest code. Move to a new release on purpose, after a VM run.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Changes</span><span><code>20-desktop.sh</code> line 132: <code>git clone --branch v26.08.21 --depth 1</code>; the version kept in one config line</span><span>Proof</span><span>The report shows which HyDE release is installed, and it matches.</span><span>Marks</span><span class="marks"><span class="mk m-src">HyDE's releases on GitHub, read 4 Dec</span><span class="mk m-judge">Pin, move on purpose</span></span></div></details></span><span class="where">Install</span></div>
+			<div class="item stp"><span class="num">5</span><span><b>Automatic checks</b><span>Before each commit, ShellCheck finds script mistakes and gitleaks finds secrets. The same checks run on GitHub after each push. The VM test stays on your PC.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Changes</span><span><code>.pre-commit-config.yaml</code>, <code>.github/workflows/checks.yml</code></span><span>Best way</span><span>pre-commit 4.7.0, ShellCheck 0.11.0, shfmt 3.14.1 and gitleaks 8.30.1 are all in Arch's repo. Turn on GitHub's push protection too, free for public repos. ShellCheck will find a lot on day one: fix it in one pass, or record today's warnings and fix them over time.</span><span>Why local</span><span>GitHub's runners don't officially support a VM inside them, and GitHub advises self-run runners only for private repos.</span><span>Proof</span><span>A commit holding a made-up key is refused; the GitHub check shows green.</span><span>Marks</span><span class="marks"><span class="mk m-pc">Versions in Arch's repo, 4 Dec</span><span class="mk m-src">GitHub runners and push protection docs</span><span class="mk m-judge">Which checks</span></span></div></details></span><span class="where">Repo</span></div>
+			<div class="item stp"><span class="num">6</span><span><b>Tests for the helpers</b><span>Small automatic tests for the helpers every stage uses, so a change there can't quietly break them all.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Changes</span><span>A new <code>tests/</code> folder</span><span>Best way</span><span>bats 1.14.0 (Arch's repo) runs shell tests. 10 to 20 tests for <code>run</code>, <code>try</code>, <code>soft</code> and the new time limit, run by the same checks.</span><span>Proof</span><span>Break one helper on purpose: a test goes red.</span><span>Marks</span><span class="marks"><span class="mk m-pc">bats 1.14.0</span><span class="mk m-judge">What to test</span></span></div></details></span><span class="where">Repo</span></div>
+			<div class="item stp"><span class="num">7</span><span><b>README, change log, tags</b><span>A front page that says what this is, how to test it in a VM, and what it never stores. A change log, and a tag at the end of each slice.</span>
+				<details class="more"><summary>How, and the best way</summary><div class="kv"><span>Best way</span><span>The change log in the Keep a Changelog form: Added, Changed, Removed, Fixed, newest first. Tags: <code>slice-2</code>, <code>slice-3</code>, then <code>v1.0.0-rc1</code> for the release candidate and <code>v1.0.0</code> on install day.</span><span>Proof</span><span>The GitHub page makes sense to a stranger; <code>git tag</code> lists the slices.</span><span>Marks</span><span class="marks"><span class="mk m-src">Keep a Changelog, Semantic Versioning</span><span class="mk m-judge">Tag names</span></span></div></details></span><span class="where">Repo</span></div>
+		</div>
+
+		<div class="src"><div class="marks"><span class="mk m-pc">Repo state and versions, 4 Dec</span><span class="mk m-src">Tools' and GitHub's own pages</span><span class="mk m-judge">The whole Groundwork idea</span><span class="mk m-unp">Not built yet</span></div>
+			<ul>
+				<li><a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository" target="_blank" rel="noopener">GitHub: removing sensitive data</a> (read through search results, not opened)</li>
+				<li><a href="https://docs.github.com/en/code-security/concepts/secret-security/push-protection" target="_blank" rel="noopener">GitHub: push protection</a>; <a href="https://docs.github.com/en/actions/reference/runners/github-hosted-runners" target="_blank" rel="noopener">GitHub-hosted runners</a>; <a href="https://docs.github.com/en/enterprise-server@3.13/actions/concepts/runners" target="_blank" rel="noopener">about runners</a> (read through search results, not opened)</li>
+				<li><a href="https://github.com/HyDE-Project/HyDE/releases" target="_blank" rel="noopener">HyDE releases</a></li>
+				<li><a href="https://www.shellcheck.net/" target="_blank" rel="noopener">ShellCheck</a>, <a href="https://github.com/gitleaks/gitleaks" target="_blank" rel="noopener">gitleaks</a>, <a href="https://pre-commit.com/" target="_blank" rel="noopener">pre-commit</a>, <a href="https://github.com/bats-core/bats-core" target="_blank" rel="noopener">bats-core</a></li>
+				<li><a href="https://keepachangelog.com/en/1.1.0/" target="_blank" rel="noopener">Keep a Changelog</a>, <a href="https://semver.org/" target="_blank" rel="noopener">Semantic Versioning</a></li>
+			</ul></div>
+	</section>
+
+	<!-- ================= QUALITY ================= -->
+	<section class="layer" id="quality" data-name="Professional quality" data-parent="road">
+		<div class="lhead" style="--band:var(--ok-bg)"><div><p class="eyebrow">How</p><h2>Professional quality</h2><p>What turns working scripts into work you can stand behind</p></div><span class="pill p-kept">Applies to every step</span></div>
+
+		<div class="pic">
+			<div class="rows">
+				<div class="row"><span class="eyebrow">Today</span><span class="eyebrow">Professional</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-paper"/></svg>27 files waiting to be committed</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>Small commits, each saying why</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>Checked by eye</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>Checked on every commit and push</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-clock"/></svg>A download can hang for hours</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>Time limit, three tries, one clear line</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-inf"/></svg>HyDE from its newest code</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>Pinned versions, moved on purpose</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-lock"/></svg>A monitor serial in public history</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>A secret scan before anything leaves the PC</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-flask"/></svg>VM runs proven by hand</span><span class="act a-ok"><svg class="i"><use href="#i-check"/></svg>The same run per tag, its report kept</span></div>
+			</div>
+			<p class="cap">Where the repo is today, and what professional looks like for it. Groundwork closes most of the gap.</p>
+		</div>
+
+		<div class="pic">
+			<p class="eyebrow">The test ladder: cheap checks often, slow ones at the gates</p>
+			<div class="ladder">
+				<div class="rung"><span><b>Script check</b><span class="u">ShellCheck, shfmt</span></span><span class="u">Every commit</span><span class="tm"><span class="bar2" style="width:8%"></span>seconds</span></div>
+				<div class="rung"><span><b>Secret scan</b><span class="u">gitleaks, GitHub push protection</span></span><span class="u">Every commit and push</span><span class="tm"><span class="bar2" style="width:8%"></span>seconds</span></div>
+				<div class="rung"><span><b>Helper tests</b><span class="u">bats</span></span><span class="u">Every commit</span><span class="tm"><span class="bar2" style="width:10%"></span>seconds</span></div>
+				<div class="rung"><span><b>One stage</b><span class="u"><code>rebuild --only STAGE</code> in the everyday VM</span></span><span class="u">Every step</span><span class="tm"><span class="bar2" style="width:30%"></span>minutes</span></div>
+				<div class="rung"><span><b>Full VM run</b><span class="u"><code>vm-test.sh run</code> from scratch, then the report</span></span><span class="u">End of each slice, release candidate</span><span class="tm"><span class="bar2" style="width:65%"></span>1 to 2 hours</span></div>
+				<div class="rung"><span><b>Real PC</b><span class="u"><code>rebuild verify</code></span></span><span class="u">Install day, real-PC steps</span><span class="tm"><span class="bar2" style="width:100%"></span>a day</span></div>
+			</div>
+			<p class="cap">The low rungs catch most mistakes in seconds; the slow ones prove the whole thing. A failed rung stops the line.</p>
+		</div>
+
+		<div class="pic">
+			<p class="eyebrow">The life of one change</p>
+			<div class="chain">
+				<span class="lk"><b>Decide</b><span>in this plan</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Change the script</b><span>one step</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Checks pass</b><span>seconds</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Test in the VM</b><span>that stage</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Commit</b><span>saying why</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Tick it here</b><span>and the change log</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk g"><b>Slice end</b><span>full run, tag, you push</span></span>
+			</div>
+		</div>
+
+		<div class="box"><h4><svg class="i"><use href="#i-flag"/></svg>A step is done when all of these are true</h4>
+			<div class="checks">
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>Committed, and the message says why</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>ShellCheck and gitleaks pass</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>Its test passed in the VM, and the proof is noted on its step</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>The report checks it, if it's something to keep true</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>Running the stage twice changes nothing the second time</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>A failure stops with one clear line; nothing waits forever</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>No secrets, serials, addresses or disk IDs anywhere</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>Ticked here, with a line in the change log</div>
+			</div>
+		</div>
+
+		<div class="two">
+			<div class="box"><h4><svg class="i"><use href="#i-info"/></svg>Rules of thumb</h4>
+				<div class="door"><span>Run it twice, get the same system</span><span class="lim">repeatable</span></div>
+				<div class="door"><span>Pin what you download</span><span class="lim">versions, tags, checksums</span></div>
+				<div class="door"><span>One home for each fact</span><span class="lim">decisions here, lists in <code>configs/</code></span></div>
+				<div class="door"><span>Prove it, then say it</span><span class="lim">the report checks it</span></div>
+				<div class="door"><span>Fail fast and loud</span><span class="lim">never hang, never hide</span></div>
+				<div class="door"><span>Secrets never in files</span><span class="lim">you type them</span></div>
+				<div class="door"><span>Write down the why</span><span class="lim">commits, change log, this plan</span></div>
+			</div>
+			<div class="box"><h4><svg class="i"><use href="#i-inf"/></svg>Same inputs, same system</h4>
+				<div class="door"><span>Each tag records what it installs</span><span class="lim">HyDE release, package versions in the report, ISO date</span></div>
+				<div class="door"><span>If install day needs a redo</span><span class="lim">the Arch Linux Archive serves the repos as they were on a given date</span></div>
+				<div class="door"><span>Its catch</span><span class="lim">never mix a dated repo with live mirrors</span></div>
+			</div>
+		</div>
+
+		<div class="src"><div class="marks"><span class="mk m-judge">The ladder and the done list are common practice, fitted to this repo</span><span class="mk m-pc">27 files, 4 Dec</span><span class="mk m-src">Arch Linux Archive</span></div>
+			<ul>
+				<li><a href="https://wiki.archlinux.org/title/Arch_Linux_Archive" target="_blank" rel="noopener">Arch Wiki: Arch Linux Archive</a> (read through search results, not opened)</li>
+				<li><a href="https://www.shellcheck.net/" target="_blank" rel="noopener">ShellCheck</a>, <a href="https://github.com/bats-core/bats-core" target="_blank" rel="noopener">bats-core</a>, <a href="https://keepachangelog.com/en/1.1.0/" target="_blank" rel="noopener">Keep a Changelog</a></li>
+			</ul></div>
+	</section>
+
+	<!-- ================= RISKS ================= -->
+	<section class="layer" id="risks" data-name="Risks" data-parent="road">
+		<div class="lhead" style="--band:var(--bad-bg)"><div><p class="eyebrow">Watch</p><h2>Risks</h2><p>What could go wrong, how likely, how bad, and what's in place</p></div><span class="pill" style="background:var(--bad-bg);color:var(--bad)">12 risks · 5 red</span></div>
+
+		<div class="pic">
+			<div class="heat">
+				<span></span><span class="hl">Small harm</span><span class="hl">Medium harm</span><span class="hl">Big harm</span>
+				<span class="hl">Likely</span><div class="cell c2"><span class="rk">R10</span><span class="rk">R11</span></div><div class="cell c3"><span class="rk">R4</span><span class="rk">R5</span></div><div class="cell c3"></div>
+				<span class="hl">Possible</span><div class="cell c1"><span class="rk">R12</span></div><div class="cell c2"><span class="rk">R7</span><span class="rk">R8</span><span class="rk">R9</span></div><div class="cell c3"><span class="rk">R1</span><span class="rk">R2</span><span class="rk">R3</span></div>
+				<span class="hl">Unlikely</span><div class="cell c1"></div><div class="cell c1"></div><div class="cell c2"><span class="rk">R6</span></div>
+			</div>
+			<p class="cap">Red first. Each risk says what's already in place and what's still to do.</p>
+		</div>
+
+		<div class="risks">
+			<div class="risk"><span class="rid c3">R1</span><span class="rw"><b>Backups don't bring files back</b><span class="lv">Possible · big harm · Disk</span><span>Copies run, but nobody has brought a file back from them yet.</span></span><span class="rm"><span><i class="ip">In place</i>Two copies: the HDD inside and the external drive.</span><span><i class="td">To do</i>A file back from each copy before install day, then monthly. Proposed.</span></span></div>
+			<div class="risk"><span class="rid c3">R2</span><span class="rw"><b>The seal locks the PC out</b><span class="lv">Possible · big harm · Boot</span><span>A start menu file changed without its new fingerprint, or ASUS key menus that differ from the VM's.</span></span><span class="rm"><span><i class="ip">In place</i>Spare kernel, rewind points, spare passphrase on paper.</span><span><i class="td">To do</i>In the VM, a kernel update and a new rewind point with the seal on; the rescue card before the real PC; keys with Microsoft's certificates.</span></span></div>
+			<div class="risk"><span class="rid c3">R3</span><span class="rw"><b>An update breaks the graphics driver</b><span class="lv">Possible · big harm · System</span><span>A kernel or NVIDIA update leaves a black screen.</span></span><span class="rm"><span><i class="ip">In place</i>A rewind point before every update, the rewind check, the spare kernel.</span><span><i class="td">To do</i>Rehearse picking a rewind point after a bad update, in the VM.</span></span></div>
+			<div class="risk"><span class="rid c3">R4</span><span class="rw"><b>A download hangs or a source vanishes</b><span class="lv">Likely · medium harm · Install</span><span>It happened: 2 hours stuck on VSCodium.</span></span><span class="rm"><span><i class="ip">In place</i>Three tries for HyDE's installer.</span><span><i class="td">To do</i>Time limits on every download (Groundwork); fewer AUR packages (slice 3).</span></span></div>
+			<div class="risk"><span class="rid c3">R5</span><span class="rw"><b>Things move before install day</b><span class="lv">Likely · medium harm · All</span><span>Arch, HyDE and Flathub change daily; what passed in December may fail later.</span></span><span class="rm"><span><i class="ip">In place</i>The from-scratch VM test.</span><span><i class="td">To do</i>Pin HyDE; the release candidate's run within a week of install day; versions in the report.</span></span></div>
+			<div class="risk"><span class="rid c2">R6</span><span class="rw"><b>The wrong disk is wiped</b><span class="lv">Unlikely · big harm · Install</span><span>The system disk is always wiped; the data disk only if you answer so.</span></span><span class="rm"><span><i class="ip">In place</i>The installer says "kept as it is" or "WILL BE WIPED" for the data disk.</span><span><i class="td">To do</i>Two good copies first; the external drive unplugged; read the disk answers twice.</span></span></div>
+			<div class="risk"><span class="rid c2">R7</span><span class="rw"><b>Something private reaches the public repo</b><span class="lv">Possible · medium harm · Repo</span><span>It happened: a monitor serial.</span></span><span class="rm"><span><i class="ip">In place</i>You read every file before it's committed; the report prints no secrets.</span><span><i class="td">To do</i>gitleaks before each commit, push protection, the serial out (Groundwork).</span></span></div>
+			<div class="risk"><span class="rid c2">R8</span><span class="rw"><b>A moved app loses something you need</b><span class="lv">Possible · medium harm · Apps</span><span>VSCodium's terminal is fenced, Sunshine loses its fastest capture, 1Password can't reach the browser add-on.</span></span><span class="rm"><span><i class="ip">In place</i>The AUR list as the fallback.</span><span><i class="td">To do</i>Decide per app at slice 3, step 7.</span></span></div>
+			<div class="risk"><span class="rid c2">R9</span><span class="rw"><b>The watcher breaks the VPN</b><span class="lv">Possible · medium harm · Internet</span><span>A program watching what goes out can clash with Mullvad's own firewall.</span></span><span class="rm"><span><i class="ip">In place</i>OpenSnitch lets the system's helpers through and starts in learning mode.</span><span><i class="td">To do</i>Test with Mullvad on, in the VM (slice 4, step 2).</span></span></div>
+			<div class="risk"><span class="rid c2">R10</span><span class="rw"><b>The chip asks the spare passphrase</b><span class="lv">Likely · small harm · Boot</span><span>After the seal goes on or a BIOS update, the chip no longer recognises the start.</span></span><span class="rm"><span><i class="ip">In place</i>The re-pair question (slice 2, step 5).</span><span><i class="td">To do</i>Keep the paper safe; expect it after the seal and any BIOS update.</span></span></div>
+			<div class="risk"><span class="rid c2">R11</span><span class="rw"><b>Waking from away stops at the PIN</b><span class="lv">Likely · small harm · Internet</span><span>From off, the start waits for a PIN nobody can type from away.</span></span><span class="rm"><span><i class="ip">In place</i>Nothing yet.</span><span><i class="td">To do</i>Wake from sleep instead (needs your OK); prove sleep works on the NVIDIA card.</span></span></div>
+			<div class="risk"><span class="rid c1">R12</span><span class="rw"><b>Brightness or streaming disappoint</b><span class="lv">Possible · small harm · Real PC</span><span>DDC is known to be flaky on NVIDIA cards; the Pi's Wi-Fi may be too slow for games.</span></span><span class="rm"><span><i class="ip">In place</i>wluma and ddcutil-service stay until the timer is proven; a streaming estimate.</span><span><i class="td">To do</i>Measure first; free options first.</span></span></div>
+		</div>
+
+		<div class="src"><div class="marks"><span class="mk m-judge">Likelihood and harm are Claude's judgment</span><span class="mk m-pc">R4 and R7 happened in this project</span><span class="mk m-src">Sources are on each step</span></div></div>
+	</section>
+
+	<!-- ================= INSTALL DAY ================= -->
+	<section class="layer" id="installday" data-name="Install day" data-parent="road">
+		<div class="lhead" style="--band:var(--wait-bg)"><div><p class="eyebrow">Runbook</p><h2>Install day</h2><p>Go or no-go before, the day itself, after, and if it goes wrong</p></div><span class="pill p-open">After slice 4 in the VM</span></div>
+
+		<div class="pic">
+			<div class="chain">
+				<span class="lk"><b>Release candidate</b><span>tagged, VM-proven</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Go or no-go</b><span>the week before</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>The day</b><span>plan a whole day</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>First week</b><span>normal use</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk"><b>Real-PC steps</b><span>one at a time</span></span><svg class="i"><use href="#i-arrow"/></svg>
+				<span class="lk g"><b>Finish line</b><span>no more reinstalls</span></span>
+			</div>
+		</div>
+
+		<div class="box"><h4><svg class="i"><use href="#i-flag"/></svg>Go only if every one is true</h4>
+			<div class="checks">
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>The release candidate's from-scratch VM run shows nothing bad</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>A file came back from each backup copy</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>A fresh backup ran the day before; then the external drive is unplugged</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>The USB rescue card works in the VM</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>The Arch ISO's checksum and signature check out</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>The spare passphrase is on paper, away from the PC</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>The BIOS update question is settled</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>Your board's setup screens photographed, before anything changes</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>A phone or laptop to read this plan on</div>
+				<div class="ck plain"><svg class="i"><use href="#i-check"/></svg>A free day, starting in the morning</div>
+			</div>
+			<div class="ck" style="background:var(--wait-bg);color:var(--wait)"><svg class="i"><use href="#i-alert"/></svg>Any one false: move the day. Once the system disk is wiped, the way back is the backups, not today's system.</div>
+		</div>
+
+		<p class="eyebrow">The day</p>
+		<div class="todo">
+			<div class="item stp"><span class="num">1</span><span><b>Start from the USB stick</b><span>Pick it in the board's start menu.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">2</span><span><b>Answer the installer</b><span>Spare passphrase, PIN, admin password, desktops, disks. Read the disk answers twice.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">3</span><span><b>Let it run</b><span>One to two hours, mostly downloads. The time limits stop any hang.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">4</span><span><b>First start</b><span>Chip and PIN, then log in.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">5</span><span><b>Run the report</b><span><code>rebuild verify</code>, next to the release candidate's VM report. Only real hardware should differ: graphics card, monitors, sound.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">6</span><span><b>Bring your files back</b><span>Pika: the HDD copy first.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">7</span><span><b>A rewind point called install day</b><span>Your known-good start.</span></span><span class="where">Real PC</span></div>
+		</div>
+
+		<p class="eyebrow">After, one at a time</p>
+		<div class="todo">
+			<div class="item stp"><span class="num">1</span><span><b>A week of normal use</b><span>See what breaks before adding more.</span></span><span class="where">Real PC</span></div>
+			<div class="item stp"><span class="num">2</span><span><b>Seal on</b><span>Only once the rescue card is tested. Expect the spare-passphrase ask once.</span></span><span class="where">Boot</span></div>
+			<div class="item stp"><span class="num">3</span><span><b>Brightness timer</b><span>wluma and ddcutil-service go only after a week of it working.</span></span><span class="where">Desktop</span></div>
+			<div class="item stp"><span class="num">4</span><span><b>Wake test</b><span>Sleep first, then wake from the Pi.</span></span><span class="where">Internet</span></div>
+			<div class="item stp"><span class="num">5</span><span><b>Streaming test</b><span>Measure, then stream.</span></span><span class="where">Internet</span></div>
+			<div class="item stp"><span class="num">6</span><span><b>Steam Flatpak trial</b><span>Numbers, then decide.</span></span><span class="where">Apps</span></div>
+			<div class="item stp"><span class="num">7</span><span><b>Fast Boot last</b><span>It makes the setup screen harder to reach, and the seal and wake steps need that screen.</span></span><span class="where">Hardware</span></div>
+		</div>
+
+		<div class="pic">
+			<div class="rows">
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>The installer stops</span><span class="act a-info"><svg class="i"><use href="#i-usb"/></svg>Read its last line; start the USB again. Same answers, same result</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>It won't start after an update</span><span class="act a-info"><svg class="i"><use href="#i-power"/></svg>The spare kernel or a rewind point, in the menu</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>The menu itself is broken</span><span class="act a-info"><svg class="i"><use href="#i-usb"/></svg>The USB rescue card</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>The chip won't take the PIN</span><span class="act a-info"><svg class="i"><use href="#i-key"/></svg>The spare passphrase from paper; the re-pair question follows</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>A black screen at the desktop</span><span class="act a-info"><svg class="i"><use href="#i-term"/></svg>Ctrl+Alt+F3 for a text login, then <code>rebuild verify</code>; or the spare kernel</span></div>
+				<div class="row"><span class="what"><svg class="i"><use href="#i-alert"/></svg>A file is missing</span><span class="act a-info"><svg class="i"><use href="#i-paper"/></svg>Pika: the HDD copy first, then the external drive</span></div>
+			</div>
+			<p class="cap">If it goes wrong. Print this part, or keep it open on your phone.</p>
+		</div>
+
+		<div class="src"><div class="marks"><span class="mk m-judge">Order and checks</span><span class="mk m-pc">Installer messages from <code>iso.sh</code></span><span class="mk m-src">Checking the ISO</span><span class="mk m-unp">The whole day, until it's done once</span></div>
+			<ul><li><a href="https://archlinux.org/download/" target="_blank" rel="noopener">Arch Linux download page: checksum and signature</a> (read through search results, not opened)</li></ul></div>
+	</section>
+
+	<!-- ================= LATER ================= -->
+	<section class="layer" id="later" data-name="Later">
+		<div class="lhead" style="--band:var(--wait-bg)"><div><p class="eyebrow">Parked</p><h2>Later</h2><p>Decided to wait, not forgotten</p></div><span class="pill p-later">9 items</span></div>
+		<div class="todo">
+			<div class="item"><span class="bx"></span><span><b>Copy away from home</b><span>A second external drive at a relative's, swapped monthly.</span></span><span class="where">Disk</span></div>
+			<div class="item"><span class="bx"></span><span><b>Restore test</b><span>Bring one file back from each copy now and then: the "0 failed tests".</span><span class="prop-line"><span class="pill p-prop">Proposed: before the release candidate</span></span></span><span class="where">Disk</span></div>
+			<div class="item"><span class="bx"></span><span><b>BIOS update</b><span>Optional: 3006 from 2021. Expect the spare-key ask once after.</span><span class="prop-line"><span class="pill p-prop">Decide before install day</span></span></span><span class="where">Hardware</span></div>
+			<div class="item"><span class="bx"></span><span><b>Chip lockout numbers</b><span>Optional: they only confirm the PIN length. Needs one admin command.</span></span><span class="where">Boot</span></div>
+			<div class="item"><span class="bx"></span><span><b>Throwaway VM for unknown software</b><span>One click to try something you don't trust, then throw the whole thing away.</span></span><span class="where">System</span></div>
+			<div class="item"><span class="bx"></span><span><b>Coding tools in a project box</b><span>Each project in a box that sees only its own folder, instead of Distrobox.</span></span><span class="where">Apps</span></div>
+			<div class="item"><span class="bx"></span><span><b>AI tools</b><span>Local, online, or both. Decide once the base is in.</span></span><span class="where">Apps</span></div>
+			<div class="item"><span class="bx"></span><span><b>Your own network server</b><span>NetBird self-hosted instead of Tailscale. Needs a rented server with a domain.</span></span><span class="where">Internet</span></div>
+			<div class="item"><span class="bx"></span><span><b>USB rescue card</b><span>For the one case Limine's menu can't fix: the menu itself broken. Rehearsed in the VM.</span><span class="prop-line"><span class="pill p-prop">Proposed: before the seal on the real PC</span></span></span><span class="where">Boot</span></div>
+		</div>
+		</section>
+</div>
+
+<script>
+function show() {
+	const h = location.hash.slice(1);
+	let el = h ? document.getElementById(h) : null;
+	if (el && !el.matches("section.layer, details.dec")) el = null;
+	const isDec = !!(el && el.matches("details.dec"));
+	const sec = el ? (el.matches("section.layer") ? el : el.closest("section.layer")) : null;
+	document.querySelectorAll("[data-home]").forEach(x => { x.hidden = !!el; });
+	document.querySelectorAll("section.layer").forEach(s => { s.hidden = s !== sec; s.classList.toggle("one", isDec); });
+	document.querySelectorAll("details.dec").forEach(d => {
+		if (isDec) { d.open = d === el; d.hidden = d !== el; }
+		else { d.open = false; d.hidden = d.id === "needs" ? !!el : false; }
+	});
+	const back = document.getElementById("back");
+	back.hidden = !el;
+	const par = sec && sec.dataset.parent ? document.getElementById(sec.dataset.parent) : null;
+	if (isDec && sec) { back.href = "#" + sec.id; back.querySelector("span").textContent = sec.dataset.name; }
+	else if (par) { back.href = "#" + par.id; back.querySelector("span").textContent = par.dataset.name; }
+	else { back.href = "#home"; back.querySelector("span").textContent = "All layers"; }
+	scrollTo(0, 0);
+}
+document.addEventListener("click", e => {
+	const s = e.target.closest("details.dec > summary"); if (!s) return;
+	e.preventDefault();
+	const d = s.parentElement;
+	if (!d.open) location.hash = d.id;
+});
+addEventListener("hashchange", show);
+show();
+</script>
