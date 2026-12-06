@@ -810,7 +810,11 @@ CONFIG="$HOME/.install-config"
 	#      on a keyboard, and the run reboots by itself
 	#      it erases disks without asking, so it refuses to start on real hardware
 AUTO=0
-AUTO_PASS="rebuild-vm-test"
+AUTO_PASS="vm-spare-passphrase-7731"
+	# Ai - the VM test PIN is digits only, so it types the same on any
+	#      keyboard layout, the VM console uses colemak
+AUTO_PIN="13572468"
+AUTO_ADMIN="rebuild vm admin test"
 AUTO_SYSTEM_DISK="/dev/vda"
 AUTO_DATA_DISK="/dev/vdb"
 

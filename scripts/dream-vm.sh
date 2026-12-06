@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+
+	# Ai - dream-vm: your everyday VM, to live in and change as you go
+	#      the same machine as the test VM, built by the same install, but in
+	#      a folder of its own, ~/vms/dream, so a full test never wipes it
+	#      ~/vms is a subvolume of its own with copy-on-write off: the home
+	#      snapshots and the backup copies skip it, and its disk files, which
+	#      change all day, stay fast
+	#
+	#      dream-vm.sh             open it in a window
+	#      dream-vm.sh stop        switch it off
+	#      dream-vm.sh again       after a change to the scripts: start it, run
+	#                              the stages again, switch it off
+	#      dream-vm.sh install     install it from scratch, which wipes it
+	#      dream-vm.sh virt        put it in virt-manager, under the user
+	#                              session, to start it from there; run it
+	#                              again after the VM's firmware or your
+	#                              screen changes
+	#      dream-vm.sh inside CMD  run CMD inside the VM while it runs from
+	#                              virt-manager, and show what it says
+	#      any other vm-test.sh command works the same way, on this VM
+	#
+	#      never run it from both at once: the disks refuse a second user
+	#
+	#      a change you want to keep goes into the scripts; the VM takes a fresh
+	#      copy of them at every start, then  rebuild --only STAGE  inside it
+	#      applies just that stage
+
+export REBUILD_VM_DIR="${DREAM_VM_DIR:-$HOME/vms/dream}"
+HERE="$(dirname "$(readlink -f "$0")")"
+
+## Virt
+
+	# Ai - libvirt's user session runs the VM as you, from these same files, so
+	#      nothing about your home folder's permissions changes; its system side
+	#      runs VMs as another user, which your home folder keeps out
+	#      the same machine as vm-test.sh builds: q35, the same firmware and its
+	#      settings file, the three disks, user networking, and the chip from the
+	#      tpm folder, so its pairing still opens the disk (libvirt 10.10 or later)
+	#      the 3D is drawn on the graphics card your screens hang on, and each
+	#      frame goes to virt-manager whole (spice GL), so the picture never
+	#      tears; as plain pictures it came in strips, and tore
+	#      virt-manager draws with that same card: a frame made on the other
+	#      card shows black, as tested with an NVIDIA card driving the screens
+	#      admin pop-ups need that 3D to draw at all
+	#      a private port carries the guest agent, see Agent below
+add_conn() {   # uris or autoconnect
+	local key=org.virt-manager.virt-manager.connections cur
+	cur="$(gsettings get "$key" "$1" 2> /dev/null)" || return 0
+	[[ "$cur" == *"qemu:///session"* ]] && return 0
+	case "$cur" in
+		"@as []"|"[]") gsettings set "$key" "$1" "['qemu:///session']" ;;
+		*)             gsettings set "$key" "$1" "${cur%]}, 'qemu:///session']" ;;
+	esac
+}
+
+virt() {
+	local dir=$REBUILD_VM_DIR code="" c s dev render="" size="${VM_SIZE:-}" uuid xml
+	[[ -f "$dir/system.qcow2" && -f "$dir/vars.fd" && -d "$dir/tpm" ]] \
+		|| { printf '\n  Nothing installed in %s yet. Run: dream-vm.sh install\n\n' "$dir" >&2; exit 1; }
+	for c in /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2-ovmf/x64/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
+		[[ -f "$c" ]] && { code="$c"; break; }
+	done
+	[[ -n "$code" ]] || { printf '\n  No UEFI firmware found. On Arch:  sudo pacman -S edk2-ovmf\n\n' >&2; exit 1; }
+		# Ai - the render node of the card a screen is plugged into, named by
+		#      its place on the board, which a restart never changes; the
+		#      first render node if no screen is found
+	for s in /sys/class/drm/card*-*; do
+		[[ "$(cat "$s/status" 2>/dev/null)" == connected ]] || continue
+		s="${s##*/}"
+		dev="$(basename "$(readlink -f "/sys/class/drm/${s%%-*}/device")")"
+		[[ -e "/dev/dri/by-path/pci-$dev-render" ]] && { render="/dev/dri/by-path/pci-$dev-render"; break; }
+	done
+	[[ -e "$render" ]] || render="$(ls /dev/dri/renderD* 2>/dev/null | head -n1)"
+		# Ai - the VM's screen takes the shape of your largest screen, so full
+		#      screen in virt-manager fills it with no bars at the sides
+		#      VM_SIZE=WIDTHxHEIGHT picks another size
+		#      virt-manager's auto resize would need a helper channel and a
+		#      program inside the VM, and Hyprland may still not follow it
+	if [[ -z "$size" ]] && command -v hyprctl > /dev/null && command -v jq > /dev/null; then
+		size="$(hyprctl monitors -j 2>/dev/null | jq -r 'max_by(.width * .height) | "\(.width)x\(.height)"' 2>/dev/null)"
+	fi
+	[[ "$size" =~ ^[0-9]+x[0-9]+$ ]] || size=1280x800
+		# Ai - run again, it keeps the VM's own id, or libvirt sees a second VM
+		#      by the same name and refuses it
+	uuid="$(virsh -c qemu:///session domuuid dream-os 2>/dev/null | head -n1)"
+
+	xml="$dir/dream-os.xml"
+	cat > "$xml" << EOF
+<domain type='kvm'>
+  <name>dream-os</name>
+  ${uuid:+<uuid>$uuid</uuid>}
+  <title>Dream OS, your everyday VM</title>
+  <description>The same VM as dream-vm.sh, from $dir. Never run both at once.</description>
+  <memory unit='GiB'>${VM_RAM_GB:-6}</memory>
+  <vcpu>${VM_CPUS:-4}</vcpu>
+  <os>
+    <type arch='x86_64' machine='q35'>hvm</type>
+    <loader readonly='yes' type='pflash' format='raw'>$code</loader>
+    <nvram format='raw'>$dir/vars.fd</nvram>
+  </os>
+  <features><acpi/><apic/></features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <devices>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' discard='unmap'/>
+      <source file='$dir/system.qcow2'/>
+      <target dev='vda' bus='virtio'/>
+    </disk>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' discard='unmap'/>
+      <source file='$dir/data.qcow2'/>
+      <target dev='vdb' bus='virtio'/>
+    </disk>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' discard='unmap'/>
+      <source file='$dir/backup.qcow2'/>
+      <target dev='vdc' bus='virtio'/>
+    </disk>
+    <interface type='user'>
+      <model type='virtio'/>
+    </interface>
+    <tpm model='tpm-tis'>
+      <backend type='emulator' version='2.0'>
+        <source type='dir' path='$dir/tpm'/>
+      </backend>
+    </tpm>
+    <rng model='virtio'>
+      <backend model='random'>/dev/urandom</backend>
+    </rng>
+    <controller type='usb' model='qemu-xhci'/>
+    <input type='tablet' bus='usb'/>
+    <video>
+      <model type='virtio' heads='1' primary='yes'>
+        <acceleration accel3d='yes'/>
+        <resolution x='${size%x*}' y='${size#*x}'/>
+      </model>
+    </video>
+    <graphics type='spice'>
+      <listen type='none'/>
+      <gl enable='yes' rendernode='$render'/>
+    </graphics>
+    <serial type='pty'>
+      <log file='$dir/serial-virt.log' append='off'/>
+      <target type='isa-serial'/>
+    </serial>
+    <console type='pty'/>
+    <channel type='unix'>
+      <target type='virtio' name='org.qemu.guest_agent.0'/>
+    </channel>
+    <memballoon model='virtio'/>
+  </devices>
+</domain>
+EOF
+	virsh -c qemu:///session define "$xml" > /dev/null || exit 1
+
+		# Ai - virt-manager shows only the connections it knows, so the user
+		#      session is added beside the ones you have, once
+	add_conn uris
+	add_conn autoconnect
+	printf '\n  In virt-manager: "QEMU/KVM User session", then dream-os.\n'
+	printf '  Its screen is %s: View, Fullscreen fills yours.\n' "$size"
+	printf '  Start it there, or with:  dream-vm.sh. Never both at once.\n\n'
+}
+
+
+## Agent
+
+	# Ai - the guest agent is a small service in the VM that runs a command for
+	#      the host and hands back what it said, over the private port, with no
+	#      network and no login; the install adds it in hands off mode only,
+	#      which is refused outside a VM, so the real PC never gets it
+	#      the command runs as root in the VM, the reach the host already has
+	#      through the VM's disks and screen
+	#      the words are joined and run by bash in there, as ssh does, so
+	#      quote a pipe:  dream-vm.sh inside 'journalctl -b | tail'
+inside() {
+	local -a v=(virsh -c qemu:///session)
+	local out st pid i
+	(( $# )) || { printf '\n  Run what? For example:  dream-vm.sh inside tail /var/log/pacman.log\n\n' >&2; return 1; }
+	command -v jq > /dev/null || { printf '\n  jq is needed:  sudo pacman -S jq\n\n' >&2; return 1; }
+
+	out="$("${v[@]}" qemu-agent-command dream-os "$(jq -nc --arg s "$*" \
+		'{execute: "guest-exec", arguments: {path: "/bin/bash", arg: ["-c", $s], "capture-output": true}}')" 2>&1)" \
+		|| { printf '\n  The VM did not answer: %s\n  Start it from virt-manager first; the guest agent answers once it has booted.\n\n' "$out" >&2; return 1; }
+	pid="$(jq -r '.return.pid' <<< "$out")"
+
+		# Ai - asks every half second until it is done, ten minutes at most
+	for (( i = 0; i < 1200; i++ )); do
+		st="$("${v[@]}" qemu-agent-command dream-os \
+			"$(jq -nc --argjson p "$pid" '{execute: "guest-exec-status", arguments: {pid: $p}}')")" || return 1
+		[[ "$(jq -r '.return.exited' <<< "$st")" == true ]] && break
+		sleep 0.5
+	done
+	[[ "$(jq -r '.return.exited' <<< "$st")" == true ]] \
+		|| { printf '\n  Still running after ten minutes, left running in the VM.\n\n' >&2; return 1; }
+
+	jq -r '.return["out-data"] // empty' <<< "$st" | base64 -d
+	jq -r '.return["err-data"] // empty' <<< "$st" | base64 -d >&2
+	return "$(jq -r '.return.exitcode // 1' <<< "$st")"
+}
+
+
+case "${1:-open}" in
+	open)    shift || true; exec "$HERE/vm-test.sh" open "$@" ;;
+	install) shift; exec "$HERE/vm-test.sh" run "$@" ;;
+	virt)    virt ;;
+	inside)  shift; inside "$@" ;;
+	*)       exec "$HERE/vm-test.sh" "$@" ;;
+esac

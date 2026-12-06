@@ -8,7 +8,7 @@ How to prove the install does what you want, before it touches the real PC.
 bash ~/rebuild/scripts/vm-test.sh run
 ```
 
-It builds a throwaway virtual machine with two blank disks, installs the whole system into it hands off, runs every stage, and prints the verify report. No root needed. Nothing outside `~/.cache/rebuild-vm` is touched.
+It builds a throwaway virtual machine with three blank disks (system, data, and a stand-in for the backup HDD), installs the whole system into it hands off, runs every stage, and prints the verify report. No root needed. Nothing outside `~/vms/test` is touched. `~/vms` is a btrfs subvolume of its own, so your home folder's snapshots and backup copies skip the VMs.
 
 It takes one to two hours, mostly downloads. It needs an Arch install ISO; it looks in `~/Downloads` and `~/firelink/vm-storage/iso`, or pass `--iso FILE`.
 
@@ -18,11 +18,12 @@ It takes one to two hours, mostly downloads. It needs an Arch install ISO; it lo
 bash ~/rebuild/scripts/vm-test.sh open
 ```
 
-The installed system opens in a window. Log in with the user and password from `scripts/vm-answers.conf`. Every desktop you chose is in the session list on the login screen.
+The installed system opens in a window. At start it asks the PIN, then you log in with the same PIN; both are `AUTO_PIN` in `scripts/vm-answers.conf`, and the admin password is `AUTO_ADMIN`. Every desktop you chose is in the session list on the login screen.
 
 | Command | Does |
 |---|---|
 | `vm-test.sh run` | Install from scratch and fetch the report |
+| `vm-test.sh run --first-boot` | Install, then test only the first boot: chip and PIN (one wrong PIN first), spare kernel, PIN login, admin password |
 | `vm-test.sh run --desktops plasma,gnome` | Same, with those extra desktops |
 | `vm-test.sh open` | Start the installed VM in a window |
 | `vm-test.sh report` | Show the last report again |
@@ -125,6 +126,28 @@ rebuild --only 60-uprefs
 ```
 
 installs whatever the list holds. Apps installed the Arch way (Steam, browsers, the system itself) are not sandboxed, and removing one leaves its settings in your home folder. The verify report counts them.
+
+## Your everyday VM
+
+A second VM to live in and change as you go: the same install, in a folder of its own, `~/vms/dream`, which a full test never wipes.
+
+```bash
+bash ~/rebuild/scripts/dream-vm.sh install
+```
+
+```bash
+bash ~/rebuild/scripts/dream-vm.sh
+```
+
+The first installs it, one to two hours like the test. The second opens it. `dream-vm.sh stop` switches it off, and every `vm-test.sh` command works the same way on it.
+
+`~/vms` is a btrfs subvolume of its own with copy-on-write off. Your home folder's snapshots and backup copies skip it, and its disk files stay fast.
+
+A change you want to keep goes into the scripts. The VM takes a fresh copy of them at every start, and `rebuild --only STAGE` inside it applies that one stage; `dream-vm.sh again` runs them all. A change made by hand inside the VM stays there but is not in the scripts.
+
+Run one VM at a time: they share the test server and your memory. The hands-off differences below apply to it too.
+
+A black window is usually the VM's screen asleep: move the mouse over it or press a key. `--no-gl` draws without the graphics card's help and works too, but admin pop-ups cannot draw there, so anything that asks the admin password waits for a window you never see.
 
 ## What only the VM test changes
 

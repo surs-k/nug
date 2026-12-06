@@ -3,11 +3,17 @@
 	# Ai - vm-test: install the whole system into a throwaway virtual machine,
 	#      hands off, and bring back the verify report
 	#      runs on your PC as you, no root, and touches nothing outside its
-	#      own folder, the VM gets two blank virtual disks of its own
+	#      own folder, the VM gets three blank virtual disks of its own:
+	#      system, data, and a stand-in for the backup HDD
 	#
 	#      vm-test.sh run      install from scratch, run every stage, fetch the report
+	#      vm-test.sh run --first-boot
+	#                          install, then only test the first boot: chip and
+	#                          PIN, spare kernel, PIN login, admin password
 	#      vm-test.sh again    after a fix: boot the same VM and carry the stages on
 	#      vm-test.sh probe F  boot the VM, run script file F inside it, print what it says
+	#      vm-test.sh probe F --wrong-pin
+	#                          the same, typing one wrong PIN at start first
 	#      vm-test.sh open     start the installed VM in a window to look around
 	#      vm-test.sh report   show the last report again
 	#      vm-test.sh log      follow what the VM is printing
@@ -20,7 +26,9 @@ set -uo pipefail
 SCRIPTS="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 REPO="$(dirname "$SCRIPTS")"
 
-DIR="${REBUILD_VM_DIR:-$HOME/.cache/rebuild-vm}"
+	# Ai - in ~/vms, a subvolume of its own with copy-on-write off, so your
+	#      home snapshots and backup copies never hold the VM's disk files
+DIR="${REBUILD_VM_DIR:-$HOME/vms/test}"
 
 RAM="${VM_RAM:-6G}"
 CPUS="${VM_CPUS:-4}"
@@ -35,6 +43,8 @@ ANSWERS="${VM_ANSWERS:-$SCRIPTS/vm-answers.conf}"
 DESKTOPS=""
 KEEP=0
 GL=1
+FIRSTBOOT=0
+WRONG_PIN=0
 
 CMD="${1:-help}"
 shift || true
@@ -44,7 +54,9 @@ while [[ $# -gt 0 ]]; do
 		--iso)      ISO="${2:-}"; shift 2 ;;
 		--desktops) DESKTOPS="${2:-}"; shift 2 ;;
 		--keep)     KEEP=1; shift ;;
+		--first-boot) FIRSTBOOT=1; shift ;;
 		--no-gl)    GL=0; shift ;;
+		--wrong-pin) WRONG_PIN=1; shift ;;
 		-*) printf 'Unknown option: %s\n' "$1" >&2; exit 1 ;;
 		*)  PROBE_FILE="$1"; shift ;;
 	esac
@@ -102,6 +114,79 @@ PYEOF
 
 alive() { [[ -f "$DIR/qemu.pid" ]] && kill -0 "$(cat "$DIR/qemu.pid")" 2>/dev/null; }
 
+
+## PIN
+
+	# Ai - the installed VM asks for the PIN at every start, on the screen and
+	#      down the serial line, and nobody is there to type it
+	#      the serial line is a socket that also writes the log, so this side
+	#      can watch the log for the question and type the answer back
+	#      only test values from the answers file, never anything of yours
+answer() { sed -n "s/^$1=//p" "$ANSWERS" | tail -n1 | sed 's/^"\(.*\)"$/\1/'; }
+
+serial_args() {
+	local log=$1
+	rm -f "$DIR/serial.sock"
+	SARGS=(
+		-chardev "socket,id=ser0,path=$DIR/serial.sock,server=on,wait=off,logfile=$log,logappend=off"
+		-serial chardev:ser0
+	)
+}
+
+serial_send() {
+	python3 - "$DIR/serial.sock" "$1" << 'PYEOF' 2>/dev/null
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(5)
+s.connect(sys.argv[1])
+time.sleep(0.3)
+s.sendall((sys.argv[2] + "\r").encode())
+time.sleep(0.5)
+s.close()
+PYEOF
+}
+
+	# Ai - one wrong PIN first, when asked, to prove the chip refuses it
+	#      every question answered goes into pin.txt, so the report shows
+	#      exactly how the disk was opened at each start
+feed_pin() {
+	local log=$1 wrong=${2:-0}
+	local pin pass seen_pin=0 seen_pass=0 n
+	pin="$(answer AUTO_PIN)"
+	pass="$(answer AUTO_PASS)"
+	: > "$DIR/pin.txt"
+	while alive; do
+		if [[ -f "$log" ]]; then
+			n="$(grep -aoE 'Please enter (TPM2|LUKS2 token) PIN' "$log" | wc -l)"
+			if (( n > seen_pin )); then
+				seen_pin=$n
+				sleep 1
+				if (( wrong )); then
+					wrong=0
+					serial_send "00000000"
+					printf 'start asked the PIN, typed a wrong one\n' >> "$DIR/pin.txt"
+				else
+					serial_send "$pin"
+					printf 'start asked the PIN, typed the test PIN\n' >> "$DIR/pin.txt"
+				fi
+			fi
+			n="$(grep -aoi 'Please enter passphrase for disk' "$log" | wc -l)"
+			if (( n > seen_pass )); then
+				seen_pass=$n
+				sleep 1
+				serial_send "$pass"
+				printf 'start asked the SPARE PASSPHRASE, typed it\n' >> "$DIR/pin.txt"
+			fi
+		fi
+		sleep 2
+	done
+}
+
+start_feeder() {
+	feed_pin "$@" &
+	echo $! > "$DIR/feed.pid"
+}
+
 start_tpm() {
 	if [[ -f "$DIR/tpm.pid" ]] && kill -0 "$(cat "$DIR/tpm.pid")" 2>/dev/null; then
 		return 0
@@ -122,13 +207,19 @@ stop_all() {
 	fi
 	[[ -f "$DIR/tpm.pid" ]] && kill "$(cat "$DIR/tpm.pid")" 2>/dev/null
 	[[ -f "$DIR/http.pid" ]] && kill "$(cat "$DIR/http.pid")" 2>/dev/null
-	rm -f "$DIR/qemu.pid" "$DIR/tpm.pid" "$DIR/http.pid" "$DIR/mon.sock"
+	[[ -f "$DIR/feed.pid" ]] && kill "$(cat "$DIR/feed.pid")" 2>/dev/null
+	rm -f "$DIR/qemu.pid" "$DIR/tpm.pid" "$DIR/http.pid" "$DIR/feed.pid" "$DIR/mon.sock" "$DIR/serial.sock"
 }
 
 	# Ai - one place builds the machine, so the install boot, the test boot
 	#      and the look around boot are the same hardware
 qemu_args() {
 	local display=$1
+		# Ai - a third disk stands in for the backup HDD inside the PC, blank
+		#      until a test formats it, and the install never touches it, it
+		#      takes the first two disks by name
+	[[ -f "$DIR/backup.qcow2" ]] || qemu-img create -q -f qcow2 "$DIR/backup.qcow2" "$DISK" \
+		|| die "Could not make the backup disk."
 	QARGS=(
 		-name rebuild-vm-test
 		-enable-kvm -machine q35 -cpu host -smp "$CPUS" -m "$RAM"
@@ -136,6 +227,7 @@ qemu_args() {
 		-drive "if=pflash,format=raw,file=$DIR/vars.fd"
 		-drive "file=$DIR/system.qcow2,if=virtio,discard=unmap"
 		-drive "file=$DIR/data.qcow2,if=virtio,discard=unmap"
+		-drive "file=$DIR/backup.qcow2,if=virtio,discard=unmap"
 		-netdev user,id=n0 -device virtio-net-pci,netdev=n0
 		-chardev "socket,id=chrtpm,path=$DIR/tpm.sock"
 		-tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0
@@ -143,13 +235,16 @@ qemu_args() {
 		-monitor "unix:$DIR/mon.sock,server,nowait"
 		-pidfile "$DIR/qemu.pid"
 	)
+		# Ai - edid off in a window, or the VM copies the window's shape, and a
+		#      tiling desktop squeezing the window into a column switched the
+		#      VM screen off, so the PIN question at start could not be seen
 	case "$display" in
 		none)   QARGS+=(-display none -device virtio-vga) ;;
 		window)
 			if (( GL )); then
-				QARGS+=(-display gtk,gl=on,grab-on-hover=on -device virtio-vga-gl)
+				QARGS+=(-display gtk,gl=on,grab-on-hover=on -device virtio-vga-gl,edid=off,xres=1280,yres=800)
 			else
-				QARGS+=(-display gtk,grab-on-hover=on -device virtio-vga)
+				QARGS+=(-display gtk,grab-on-hover=on -device virtio-vga,edid=off,xres=1280,yres=800)
 			fi
 			QARGS+=(-device qemu-xhci -device usb-tablet -audiodev none,id=a0) ;;
 	esac
@@ -166,7 +261,8 @@ follow_until() {
 		if [[ -f "$log" ]]; then
 			total="$(wc -l < "$log")"
 			if (( total > shown )); then
-				sed -n "$(( shown + 1 )),${total}p" "$log" | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -v '^\s*$' | cut -c1-160
+				sed -n "$(( shown + 1 )),${total}p" "$log" | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -av '^\s*$' \
+					| grep -avE '^\[ *[0-9]+\.[0-9]+\] |^\[  OK  \] |^ +(Starting|Stopping|Mounting|Unmounting|Activating|Finished|Reached) ' | cut -c1-160
 				shown=$total
 			fi
 			grep -aq "$marker" "$log" && return 0
@@ -194,11 +290,11 @@ cmd_run() {
 	say "Install ISO: $ISO"
 
 	stop_all
-	rm -rf "$DIR/www" "$DIR/tpm" "$DIR"/serial-*.log "$DIR/report.txt" "$DIR/problems.txt"
+	rm -rf "$DIR/www" "$DIR/tpm" "$DIR"/serial-*.log "$DIR/report.txt" "$DIR/problems.txt" "$DIR/pin.txt"
 	mkdir -p "$DIR/www"
 
 		# Ai - blank disks every run, a test that starts from leftovers proves nothing
-	rm -f "$DIR/system.qcow2" "$DIR/data.qcow2"
+	rm -f "$DIR/system.qcow2" "$DIR/data.qcow2" "$DIR/backup.qcow2"
 	qemu-img create -q -f qcow2 "$DIR/system.qcow2" "$DISK" || die "Could not make the system disk."
 	qemu-img create -q -f qcow2 "$DIR/data.qcow2"   "$DISK" || die "Could not make the data disk."
 	cp "$OVMF_VARS" "$DIR/vars.fd"
@@ -287,8 +383,9 @@ AUTOEOF
 serve_repo() {
 	mkdir -p "$DIR/www"
 	tar -C "$REPO" --exclude=.git -cf "$DIR/www/repo.tar" . || die "Could not pack the repo."
-	rm -f "$DIR/www/again"
+	rm -f "$DIR/www/again" "$DIR/www/firstboot"
 	[[ "${1:-}" == again ]] && date +%s > "$DIR/www/again"
+	(( FIRSTBOOT )) && date +%s > "$DIR/www/firstboot"
 	( cd "$DIR/www" && exec python3 -m http.server 8377 --bind 127.0.0.1 > "$DIR/http.log" 2>&1 ) &
 	echo $! > "$DIR/http.pid"
 }
@@ -314,7 +411,9 @@ cmd_probe() {
 	start_tpm
 	qemu_args none
 	rm -f "$DIR/serial-probe.log"
-	qemu-system-x86_64 "${QARGS[@]}" -serial "file:$DIR/serial-probe.log" -daemonize || die "The VM did not start."
+	serial_args "$DIR/serial-probe.log"
+	qemu-system-x86_64 "${QARGS[@]}" "${SARGS[@]}" -daemonize || die "The VM did not start."
+	start_feeder "$DIR/serial-probe.log" "$WRONG_PIN"
 	follow_until "$DIR/serial-probe.log" "REBUILD VM: PROBE END" 15 > /dev/null
 	tr -d '\r' < "$DIR/serial-probe.log" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' \
 		| awk '/REBUILD VM: PROBE START/ {on=1; next} /REBUILD VM: PROBE END/ {on=0} on'
@@ -330,8 +429,15 @@ run_stages() {
 	serve_repo "${1:-}"
 	start_tpm
 	qemu_args none
-	qemu-system-x86_64 "${QARGS[@]}" \
-		-serial "file:$DIR/serial-2.log" -daemonize || die "The installed VM did not start."
+	serial_args "$DIR/serial-2.log"
+	qemu-system-x86_64 "${QARGS[@]}" "${SARGS[@]}" -daemonize || die "The installed VM did not start."
+
+		# Ai - the very first start after the install gets one wrong PIN first
+	local wrong=0
+		#      only on a fresh install, the chip locks after a few wrong PINs
+		#      and a VM restarted again and again would add one each time
+	[[ "${1:-}" != again ]] && wrong=1
+	start_feeder "$DIR/serial-2.log" "$wrong"
 
 	follow_until "$DIR/serial-2.log" "REBUILD VM: DONE" "$RUN_LIMIT" "REBUILD VM: boot"
 	rc=$?
@@ -340,7 +446,8 @@ run_stages() {
 		2) die "The VM switched off before finishing. Log: $DIR/serial-2.log" ;;
 		3) die "Part 2 ran out of time, the VM is still running.
   Log: $DIR/serial-2.log     Look inside: vm-test.sh shot" ;;
-		4) die "The installed system never reached the test runner (boot or disk unlock failed).
+		4) [[ -s "$DIR/pin.txt" ]] && sed 's/^/  /' "$DIR/pin.txt"
+		   die "The installed system never reached the test runner (boot or disk unlock failed).
   Look at its screen: vm-test.sh shot" ;;
 	esac
 
@@ -368,6 +475,18 @@ cmd_extract() {
 
 cmd_report() {
 	[[ -s "$DIR/report.txt" ]] || die "No report yet. Run: vm-test.sh run"
+	if [[ -s "$DIR/pin.txt" ]]; then
+		printf '\nHow the disk was opened at each start\n=====================================\n\n'
+		sed 's/^/  /' "$DIR/pin.txt"
+		printf '\n'
+			# Ai - the spare passphrase at start means the chip did not open it
+		if grep -q 'SPARE PASSPHRASE' "$DIR/pin.txt"; then
+			printf '  [FAIL] the chip did not open the disk, the spare passphrase was needed\n'
+			printf '         (after several wrong PINs the chip locks for a while, a fresh run resets it)\n\n'
+		else
+			printf '  [ok  ] the chip and PIN opened the disk at every start\n\n'
+		fi
+	fi
 	cat "$DIR/report.txt"
 	if [[ -s "$DIR/problems.txt" ]]; then
 		printf '\n\nStages that reported a problem\n==============================\n\n'
@@ -392,6 +511,8 @@ cmd_open() {
 	say "Opening the VM in a window. Close the window or run vm-test.sh stop to end."
 	say "If the screen stays black, try: vm-test.sh open --no-gl"
 	say "Keys go to the VM while the pointer is over it. Ctrl+Alt+G gives them back to your desktop."
+	say "At start it asks the PIN: $(answer AUTO_PIN)   Log in as $(answer USERNAME) with the same PIN."
+	say "The admin password, for sudo and pop up windows: $(answer AUTO_ADMIN)"
 	qemu-system-x86_64 "${QARGS[@]}" -serial "file:$DIR/serial-open.log" -daemonize || die "The VM did not start."
 }
 
@@ -432,6 +553,6 @@ case "$CMD" in
 	stop)    stop_all; say "VM off." ;;
 	clean)   cmd_clean ;;
 	*)
-		sed -n '3,17p' "$0" | sed 's/^\t# Ai - /  /; s/^\t#      /  /; s/^\t#$//'
-		printf '\n  Options for run:  --desktops plasma,gnome   --iso FILE   --keep\n\n' ;;
+		sed -n '3,20p' "$0" | sed 's/^\t# Ai - /  /; s/^\t#      /  /; s/^\t#$//'
+		printf '\n  Options for run:  --first-boot   --desktops plasma,gnome   --iso FILE   --keep\n\n' ;;
 esac

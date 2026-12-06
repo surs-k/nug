@@ -21,10 +21,22 @@ say "boot $(date '+%H:%M'), carrying on"
 #    Network
 
 	# Ai - the service starts as early as it can, the network may be a moment behind
+	#      names can come later still, half a minute after the network in the
+	#      everyday VM, and every download needs them, so it waits for both
+NET=""
 for _ in $(seq 1 60); do
-	ping -4 -c1 -W2 1.1.1.1 > /dev/null 2>&1 && break
+	if ping -4 -c1 -W2 1.1.1.1 > /dev/null 2>&1 && getent ahosts archlinux.org > /dev/null 2>&1; then
+		NET=ready
+		break
+	fi
 	sleep 2
 done
+
+if [[ -n "$NET" ]]; then
+	say "network and names ready after ${SECONDS}s"
+else
+	say "names still not working after ${SECONDS}s, downloads may fail"
+fi
 
 
 #    Again
@@ -43,6 +55,7 @@ if [[ -z "${VM_GUEST_FRESH:-}" ]] && curl -fsS --max-time 20 "$HOST/repo.tar" -o
 	TOK="$(curl -fsS --max-time 5 "$HOST/again" 2>/dev/null || true)"
 	if [[ -n "$TOK" && "$TOK" != "$(cat "$HOME/.rebuild/vm-again" 2>/dev/null)" ]]; then
 		sudo -n rm -f "$DONE"
+		rm -f "$HOME/.rebuild/firstboot-step"
 		mkdir -p "$HOME/.rebuild"
 		printf '%s' "$TOK" > "$HOME/.rebuild/vm-again"
 	fi
@@ -68,6 +81,13 @@ fi
 
 if [[ -f "$DONE" ]]; then
 	say "already finished, nothing to do"
+	exit 0
+fi
+
+	# Ai - vm-test.sh run --first-boot: only the first boot is tested, the
+	#      stages are left for later
+if curl -fsS --max-time 5 "$HOST/firstboot" -o /dev/null 2>/dev/null; then
+	bash "$HERE/vm-firstboot.sh"
 	exit 0
 fi
 
