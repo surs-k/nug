@@ -205,6 +205,23 @@ while IFS='|' read -r fid fname _ <&9; do
 done 9< "$FLATLIST"
 
 
+## Backups
+
+	# Ai - Pika Backup makes both copies, one window for the HDD inside and the
+	#      external drive, it is a window for Borg, which encrypts what it stores
+	#      it runs as you, so on the HDD inside it gets a folder of your own
+	#      the password is yours to pick in Pika's window, the install never
+	#      sees it, and Pika keeps it in your keyring
+	#      the external drive needs no folder, Pika finds it when it is plugged in
+if mountpoint -q /mnt/backup; then
+	$SUDO install -d -m 700 -o "$USER" -g "$(id -gn)" /mnt/backup/pika
+	note "Pika's folder on the HDD inside: /mnt/backup/pika"
+else
+	note "backup HDD not mounted, Pika's folder is made on the next run once it is"
+fi
+note "set up both copies once in Pika Backup: Setup, Location, then your password"
+
+
 
 #    Bluetooth
 
@@ -560,6 +577,11 @@ check "signal-desktop"     command -v signal-desktop
 check "dolphin"            command -v dolphin
 check "steam"              command -v steam
 check "flatpak"            command -v flatpak
+check "pika backup"        flatpak info org.gnome.World.PikaBackup
+	# Ai - the HDD folder only where the HDD is mounted, the test VM has none
+if mountpoint -q /mnt/backup; then
+	check "pika folder"      test -w /mnt/backup/pika
+fi
 check "bluetooth off"      sh -c '! systemctl is-enabled --quiet bluetooth.service'
 warn  "ddcutil"            command -v ddcutil
 warn  "wluma"              command -v wluma

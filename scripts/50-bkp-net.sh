@@ -185,6 +185,16 @@ run "enable timeline timer" $SUDO systemctl enable --now snapper-timeline.timer
 run "enable cleanup timer"  $SUDO systemctl enable --now snapper-cleanup.timer
 
 
+## Window
+
+	# Ai - Btrfs Assistant is the window for rewind points: it lists them,
+	#      shows what changed between two, brings back a file or the whole
+	#      system, and makes a new one by hand
+	#      it is in Arch's official repo, snapper-gui has not changed since 2022
+	#      it asks for the admin password when it opens, it reads the disk as root
+pac btrfs-assistant
+
+
 
 #    Snapboot
 
@@ -203,23 +213,55 @@ section "Snapboot"
 
 SNAPBOOT=no
 
-if pacman -Qi limine-snapper-sync &> /dev/null; then
-	SNAPBOOT=yes
-	note "already installed"
-else
-		# Ai - the AUR name has a git variant, try both before giving up
-		#      output goes to the log here, so any yay question would sit waiting
-		#      where nobody can see it, the answer flags remove the questions
-	for pkg in limine-snapper-sync limine-snapper-sync-git; do
-		if try "build $pkg" yay -S --needed --noconfirm --answerdiff=None \
-			--answerclean=None --answeredit=None --removemake "$pkg"; then
-			SNAPBOOT=yes
-			break
-		fi
-	done
+	# Ai - the one version Cam approved, never the -git one and never what
+	#      yay happens to find today, a new version needs a new approval
+	#      the recipe is fetched at this exact AUR commit and its fingerprint
+	#      checked before anything builds, the recipe's own sha256sums then
+	#      pin the source tag and the build tool download
+LSS_VER=1.33.1-1
+LSS_COMMIT=9bb3e76aef7315cf45d20176b74a6c43d2afd567
+LSS_RECIPE_SHA=6c619f7be462e0e4542dc576682f980d7094fd5d6af04e3393a08941d496e4b8
 
-	[[ "$SNAPBOOT" == yes ]] \
-		|| flag "limine-snapper-sync would not build, snapshot boot entries skipped"
+lss_installed() {
+	pacman -Q limine-snapper-sync 2> /dev/null | awk '{print $2}'
+}
+
+lss_build() {
+	local dir
+	dir="$(mktemp -d)"
+	git clone -q https://aur.archlinux.org/limine-snapper-sync.git "$dir" \
+		&& git -C "$dir" -c advice.detachedHead=false checkout -q "$LSS_COMMIT" \
+		&& printf '%s  %s\n' "$LSS_RECIPE_SHA" "$dir/PKGBUILD" | sha256sum -c --quiet \
+		&& ( cd "$dir" && makepkg -si --noconfirm --needed --rmdeps --cleanbuild )
+	local rc=$?
+	rm -rf "$dir"
+	return "$rc"
+}
+
+if [[ "$(lss_installed)" == "$LSS_VER" ]]; then
+	SNAPBOOT=yes
+	note "approved version $LSS_VER already installed"
+else
+		# Ai - a -git build or any other version is swapped for the approved one
+	if pacman -Q limine-snapper-sync-git &> /dev/null; then
+		run "remove -git build" $SUDO pacman -Rdd --noconfirm limine-snapper-sync-git
+	fi
+
+	if try "build limine-snapper-sync $LSS_VER" lss_build \
+		&& [[ "$(lss_installed)" == "$LSS_VER" ]]; then
+		SNAPBOOT=yes
+	else
+		flag "limine-snapper-sync $LSS_VER would not build, snapshot boot entries skipped"
+	fi
+fi
+
+	# Ai - keeps pacman and yay from updating it behind the approval
+if [[ "$SNAPBOOT" == yes ]] && ! grep -Eq '^IgnorePkg.*\blimine-snapper-sync\b' /etc/pacman.conf; then
+	if grep -Eq '^IgnorePkg' /etc/pacman.conf; then
+		run "hold version" $SUDO sed -i -E '0,/^IgnorePkg/s/^(IgnorePkg.*)$/\1 limine-snapper-sync/' /etc/pacman.conf
+	else
+		run "hold version" $SUDO sed -i -E 's/^#?IgnorePkg[[:space:]]*=.*$/IgnorePkg = limine-snapper-sync/' /etc/pacman.conf
+	fi
 fi
 
 	# Ai - the watcher that adds entries as snapshots appear is built on this,
@@ -285,6 +327,109 @@ if [[ "$SNAPBOOT" == yes ]]; then
 		# Ai - the sync rewrote the file, so it is proven once more
 		#      if this fails, do not reboot, Guides/Bootmenu.md has the way back
 	run "check boot menu" $SUDO /usr/local/bin/limine-header-fix
+fi
+
+
+
+#    Rewindcheck
+
+
+section "Rewindcheck"
+
+	# Ai - rewind points can go missing from the boot menu without a word,
+	#      a full boot partition or a sync that failed, and you only find
+	#      out on the day you need one
+	#      so the newest is looked for after every update and once a day,
+	#      silent when it is there, a notification only when it is not
+
+if [[ "$SNAPBOOT" == yes ]]; then
+	pac libnotify
+
+	$SUDO install -m 755 "$SCRIPTS/rewind-check.sh" /usr/local/bin/rewind-check
+
+	$SUDO tee /etc/systemd/system/rewind-check.service > /dev/null << 'EOF'
+[Unit]
+Description=Is the newest rewind point in the boot menu
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rewind-check
+EOF
+
+		# Ai - 10 minutes after start too, so a warning from before a
+		#      restart comes back once you are logged in
+	$SUDO tee /etc/systemd/system/rewind-check.timer > /dev/null << 'EOF'
+[Unit]
+Description=Look for the newest rewind point once a day
+
+[Timer]
+OnBootSec=10min
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+		# Ai - runs after snap-pac's post snapshot, which sorts before it,
+		#      --no-block so pacman finishes while the check waits for the sync
+	$SUDO mkdir -p /etc/pacman.d/hooks
+	$SUDO tee /etc/pacman.d/hooks/zzz-rewind-check.hook > /dev/null << 'EOF'
+[Trigger]
+Operation = Upgrade
+Operation = Install
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Checking the newest rewind point is in the boot menu...
+When = PostTransaction
+Exec = /usr/bin/systemctl start --no-block rewind-check.service
+EOF
+
+	$SUDO tee /etc/tmpfiles.d/rewind-check.conf > /dev/null << 'EOF'
+d /run/rewind-check 0755 root root -
+EOF
+	run "make note folder" $SUDO systemd-tmpfiles --create /etc/tmpfiles.d/rewind-check.conf
+
+		# Ai - your session watches the note, root cannot reach your desktop
+		#      the note being removed also wakes it, so it looks first
+	mkdir -p "$HOME/.config/systemd/user"
+	cat > "$HOME/.config/systemd/user/rewind-notice.path" << 'EOF'
+[Unit]
+Description=Watch for a missing rewind point
+
+[Path]
+PathChanged=/run/rewind-check/missing
+
+[Install]
+WantedBy=default.target
+EOF
+
+	cat > "$HOME/.config/systemd/user/rewind-notice.service" << 'EOF'
+[Unit]
+Description=Tell you a rewind point is missing from the boot menu
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'test -f /run/rewind-check/missing || exit 0; notify-send -u critical -t 0 "Rewind point missing" "$(cat /run/rewind-check/missing)"'
+EOF
+
+	run "reload systemd"        $SUDO systemctl daemon-reload
+	run "enable daily check"    $SUDO systemctl enable --now rewind-check.timer
+
+		# Ai - enabling is only a link, made by hand so it works even when the
+		#      install runs with no session of yours, starting needs one
+	mkdir -p "$HOME/.config/systemd/user/default.target.wants"
+	ln -sf ../rewind-notice.path "$HOME/.config/systemd/user/default.target.wants/rewind-notice.path"
+	if systemctl --user is-system-running > /dev/null 2>&1 \
+		|| [[ "$(systemctl --user is-system-running 2> /dev/null)" == degraded ]]; then
+		soft "start notice"     sh -c 'systemctl --user daemon-reload && systemctl --user start rewind-notice.path'
+	else
+		note "notice starts at your next login"
+	fi
+	soft "first check"          $SUDO /usr/local/bin/rewind-check
 fi
 
 
@@ -436,6 +581,7 @@ check "snapshots mounted"  mountpoint -q /.snapshots
 check "snapshots sibling"  sh -c 'findmnt -no SOURCE /.snapshots > /tmp/_s; grep -q "@snapshots" /tmp/_s'
 check "snapshots listable" sh -c 'snapper -c root list > /dev/null'
 check "timeline timer"     systemctl is-enabled --quiet snapper-timeline.timer
+check "rewind window"      test -f /usr/share/applications/btrfs-assistant.desktop
 check "data root mounted"  mountpoint -q /mnt/data-root
 check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
 check "menu starts alone"  $SUDO /usr/local/bin/limine-header-fix --check
@@ -450,10 +596,17 @@ snapshot_entries() {
 }
 
 if [[ "$SNAPBOOT" == yes ]]; then
+	check "approved version" sh -c "pacman -Q limine-snapper-sync | grep -qx 'limine-snapper-sync $LSS_VER'"
+	check "version held"     grep -Eq '^IgnorePkg.*\blimine-snapper-sync\b' /etc/pacman.conf
 	check "snapshot folder"  grep -Eq '^[[:space:]]*//[+]?Snapshots' /boot/limine.conf
 	warn  "snapshot entries" snapshot_entries
 	warn  "sync watcher"     systemctl is-active --quiet limine-snapper-sync.service
 	warn  "restore tool"     command -v limine-snapper-restore
+	check "rewind check"     test -x /usr/local/bin/rewind-check
+	check "check after update" test -f /etc/pacman.d/hooks/zzz-rewind-check.hook
+	check "daily check"      systemctl is-enabled --quiet rewind-check.timer
+	check "notice watching"  test -L "$HOME/.config/systemd/user/default.target.wants/rewind-notice.path"
+	check "newest in menu"   $SUDO /usr/local/bin/rewind-check
 fi
 
 verify_done
