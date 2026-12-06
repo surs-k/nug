@@ -793,6 +793,21 @@ else
 	line bad "No desktop is installed" "" "ls /usr/share/wayland-sessions"
 fi
 
+	# Ai - HyDE's version file says which release it came from, written by
+	#      HyDE's own version script at install, and the repo pins one in
+	#      configs/versions.conf; the two should agree
+HYDE_PIN="$(sed -n 's/^HYDE_RELEASE=//p' "$(dirname "$(readlink -f "$0")")/../configs/versions.conf" 2>/dev/null | head -n1)"
+HYDE_HAS="$(sed -n "s/^HYDE_VERSION='\(.*\)'\$/\1/p" "${XDG_STATE_HOME:-$HOME/.local/state}/hyde/version" 2>/dev/null | head -n1)"
+if [[ -z "$HYDE_HAS" ]]; then
+	line look "HyDE has not recorded which release it is" "the install writes it down; a HyDE installed before 6 Dec 2026 may not have it" "hyde-shell version"
+elif [[ -z "$HYDE_PIN" ]]; then
+	line info "HyDE $HYDE_HAS is installed" "no pinned release was found to compare it with" "hyde-shell version"
+elif [[ "$HYDE_HAS" == "$HYDE_PIN" ]]; then
+	line ok "HyDE $HYDE_HAS is installed, the release the repo pins" "a fresh install of this repo gets the same HyDE" "hyde-shell version"
+else
+	line look "HyDE $HYDE_HAS is installed, but the repo pins $HYDE_PIN" "a fresh install of this repo would get a different HyDE" "hyde-shell version"
+fi
+
 if have desktop; then
 	line ok "The desktop command is installed" "one place to add, remove and list desktops" "desktop"
 else

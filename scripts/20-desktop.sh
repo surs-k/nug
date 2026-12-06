@@ -126,10 +126,35 @@ pac pipewire pipewire-alsa pipewire-audio pipewire-pulse pipewire-jack wireplumb
 
 ## Clone
 
-if [[ -d "$HOME/HyDE" ]]; then
-	note "HyDE already cloned"
+	# Ai - HyDE comes from one release, not from its newest code, so two runs
+	#      install the same HyDE; the release is one line in
+	#      configs/versions.conf, moved on purpose after a VM run
+	#      a clone made before the pin is moved to that release in place, and
+	#      a change of its own in there stops the move instead of being lost
+HYDE_URL=https://github.com/HyDE-Project/HyDE
+source "$REPO/configs/versions.conf"
+
+no_pin() {
+	WHY="configs/versions.conf names no HyDE release"
+	return 1
+}
+[[ -n "${HYDE_RELEASE:-}" ]] || no_pin
+
+hyde_at_pin() {
+	[[ "$(git -C "$HOME/HyDE" describe --tags --exact-match 2>/dev/null)" == "$HYDE_RELEASE" ]]
+}
+
+if [[ ! -d "$HOME/HyDE" ]]; then
+	run "clone HyDE $HYDE_RELEASE" limited download HyDE \
+		git -c advice.detachedHead=false clone -q --branch "$HYDE_RELEASE" --depth 1 \
+		"$HYDE_URL" "$HOME/HyDE"
+elif hyde_at_pin; then
+	note "HyDE $HYDE_RELEASE already cloned"
 else
-	run "clone HyDE" git clone --depth 1 https://github.com/HyDE-Project/HyDE "$HOME/HyDE"
+	run "fetch HyDE $HYDE_RELEASE" limited download HyDE \
+		git -C "$HOME/HyDE" fetch -q --depth 1 origin tag "$HYDE_RELEASE"
+	run "move HyDE to $HYDE_RELEASE" \
+		git -C "$HOME/HyDE" -c advice.detachedHead=false checkout -q "$HYDE_RELEASE"
 fi
 
 
@@ -207,6 +232,12 @@ done
 soft "put HyDE's download list back" git -C "$HOME/HyDE" checkout -- Scripts/dots/archives.toml
 
 (( HYDE_DONE )) || hyde_gave_up
+
+	# Ai - HyDE's own record of its release, read by  hyde-shell version  and
+	#      by the report; its installer no longer writes it (v26.08.21 restores
+	#      with a new tool, and only the old restore script ran the version
+	#      script), so HyDE's own version script is run here, from the clone
+soft "record HyDE's release" env -C "$HOME/HyDE" Scripts/version.sh --cache
 
 
 ## Kept
@@ -367,6 +398,9 @@ fi
 section "Verify"
 
 check "hyde config dir"   test -d "$HOME/.config/hypr"
+check "HyDE is $HYDE_RELEASE" hyde_at_pin
+check "HyDE recorded $HYDE_RELEASE" grep -qx "HYDE_VERSION='$HYDE_RELEASE'" \
+	"${XDG_STATE_HOME:-$HOME/.local/state}/hyde/version"
 check "hyprland present"  command -v Hyprland
 check "firelink"          test -d "$HOME/firelink"
 check "console keymap"    grep -q "$KEYMAP" /etc/vconsole.conf
