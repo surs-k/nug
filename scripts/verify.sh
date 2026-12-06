@@ -179,6 +179,17 @@ esac
 	"each one is a door; more than you expect is worth a look" \
 	"sudo systemd-cryptenroll <system partition>"
 
+	# Ai - chip-check leaves a note after a start where the chip stayed shut
+if [[ -f /run/chip-check/shut ]]; then
+	line look "The chip stayed shut this start, so the spare passphrase opened the disk" \
+		"a question waits at login: re-pair the chip, or see what changed" \
+		"chip-check --what-changed"
+elif systemctl is-enabled --quiet chip-check.service 2> /dev/null; then
+	line ok "Each start is checked for a chip that stayed shut" \
+		"after one, a question at login offers to re-pair it or show what changed" \
+		"systemctl status chip-check"
+fi
+
 
 ## Boot menu
 

@@ -219,6 +219,57 @@ run "enable at boot"  $SUDO systemctl enable ufw
 
 
 
+#    Chip
+
+
+section "Chip"
+
+	# Ai - the chip opens the disk at start only while the PC starts the same
+	#      way it did when they were paired (PCR 7, the Secure Boot state)
+	#      after a BIOS update, or turning the seal on, it stays shut and start
+	#      asks for the spare passphrase, with nothing saying why
+	#      so each start is looked at once, and after one where the chip stayed
+	#      shut a question waits at login: re-pair it, or see what changed
+	#      the question is a zenity window, two plain buttons
+
+pac zenity
+
+$SUDO install -m 755 "$SCRIPTS/chip-check.sh" /usr/local/bin/chip-check
+
+	# Ai - after the journal is on disk, so the early start step's lines are in
+	#      it; it stays active once done, which the question waits for
+$SUDO tee /etc/systemd/system/chip-check.service > /dev/null << 'EOF'
+[Unit]
+Description=Notice a start where the chip stayed shut
+After=systemd-journal-flush.service
+ConditionPathExists=/sys/class/tpm/tpm0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/chip-check
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+	# Ai - your desktop starts it at login, root cannot open a window for you
+mkdir -p "$HOME/.config/autostart"
+cat > "$HOME/.config/autostart/chip-question.desktop" << 'EOF'
+[Desktop Entry]
+Type=Application
+Name=Chip question
+Comment=After a start where the chip stayed shut, asks one question
+Exec=/usr/local/bin/chip-check --ask
+NoDisplay=true
+EOF
+
+run  "reload systemd"   $SUDO systemctl daemon-reload
+run  "check each start" $SUDO systemctl enable chip-check.service
+soft "first look"       $SUDO systemctl restart chip-check.service
+
+
+
 #    Verify
 
 
@@ -234,6 +285,11 @@ else
 fi
 check "lan sharing on"    sh -c 'sudo mullvad lan get > /tmp/_lan; grep -qi allow /tmp/_lan'
 check "ufw active"        sh -c 'sudo ufw status > /tmp/_ufw; grep -q "Status: active" /tmp/_ufw'
+check "chip check"        test -x /usr/local/bin/chip-check
+check "chip check at start" systemctl is-enabled --quiet chip-check.service
+check "chip question"     test -f "$HOME/.config/autostart/chip-question.desktop"
+check "question window"   command -v zenity
+warn  "chip opened this start" test ! -f /run/chip-check/shut
 
 warn  "dns blocking"      sh -c 'sudo mullvad dns get > /tmp/_dns; grep -qi "block" /tmp/_dns'
 warn  "auto connect"      sh -c 'sudo mullvad auto-connect get > /tmp/_ac; grep -qi on /tmp/_ac'
