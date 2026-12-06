@@ -385,49 +385,50 @@ fi
 
 section "Monitors"
 
+	# Ai - the screen layout lives on this PC only, the repo names no monitor
+	#      nwg-displays writes it into monitors.lua when you place or turn a
+	#      screen, and a layout already in the file, from it or by hand, stays
+	#      while the file has none, one rule covers every screen: its largest
+	#      size at the fastest refresh for that size; in a VM its preferred
+	#      size, since a VM lists sizes far bigger than its window
+pac nwg-displays
+
 [[ -f "$MON" ]] || touch "$MON"
 [[ -f "$MON.bak-prefs" ]] || cp "$MON" "$MON.bak-prefs"
 
+	# Ai - an older install wrote a block here that named two screens, it
+	#      goes before the file is looked at
 sed -i '/^-- rebuild monitors start$/,/^-- rebuild monitors end$/d' "$MON"
 
-	# Ai - transform 1 is 90 degrees, 3 is 270
-	#      change ROTATE in ~/.install-config if the monitor moves again
-cat >> "$MON" << MONEOF
+MONMODE=highres
+systemd-detect-virt --quiet --vm && MONMODE=preferred
+
+if grep -Eq '^[[:space:]]*hl\.monitor\(' "$MON"; then
+	note "your screen layout in monitors.lua stays as it is"
+else
+	cat >> "$MON" << MONEOF
 -- rebuild monitors start
 
 hl.monitor({
-	output = "desc:Sceptre Tech Inc Sceptre O34",
-	mode = "3440x1440@165",
-	position = "1080x233",
-	scale = 1,
-	transform = 0,
-})
-
-hl.monitor({
-	output = "desc:Acer Technologies KG251Q ***REMOVED***",
-	mode = "1920x1080@143.98",
-	position = "0x0",
-	scale = 1,
-	transform = ${ROTATE:-3},
-})
-
-hl.monitor({
 	output = "",
-	mode = "preferred",
+	mode = "$MONMODE",
 	position = "auto",
 	scale = 1,
-	transform = 0,
 })
 
 -- rebuild monitors end
 MONEOF
+	note "one rule for every screen; place and turn them in nwg-displays"
+fi
 
 
 ## Greeter
 
 $SUDO mkdir -p /etc/sddm /etc/sddm.conf.d
 
-	# Ai - left is 90 degrees, right is 270
+	# Ai - the login screen turns the 1920x1080 screen itself, nwg-displays
+	#      does not reach it; ROTATE in ~/.install-config picks the way
+	#      left is 90 degrees (ROTATE=1), right is 270 (3, the default)
 ROTDIR=right
 [[ "${ROTATE:-3}" == 1 ]] && ROTDIR=left
 
@@ -592,8 +593,9 @@ check "binds block"        grep -q 'rebuild binds start' "$LUA"
 check "block closed"       grep -q 'rebuild binds end' "$LUA"
 check "block written once" sh -c "test \"\$(grep -c 'rebuild binds start' '$LUA')\" = 1"
 check "keyboard in lua"    grep -q 'kb_variant' "$LUA"
-check "monitors block"     grep -q 'rebuild monitors start' "$MON"
-check "monitors once"      sh -c "test \"\$(grep -c 'rebuild monitors start' '$MON')\" = 1"
+check "screen layout"      grep -Eq '^[[:space:]]*hl\.monitor\(' "$MON"
+check "monitors once"      sh -c "test \"\$(grep -c 'rebuild monitors start' '$MON')\" -le 1"
+check "layout window"      command -v nwg-displays
 check "dolphin config"     test -f "$HOME/.config/dolphinrc"
 
 warn  "codium"             command -v codium
