@@ -26,6 +26,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Changed
 
+- SSD trim is on: the installer lets trim through the encryption of the system and data disks, a choice each disk keeps in its own header, and btrfs hands freed space back to the SSD as it goes. Someone holding a disk can see how full it is, never what is on it. The report's trim line checks every layer instead of a weekly timer.
 - The data disk and the backup HDD open in a moment: each key file's slot gets a light lock and is tried first. They took 5.9 s and 7.9 s at every start. The backup HDD now stays locked until a backup reaches for it, and locks again after 10 idle minutes.
 - A newly installed test VM gets the firmware with Secure Boot, in setup mode, ready for the seal; a VM installed before keeps its plain firmware, so its PIN still opens its disk.
 - HyDE comes from its release v26.08.21, not its newest code, and the report checks it.

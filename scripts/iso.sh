@@ -308,6 +308,19 @@ LUKSFMT=(
 )
 
 
+## Trim
+
+	# Ai - trim tells the SSD which blocks are free, so it stays fast and wears
+	#      less, but it only gets through if the disk's encryption lets it
+	#      --persistent keeps that choice in the disk's own LUKS2 header, so
+	#      every later open, at start too, lets it through with no crypttab or
+	#      boot line, cryptsetup(8) says as much; btrfs then trims freed space
+	#      by itself, btrfs(5)
+	#      what it shows someone holding the disk: how full it is, never what
+	#      is on it, cryptsetup-open(8); your call, 7 December 2026
+TRIM=(--allow-discards --persistent)
+
+
 ## Guard
 
 	# Ai - confirm the key file is byte for byte what we wrote, before each use
@@ -332,15 +345,19 @@ encrypt_disk() {
 		#      mismatch surfaces at the step that caused it rather than later
 	run "verify $name"  cryptsetup open --test-passphrase --key-file "$KEYTMP" "$part"
 
-	run "open $name"    cryptsetup open --batch-mode --key-file "$KEYTMP" "$part" "$name"
+	run "open $name"    cryptsetup open --batch-mode "${TRIM[@]}" --key-file "$KEYTMP" "$part" "$name"
 }
 
 encrypt_disk "$SYS_ROOT"  cryptsystem
 
 if [[ "$KEEP_DATA" == yes ]]; then
 		# Ai - a wrong passphrase stops here, before anything is written
+		#      only a LUKS2 header can keep the trim choice, an older LUKS1
+		#      disk opens without it rather than stopping the install
 	keyguard
-	run "open kept data disk" cryptsetup open --batch-mode --key-file "$KEYTMP" "$DATA_PART" cryptdata \
+	keep_trim=()
+	cryptsetup isLuks --type luks2 "$DATA_PART" 2> /dev/null && keep_trim=("${TRIM[@]}")
+	run "open kept data disk" cryptsetup open --batch-mode "${keep_trim[@]}" --key-file "$KEYTMP" "$DATA_PART" cryptdata \
 		|| { WHY="the passphrase does not open the data disk, it has to be the old one"; exit 1; }
 else
 	encrypt_disk "$DATA_PART" cryptdata
@@ -940,6 +957,15 @@ chip_has_pin() {
 	grep -qE '"tpm2-pin": *true' <<< "$dump"
 }
 [[ -e /dev/tpmrm0 ]] && check "chip wants the PIN" chip_has_pin
+
+	# Ai - the disk's own header keeps the choice to let trim through
+trim_kept() {
+	local dump
+	dump="$(cryptsetup luksDump --dump-json-metadata "$1" 2>&1)"
+	grep -q '"allow-discards"' <<< "$dump"
+}
+check "system trim kept"  trim_kept "$SYS_ROOT"
+warn  "data trim kept"    trim_kept "$DATA_PART"
 check "repo copied"      test -f "/mnt/home/$USERNAME/rebuild/scripts/run.sh"
 
 verify_done

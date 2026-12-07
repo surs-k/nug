@@ -811,11 +811,42 @@ while read -r mp pct; do
 	fi
 done < <(df --output=target,pcent / /home 2>/dev/null | tail -n +2 | sort -u)
 
-if systemctl is-enabled --quiet fstrim.timer 2>/dev/null; then
-	line ok "SSD cleanup (trim) runs weekly" "" "systemctl list-timers fstrim.timer"
-else
-	line look "SSD cleanup (trim) is not scheduled" "SSDs stay fast longer with it" "systemctl is-enabled fstrim.timer"
-fi
+	# Ai - trim tells the SSD which blocks are free; it gets there only when
+	#      every layer passes it on: the disk lets it in, its encryption lets
+	#      it through (a choice the installer keeps in the disk's own header),
+	#      and btrfs sends it, by itself since kernel 6.2, btrfs(5), or a weekly
+	#      fstrim does
+	#      someone holding the disk can then see how full it is, never what is
+	#      on it; trim on was your call, 7 December 2026
+	#      read from /sys and the mount table, no root needed, only names shown
+trim_line() {
+	local name=$1 what=$2 dm s under="" can max
+	[[ -e "/dev/mapper/$name" ]] || return 0
+	dm="$(basename "$(readlink -f "/dev/mapper/$name")")"
+	for s in "/sys/block/$dm/slaves/"*; do under="${s##*/}"; break; done
+	can="$(lsblk -bdno DISC-MAX "/dev/$under" 2> /dev/null | tr -d ' ')"
+	max="$(cat "/sys/block/$dm/queue/discard_max_bytes" 2> /dev/null || echo 0)"
+	if [[ -z "$under" || "${can:-0}" == 0 ]]; then
+		line info "The $what cannot trim" "" "lsblk --discard"
+	elif (( max == 0 )); then
+		line look "Trim is off on the $what" \
+			"its encryption does not let trim through, so the SSD slows and wears sooner" \
+			"lsblk --discard"
+	elif findmnt -rn -t btrfs -o SOURCE,OPTIONS 2> /dev/null \
+		| awk -v d="/dev/mapper/$name" '($1 == d || index($1, d "[") == 1) && $2 ~ /(^|,)discard(=|,|$)/ { f = 1 } END { exit !f }'; then
+		line ok "Trim is on for the $what" "btrfs hands freed space back to the SSD as it goes" \
+			"lsblk --discard; findmnt -t btrfs -o TARGET,OPTIONS"
+	elif systemctl is-enabled --quiet fstrim.timer 2> /dev/null; then
+		line ok "Trim is on for the $what, once a week" "" "systemctl list-timers fstrim.timer"
+	else
+		line look "Trim gets through on the $what, but nothing sends it" \
+			"btrfs mounts it without discard and no weekly trim runs" \
+			"findmnt -t btrfs -o TARGET,OPTIONS"
+	fi
+}
+
+trim_line cryptsystem "system disk"
+trim_line cryptdata   "data disk"
 
 
 ## Graphics
