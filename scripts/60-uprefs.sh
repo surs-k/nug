@@ -124,7 +124,6 @@ try "mullvad browser key from torproject.org" \
 		gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys "$MB_KEY"
 
 soft "mullvad browser" limited build mullvad-browser-bin yay -S --needed --noconfirm mullvad-browser-bin
-soft "vscodium"       limited build vscodium-bin yay -S --needed --noconfirm vscodium-bin
 
 	# Ai - AUR names move around, so each of these tries its alternates before
 	#      being recorded as a failure
@@ -280,9 +279,6 @@ sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
 
 cat >> "$LUA" << 'LUAEOF'
 -- rebuild binds start
-
-hl.unbind("SUPER + C")
-hl.bind("SUPER + C", hl.dsp.exec_cmd("codium"), { description = "[Rebuild] codium" })
 
 hl.unbind("SUPER + P")
 hl.bind("SUPER + P", hl.dsp.exec_cmd("1password"), { description = "[Rebuild] 1password" })
@@ -505,24 +501,6 @@ fi
 section "Defaults"
 
 
-## Editor
-
-CODE_DESKTOP=""
-
-for d in vscodium-wayland.desktop vscodium.desktop codium.desktop; do
-	[[ -f "/usr/share/applications/$d" ]] && { CODE_DESKTOP="$d"; break; }
-done
-
-if [[ -n "$CODE_DESKTOP" ]]; then
-	xdg-mime default "$CODE_DESKTOP" text/plain
-	xdg-mime default "$CODE_DESKTOP" text/x-shellscript
-	xdg-mime default "$CODE_DESKTOP" text/markdown
-	note "text files open with $CODE_DESKTOP"
-else
-	flag "no vscodium desktop file found, set the editor by hand in dolphin"
-fi
-
-
 ## Browser
 
 BROWSER_DESKTOP=""
@@ -600,7 +578,6 @@ check "monitors once"      sh -c "test \"\$(grep -c 'rebuild monitors start' '$M
 check "layout window"      command -v nwg-displays
 check "dolphin config"     test -f "$HOME/.config/dolphinrc"
 
-warn  "codium"             command -v codium
 warn  "1password"          command -v 1password
 warn  "mullvad-browser"    command -v mullvad-browser
 	# Ai - only when you asked for it, a skipped install is not a problem
