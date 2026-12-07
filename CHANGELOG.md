@@ -20,7 +20,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 - A verify report, `rebuild verify`, of what works and what does not.
 - Extra desktops beside HyDE, and `desktop try`, `back` and `keep` for Hyprland setups like HyDE.
 - A connection watcher, a firewall window, and an editable Flatpak list.
-- The plan, the machine snapshot, the README and this change log.
+- The plan, the machine snapshot and this change log.
 
 ### Changed
 
