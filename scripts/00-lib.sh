@@ -494,24 +494,72 @@ WHY=""
 
 ## Spin
 
+	# Ai - a process and everything it started, the process itself last
+tree_pids() {
+	local child
+	while read -r child; do
+		tree_pids "$child"
+	done < <(pgrep -P "$1")
+	printf '%s\n' "$1"
+}
+
+	# Ai - after Ctrl+C: 2 seconds for the command to stop by itself, then
+	#      it and everything it started get TERM
+	#      the list is read before anything is stopped, a stopped parent
+	#      hands its children on and the trail to them is lost
+stop_tree() {
+	local pid=$1 n
+	local -a tree
+
+	for (( n = 0; n < 20; n++ )); do
+		kill -0 "$pid" 2>/dev/null || break
+		sleep 0.1
+	done
+
+	mapfile -t tree < <(tree_pids "$pid")
+	kill -TERM "${tree[@]}" 2>/dev/null || true
+	wait "$pid" 2>/dev/null || true
+}
+
 	# Ai - the spinner line itself, output goes to the log
 	#      a spinner alone cannot tell you whether this is a minute or ten,
 	#      the count can
+	#      Ctrl+C reaches the command too, but a command started in the
+	#      background begins with Ctrl+C switched off, so a plain one ran on
+	#      after the stage was gone and nothing was written down; the spinner
+	#      now catches Ctrl+C, stops the command and all it started, and
+	#      stops the stage with exit 130, which its summary reads as Ctrl+C
 spin() {
 	local label=$1; shift
-	local frames="|/-\\" i=0 pid start=$SECONDS rc=0
+	local frames="|/-\\" i=0 pid start=$SECONDS rc=0 stopped=0 old_int
+
+	old_int="$(trap -p INT)"
+	trap 'stopped=1' INT
 
 	"$@" >&3 2>&1 &
 	pid=$!
-	while kill -0 "$pid" 2>/dev/null; do
+	while kill -0 "$pid" 2>/dev/null && (( ! stopped )); do
 		printf '\r  [%s]    %s   %ss' \
 			"${frames:i++%4:1}" "$label" "$(( SECONDS - start ))"
 		sleep 0.2
 	done
-	wait "$pid" || rc=$?
+	if (( stopped )); then
+		stop_tree "$pid"
+	else
+		wait "$pid" || rc=$?
+	fi
+	eval "${old_int:-trap - INT}"
 	ELAPSED=$(( SECONDS - start ))
 	printf '\r'
 	blank
+
+		# Ai - the same way out as the time limit: exit 130 in the stage
+		#      itself, inside a ( subshell ) the same signal again
+	if (( stopped )); then
+		(( BASHPID == $$ )) && exit 130
+		kill -INT "$BASHPID"
+		return 130
+	fi
 
 	return "$rc"
 }

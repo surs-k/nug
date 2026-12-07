@@ -1,9 +1,10 @@
 # Checks that run before each commit on your PC, and on GitHub after each
 # push (.github/workflows/checks.yml). The tools come from Arch's repo:
-#   sudo pacman -S --needed pre-commit shellcheck gitleaks
+#   sudo pacman -S --needed pre-commit shellcheck gitleaks bats
 #
 # Turn the checks on, once in each copy of the repo:   pre-commit install
 # Check every file now:                                pre-commit run --all-files
+# Run only the tests for the script helpers:           bats tests
 # Look for secrets in the whole history:
 #   pre-commit run --hook-stage manual gitleaks-history --all-files
 #
@@ -18,8 +19,17 @@ repos:
         entry: shellcheck
         language: system
         types: [text]
-        # Every .sh file, and the Dream shell's commands, which have no .sh.
-        files: '\.sh$|^shell/(bin|session)/[^/.]+$'
+        # Every .sh file, the tests, and the Dream shell's commands, which
+        # have no .sh.
+        files: '\.(sh|bats)$|^shell/(bin|session)/[^/.]+$'
+
+      - id: bats
+        name: bats, tests for the script helpers
+        entry: bats tests
+        language: system
+        pass_filenames: false
+        # Only when the library or the tests change; they take about 10 s.
+        files: '^(scripts/00-lib\.sh|tests/)'
 
       - id: gitleaks
         name: gitleaks, secrets in this commit
