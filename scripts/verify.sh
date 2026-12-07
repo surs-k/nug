@@ -152,6 +152,27 @@ case "$SB" in
 	*)   line look "Could not read the Secure Boot state" "" "bootctl status" ;;
 esac
 
+	# Ai - the boot seal: limine-header-fix's own check, which needs no root
+SEAL=off
+grep -qs '^BOOT_SEAL=on$' /etc/rebuild-boot.conf && SEAL=on
+if [[ "$SEAL" == on ]]; then
+	if [[ -x /usr/local/bin/limine-header-fix ]] && /usr/local/bin/limine-header-fix --check > /dev/null 2>&1; then
+		if [[ "$SB" == on ]]; then
+			line ok "The boot seal is on" \
+				"Limine is signed with your key and carries the menu's fingerprint, and every boot file in the menu carries its own, so a file changed while the PC was off is refused" \
+				"seal"
+		else
+			line look "The boot seal is ready, but Secure Boot is not on yet" \
+				"nothing checks the signature or the fingerprints until the firmware runs Secure Boot with your keys" \
+				"seal"
+		fi
+	else
+		line bad "The boot seal is out of step with the boot files" \
+			"a start may be refused; the check names what does not match" \
+			"seal    then, if nothing there looks wrong: sudo seal again"
+	fi
+fi
+
 case "$TPM_UNLOCK" in
 	yes)
 		if [[ "$PIN" == yes ]]; then
@@ -196,7 +217,9 @@ fi
 CONF=/boot/limine.conf
 if [[ -r "$CONF" ]] || (( ROOT_OK )); then
 	LIM="$(cat "$CONF" 2>/dev/null || root cat "$CONF" 2>/dev/null || true)"
-	if grep -qiE '^\s*editor_enabled:\s*no' <<< "$LIM"; then
+	if [[ "$SEAL" == on && "$SB" == on ]]; then
+		line ok "The boot menu editor is off" "the seal turns it off: nobody at the keyboard can rewrite the boot line" "seal"
+	elif grep -qiE '^\s*editor_enabled:\s*no' <<< "$LIM"; then
 		line ok "The boot menu editor is off" "nobody at the keyboard can rewrite the boot line" "grep editor_enabled /boot/limine.conf"
 	else
 		line look "The boot menu editor is on" \

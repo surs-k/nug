@@ -154,6 +154,8 @@ A black window is usually the VM's screen asleep: move the mouse over it or pres
 
 Hands-off mode gives the test VM passwordless admin rights and a service that carries the install on after each reboot. Both are refused on real hardware, and the report flags them. A real install asks you everything once, as before.
 
+A newly installed test VM also turns the boot seal on by itself, in 10-base; on your PC that is `sudo seal on`, by hand. So the restart after the desktop stage asks the spare passphrase once, which the test types, and 30-security pairs the chip again with the test answers. The report counts that one passphrase as expected; a second one is a failure.
+
 ## What the VM cannot show
 
 - The NVIDIA card, monitors, sound, and game performance.

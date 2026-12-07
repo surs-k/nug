@@ -9,6 +9,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Added
 
+- The boot seal, `seal on`: your own Secure Boot keys plus Microsoft's certificates, Limine signed and carrying the boot menu's fingerprint, and a fingerprint on every boot file, so a file changed while the PC was off is refused. Hooks keep it in step after every update, new rewind point and initramfs. On the real PC it goes on by hand; the hands-off VM test turns it on itself.
 - Tests for the helpers every stage uses: 17 bats tests in `tests/`, run before each commit that changes the library or the tests, and on GitHub.
 - Checks before each commit and on GitHub after each push: ShellCheck for script mistakes, gitleaks for secrets.
 - A time limit and three tries for every download and AUR build; a download that stops moving for a minute is cut off.
@@ -37,6 +38,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Fixed
 
+- The chip check now notices the chip staying shut after the seal goes on or a BIOS update, which today's systemd logs in other words, and 30-security installs `jq`, which the check needs, instead of counting on HyDE to bring it.
 - Ctrl+C during a step now stops its command too, and the stage summary says it was Ctrl+C.
 - Checks that could fail at random when `grep -q` read from a pipe, found by ShellCheck 0.12.0.
 - HyDE's Cantarell font comes from Arch's repo, since GNOME's server refused HyDE's download, and HyDE's installer gets three tries.

@@ -5,6 +5,9 @@
 	#      has room for snapshot entries, and checks that it really does
 	#      not a stage, iso.sh runs it from the repo and 10-base installs it as
 	#      /usr/local/bin/limine-header-fix, so there is only one copy of the logic
+	#      with the boot seal on (seal.sh) it also keeps the seal in step: the
+	#      fingerprint after every boot file, and the signed Limine that
+	#      carries the menu's own fingerprint
 
 set -euo pipefail
 
@@ -22,6 +25,11 @@ usage() {
   limine-header-fix --timeout 3   seconds the menu waits before starting
 
   --root /mnt                     work on an install that is not running yet
+  --quiet                         say nothing unless something changed
+
+  with the seal on (sudo seal on):
+  limine-header-fix --trust-now   seal on runs this once: every file the
+                                  menu points at counts as vouched for
 
 USAGEEOF
 }
@@ -34,6 +42,8 @@ ROOT=""
 MODE_ARG=""
 TIMEOUT_ARG=""
 CHECK=no
+QUIET=no
+TRUST_NOW=no
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -42,6 +52,8 @@ while [[ $# -gt 0 ]]; do
 		--nested)  MODE_ARG=nested; shift ;;
 		--timeout) TIMEOUT_ARG="${2:-}"; shift 2 ;;
 		--check)   CHECK=yes; shift ;;
+		--quiet)   QUIET=yes; shift ;;
+		--trust-now) TRUST_NOW=yes; shift ;;
 		-h|--help) usage; exit 0 ;;
 		*)
 			printf 'unknown option: %s\n' "$1" >&2
@@ -69,10 +81,12 @@ SPARE_NAME="Linux LTS"
 
 ## Read
 
-	# Ai - BOOT_MODE and BOOT_TIMEOUT live in /etc/rebuild-boot.conf
+	# Ai - BOOT_MODE, BOOT_TIMEOUT and BOOT_SEAL live in /etc/rebuild-boot.conf
 	#      read line by line rather than sourced, so nothing in it can run
+	#      BOOT_SEAL is only ever written by seal.sh
 BOOT_MODE=nested
 BOOT_TIMEOUT=3
+BOOT_SEAL=off
 
 if [[ -f "$SETTINGS" ]]; then
 	while IFS='=' read -r k v; do
@@ -80,6 +94,7 @@ if [[ -f "$SETTINGS" ]]; then
 		case "$k" in
 			BOOT_MODE)    BOOT_MODE="$v" ;;
 			BOOT_TIMEOUT) BOOT_TIMEOUT="$v" ;;
+			BOOT_SEAL)    BOOT_SEAL="$v" ;;
 		esac
 	done < "$SETTINGS"
 fi
@@ -98,6 +113,16 @@ esac
 	# Ai - a number only, "no" would mean never start on its own
 if [[ ! "$BOOT_TIMEOUT" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
 	printf 'BOOT_TIMEOUT must be a number of seconds, got: %s\n' "$BOOT_TIMEOUT" >&2
+	exit 2
+fi
+
+case "$BOOT_SEAL" in
+	on|off) ;;
+	*) printf 'BOOT_SEAL must be on or off, got: %s\n' "$BOOT_SEAL" >&2; exit 2 ;;
+esac
+
+if [[ "$TRUST_NOW" == yes && "$BOOT_SEAL" != on ]]; then
+	printf '--trust-now is only for seal on\n' >&2
 	exit 2
 fi
 
@@ -389,14 +414,15 @@ check_conf() {
 			row "kernel" "FAIL  no path"
 			bad=1
 		elif f="$(boot_file "$kpath")"; then
+				# Ai - shown without its fingerprint, the seal's own row checks those
 			if [[ -f "$f" ]]; then
-				row "kernel" "$kpath  found"
+				row "kernel" "${kpath%%#*}  found"
 			else
-				row "kernel" "FAIL  $kpath  not on the ESP"
+				row "kernel" "FAIL  ${kpath%%#*}  not on the ESP"
 				bad=1
 			fi
 		else
-			row "kernel" "$kpath  not checked"
+			row "kernel" "${kpath%%#*}  not checked"
 		fi
 
 		(( dir == 1 )) && modules=()
@@ -404,13 +430,13 @@ check_conf() {
 		for v in "${modules[@]}"; do
 			if f="$(boot_file "$v")"; then
 				if [[ -f "$f" ]]; then
-					row "module" "$v  found"
+					row "module" "${v%%#*}  found"
 				else
-					row "module" "FAIL  $v  not on the ESP"
+					row "module" "FAIL  ${v%%#*}  not on the ESP"
 					bad=1
 				fi
 			else
-				row "module" "$v  not checked"
+				row "module" "${v%%#*}  not checked"
 			fi
 		done
 
@@ -458,14 +484,310 @@ check_conf() {
 }
 
 
+#    Seal
+
+
+	# Ai - the boot seal goes on once, by seal on (seal.sh); until then
+	#      BOOT_SEAL is off and the menu is written as before, with no
+	#      fingerprints in it
+	#      with it on, the firmware starts Limine only with your signature on
+	#      it, Limine reads this menu only if it matches the fingerprint
+	#      Limine carries, and starts a file only if it matches the one after
+	#      its path:   path: boot():/vmlinuz-linux#<b2sum>
+	#      a fingerprint is only written for a file something vouches for,
+	#      never for whatever is on the ESP: the ESP is not encrypted, so a
+	#      file swapped while the PC was off would be blessed by the next update
+	#      what vouches, all of it on the encrypted disk:
+	#        a kernel: the same bytes as an installed kernel package
+	#        an initramfs: mkinitcpio's hook notes each one as it builds it
+	#        a file a package put on the ESP: the package's own checksum
+	#        a snapshot copy: the same bytes as a file vouched for before
+	#        every file in the menu the moment the seal went on
+	#      a file nothing vouches for gets no fingerprint, so only its entry
+	#      is refused at start, and the run says so
+
+SEAL_DIR="$ROOT/var/lib/rebuild/seal"
+TRUSTED="$SEAL_DIR/trusted"
+KEPT="$SEAL_DIR/limine.efi"
+MADE="$SEAL_DIR/made-from"
+LIMINE_EFI="$ROOT/usr/share/limine/BOOTX64.EFI"
+LOADERS=("$BOOT/EFI/limine/limine_x64.efi" "$BOOT/EFI/BOOT/BOOTX64.EFI")
+
+
+## Paths
+
+	# Ai - a path line: indent, key, its boot():/ file, maybe a fingerprint
+	#      a $ before boot() marks a gzip file, fingerprinted as it is stored
+PATH_RE='^([[:space:]]*)([A-Za-z_]+)[[:space:]]*:[[:space:]]*([$]?boot[(][)]:/[^#[:space:]]+)(#[0-9A-Fa-f]*)?[[:space:]]*$'
+
+is_path_key() {
+	case "${1,,}" in
+		path|kernel_path|module_path|image_path|dtb_path) return 0 ;;
+	esac
+	return 1
+}
+
+target_file() {
+	local t=${1#\$}
+	printf '%s/%s' "$BOOT" "${t#boot():/}"
+}
+
+b2() { b2sum < "$1" | cut -d' ' -f1; }
+
+declare -A SUM_OF=() OK_SUMS=()
+FP=""
+REFUSED=()
+USED=()
+
+	# Ai - a file's fingerprint, worked out once per run, left in FP
+sum_of() {
+	if [[ -z "${SUM_OF[$1]:-}" ]]; then
+		SUM_OF[$1]="$(b2 "$1")"
+	fi
+	FP="${SUM_OF[$1]}"
+}
+
+
+## Vouch
+
+load_trusted() {
+	local s _ k
+	if [[ -f "$TRUSTED" ]]; then
+		while read -r s _; do
+			if [[ "$s" =~ ^[0-9a-f]{128}$ ]]; then
+				OK_SUMS[$s]=1
+			fi
+		done < "$TRUSTED"
+	fi
+	for k in "$ROOT"/usr/lib/modules/*/vmlinuz; do
+		if [[ -f "$k" ]]; then
+			sum_of "$k"
+			OK_SUMS[$FP]=1
+		fi
+	done
+	return 0
+}
+
+	# Ai - a file a package put on the ESP, the microcode for one, has to
+	#      match the checksum pacman keeps for it
+from_package() {
+	local f=$1 pkg ver mtree want have
+	pkg="$(pacman -Qqo "$f" 2> /dev/null | head -n1)" || return 1
+	[[ -n "$pkg" ]] || return 1
+	ver="$(pacman -Q "$pkg" 2> /dev/null | awk '{print $2}')" || return 1
+	mtree="/var/lib/pacman/local/$pkg-$ver/mtree"
+	[[ -f "$mtree" ]] || return 1
+	want="$(zcat "$mtree" 2> /dev/null | awk -v p="./${f#/}" '
+		$1 == p { for (i = 2; i <= NF; i++) if (sub(/^sha256digest=/, "", $i)) print $i }' || true)"
+	[[ -n "$want" ]] || return 1
+	have="$(sha256sum < "$f" | cut -d' ' -f1)"
+	[[ "$have" == "$want" ]]
+}
+
+	# Ai - leaves in FP the fingerprint to write for a boot():/ path, or
+	#      fails when its file is missing or nothing vouches for it
+vouch() {
+	local target=$1 f inner
+	f="$(target_file "$target")"
+	[[ -f "$f" ]] || return 1
+	sum_of "$f"
+	[[ -n "${OK_SUMS[$FP]:-}" ]] && return 0
+	if [[ "$TRUST_NOW" == yes ]]; then
+		OK_SUMS[$FP]=1
+		return 0
+	fi
+	if [[ "$target" == \$* ]]; then
+		inner="$(gzip -dc < "$f" 2> /dev/null | b2sum | cut -d' ' -f1 || true)"
+		if [[ -n "${OK_SUMS[$inner]:-}" ]]; then
+			OK_SUMS[$FP]=1
+			return 0
+		fi
+	fi
+	if from_package "$f"; then
+		OK_SUMS[$FP]=1
+		return 0
+	fi
+	return 1
+}
+
+
+## Write
+
+	# Ai - every path line gets a fresh fingerprint, or none when nothing
+	#      vouches for its file, an old one is never carried over
+seal_paths() {
+	local in=$1 out=$2 line pad key target
+	: > "$out"
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		if [[ "$line" =~ $PATH_RE ]] && is_path_key "${BASH_REMATCH[2]}"; then
+			pad=${BASH_REMATCH[1]} key=${BASH_REMATCH[2]} target=${BASH_REMATCH[3]}
+			if vouch "$target"; then
+				line="$pad$key: $target#$FP"
+				USED+=("$FP $target")
+			else
+				line="$pad$key: $target"
+				REFUSED+=("$target")
+			fi
+		fi
+		printf '%s\n' "$line" >> "$out"
+	done < "$in"
+	return 0
+}
+
+	# Ai - with the seal off no fingerprint is kept, so none can go stale
+unseal_paths() {
+	local in=$1 out=$2 line
+	: > "$out"
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		if [[ "$line" =~ $PATH_RE ]] && is_path_key "${BASH_REMATCH[2]}" && [[ -n "${BASH_REMATCH[4]}" ]]; then
+			line="${BASH_REMATCH[1]}${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"
+		fi
+		printf '%s\n' "$line" >> "$out"
+	done < "$in"
+	return 0
+}
+
+	# Ai - only the fingerprints the menu uses now are kept; mkinitcpio's
+	#      hook adds to the same list, under the same lock
+save_trusted() {
+	local tmp
+	install -d -m 755 "$SEAL_DIR"
+	tmp="$(mktemp "$SEAL_DIR/.trusted.XXXXXX")"
+	if (( ${#USED[@]} )); then
+		printf '%s\n' "${USED[@]}" | sort -u -k1,1 > "$tmp"
+	fi
+	if [[ -f "$TRUSTED" ]] && cmp -s "$tmp" "$TRUSTED"; then
+		rm -f "$tmp"
+	else
+		chmod 644 "$tmp"
+		mv -f "$tmp" "$TRUSTED"
+	fi
+	return 0
+}
+
+
+## Limine
+
+	# Ai - the Limine for a menu: the package's own copy, the menu's
+	#      fingerprint put in, then signed with your key
+	#      always from a fresh copy: sbctl cannot sign a Limine that already
+	#      carries a fingerprint and a signature (sbctl issue 408)
+	#      the signed copy is kept, so a run that changes nothing writes nothing
+	#      sbctl runs without its landlock sandbox: the snapshot tool's service
+	#      starts this, and its system call filter would stop sbctl's
+LOADER_NEW=""
+MADE_NEW=""
+
+make_loader() {
+	local conf=$1 want made f same=1 out
+	want="$(b2 "$conf")"
+	made="$want $(b2 "$LIMINE_EFI")"
+	if [[ -f "$KEPT" && "$(cat "$MADE" 2> /dev/null)" == "$made" ]]; then
+		for f in "${LOADERS[@]}"; do
+			cmp -s "$KEPT" "$f" || same=0
+		done
+		(( same )) && return 0
+	fi
+	cp "$LIMINE_EFI" "$WORK/fresh.efi"
+	if ! out="$(limine enroll-config --quiet "$WORK/fresh.efi" "$want" 2>&1)"; then
+		printf 'boot seal: Limine would not take the menu'\''s fingerprint\n%s\n' "$out" >&2
+		return 1
+	fi
+	if ! out="$(sbctl --disable-landlock sign -o "$WORK/signed.efi" "$WORK/fresh.efi" 2>&1)"; then
+		printf 'boot seal: sbctl could not sign Limine\n%s\n' "$out" >&2
+		return 1
+	fi
+	if ! grep -aqF "++CONFIG_B2SUM_SIGNATURE++$want" "$WORK/signed.efi"; then
+		printf 'boot seal: the signed Limine lost the menu'\''s fingerprint\n' >&2
+		return 1
+	fi
+	out="$(sbctl --disable-landlock verify "$WORK/signed.efi" 2>&1 || true)"
+	if [[ "$out" != *"is signed"* ]]; then
+		printf 'boot seal: sbctl does not find your signature on the new Limine\n%s\n' "$out" >&2
+		return 1
+	fi
+	LOADER_NEW="$WORK/signed.efi"
+	MADE_NEW="$made"
+	return 0
+}
+
+	# Ai - both copies, the boot entry's and the firmware's fallback path
+put_loader() {
+	local f
+	[[ -n "$LOADER_NEW" ]] || return 0
+	for f in "${LOADERS[@]}"; do
+		mkdir -p "$(dirname "$f")"
+		cp -f "$LOADER_NEW" "$f.new"
+		mv -f "$f.new" "$f"
+	done
+	sync
+	install -d -m 755 "$SEAL_DIR"
+	cp -f "$LOADER_NEW" "$KEPT"
+	printf '%s\n' "$MADE_NEW" > "$MADE"
+	printf 'boot seal: Limine renewed, signed with your key and carrying this menu'\''s fingerprint\n'
+	return 0
+}
+
+
+## Check
+
+	# Ai - every path carries a fingerprint that matches its file, and both
+	#      copies of Limine are the one made for this menu
+	#      reads only, so any user can run it, the report too
+seal_check() {
+	local conf=$1 line target old f n=0 bare=0 off=0 bad=0 same=1
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		if [[ "$line" =~ $PATH_RE ]] && is_path_key "${BASH_REMATCH[2]}"; then
+			target=${BASH_REMATCH[3]} old=${BASH_REMATCH[4]#\#}
+			n=$(( n + 1 ))
+			f="$(target_file "$target")"
+			if [[ -z "$old" ]]; then
+				bare=$(( bare + 1 ))
+			elif [[ ! -f "$f" ]]; then
+				off=$(( off + 1 ))
+			else
+				sum_of "$f"
+				[[ "$FP" == "$old" ]] || off=$(( off + 1 ))
+			fi
+		fi
+	done < "$conf"
+
+	if [[ -f "$KEPT" && "$(cat "$MADE" 2> /dev/null)" == "$(b2 "$conf") $(b2 "$LIMINE_EFI")" ]]; then
+		for f in "${LOADERS[@]}"; do
+			cmp -s "$KEPT" "$f" || same=0
+		done
+	else
+		same=0
+	fi
+
+	if (( bare )); then
+		row "seal" "FAIL  $bare boot file line(s) with no fingerprint, their entries are refused at start"
+		bad=1
+	fi
+	if (( off )); then
+		row "seal" "FAIL  $off boot file line(s) whose file changed, their entries are refused at start"
+		bad=1
+	fi
+	if (( ! same )); then
+		row "seal" "FAIL  Limine does not carry this menu, the next start is refused: sudo seal again"
+		bad=1
+	fi
+	if (( bad == 0 )); then
+		row "seal" "on, $n boot file lines fingerprinted, Limine signed and carrying this menu"
+	fi
+	return "$bad"
+}
+
+
 if [[ "$CHECK" == yes ]]; then
 	printf '\n'
-	if check_conf "$CONF"; then
-		printf '\n'
-		exit 0
+	RC=0
+	check_conf "$CONF" || RC=1
+	if [[ "$BOOT_SEAL" == on && -f "$CONF" ]]; then
+		seal_check "$CONF" || RC=1
 	fi
 	printf '\n'
-	exit 1
+	exit "$RC"
 fi
 
 
@@ -612,6 +934,27 @@ kernel_lines() {
 } > "$NEW"
 
 
+## Fingerprints
+
+	# Ai - with the seal on every path gets its fingerprint here, see Seal
+	#      the keys and the signing live on this PC, so never with --root
+if [[ "$BOOT_SEAL" == on ]]; then
+	if [[ -n "$ROOT" ]]; then
+		printf 'the boot seal is kept on the running system only, not with --root\n' >&2
+		exit 1
+	fi
+	for t in limine sbctl b2sum; do
+		command -v "$t" > /dev/null || { printf 'the boot seal needs %s, and it is missing\n' "$t" >&2; exit 1; }
+	done
+	[[ -f "$LIMINE_EFI" ]] || { printf 'no %s, is limine installed\n' "$LIMINE_EFI" >&2; exit 1; }
+	load_trusted
+	seal_paths "$NEW" "$WORK/sealed"
+else
+	unseal_paths "$NEW" "$WORK/sealed"
+fi
+cat "$WORK/sealed" > "$NEW"
+
+
 ## Prove
 
 	# Ai - the new file has to pass the same check, or it is not written at all
@@ -630,10 +973,21 @@ fi
 if [[ -n "$MODE_ARG$TIMEOUT_ARG" || ! -f "$SETTINGS" ]]; then
 	mkdir -p "$(dirname "$SETTINGS")"
 	printf 'BOOT_MODE=%s\nBOOT_TIMEOUT=%s\n' "$BOOT_MODE" "$BOOT_TIMEOUT" > "$SETTINGS"
+	if [[ "$BOOT_SEAL" == on ]]; then
+		printf 'BOOT_SEAL=on\n' >> "$SETTINGS"
+	fi
+fi
+
+	# Ai - with the seal on, the Limine for the new menu is made before the
+	#      menu is saved, so a menu never goes in without a Limine that
+	#      carries it; if that fails, the old menu and Limine stay as a pair
+if [[ "$BOOT_SEAL" == on ]] && ! make_loader "$NEW"; then
+	printf '\n  boot seal: nothing written, the menu and Limine stay as they were\n\n' >&2
+	exit 1
 fi
 
 if [[ -f "$CONF" ]] && cmp -s "$NEW" "$CONF"; then
-	printf 'boot menu already correct, %s shape, %s\n' "$BOOT_MODE" "$(secs "$BOOT_TIMEOUT")"
+	[[ "$QUIET" == yes ]] || printf 'boot menu already correct, %s shape, %s\n' "$BOOT_MODE" "$(secs "$BOOT_TIMEOUT")"
 else
 	[[ -f "$CONF" ]] && cp -f "$CONF" "$CONF.prev"
 	mv -f "$NEW" "$CONF"
@@ -642,7 +996,23 @@ else
 	[[ -f "$CONF.prev" ]] && printf 'previous version kept at %s.prev\n' "$CONF"
 fi
 
-printf '%s\n' "$REPORT"
+if [[ "$BOOT_SEAL" == on ]]; then
+	put_loader
+	save_trusted
+fi
+
+[[ "$QUIET" == yes ]] || printf '%s\n' "$REPORT"
+
+	# Ai - a file nothing vouches for: written with no fingerprint, so its
+	#      entry is refused at start; the run fails so the hook or stage shows it
+if (( ${#REFUSED[@]} )); then
+	printf '\n  boot seal: nothing vouches for these files, so their entries are refused at start:\n' >&2
+	printf '%s\n' "${REFUSED[@]}" | sort -u | sed 's/^/    /' >&2
+	printf '  if you did not change them, look before you go on\n' >&2
+	printf '  to build them again from the encrypted disk: sudo mkinitcpio -P,\n' >&2
+	printf '  or reinstall the kernel or microcode package\n\n' >&2
+	exit 3
+fi
 
 
 ## Watcher

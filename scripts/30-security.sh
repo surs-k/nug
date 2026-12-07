@@ -233,6 +233,9 @@ section "Chip"
 	#      the question is a zenity window, two plain buttons
 
 pac zenity
+	# Ai - chip-check reads the disk's pairing with jq; HyDE brings jq too,
+	#      but without it chip-check sees no pairing and never notices a thing
+pac jq
 
 $SUDO install -m 755 "$SCRIPTS/chip-check.sh" /usr/local/bin/chip-check
 
@@ -267,6 +270,17 @@ EOF
 run  "reload systemd"   $SUDO systemctl daemon-reload
 run  "check each start" $SUDO systemctl enable chip-check.service
 soft "first look"       $SUDO systemctl restart chip-check.service
+
+	# Ai - the hands off VM test answers the question itself, with its test
+	#      answers, the way you would at login after the seal goes on
+	#      they go in through a pipe, never as arguments
+repair_with_test_answers() {
+	printf '%s\n%s\n' "$AUTO_PASS" "$AUTO_PIN" | $SUDO /usr/local/bin/chip-check --repair
+}
+
+if auto && [[ -f /run/chip-check/shut ]]; then
+	run "pair the chip again (test VM)" repair_with_test_answers
+fi
 
 
 

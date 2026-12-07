@@ -539,12 +539,22 @@ cmd_report() {
 		printf '\nHow the disk was opened at each start\n=====================================\n\n'
 		sed 's/^/  /' "$DIR/pin.txt"
 		printf '\n'
-			# Ai - the spare passphrase at start means the chip did not open it
-		if grep -q 'SPARE PASSPHRASE' "$DIR/pin.txt"; then
+			# Ai - the spare passphrase at start means the chip did not open it,
+			#      except once in a run that turned the seal on: the seal changes
+			#      how the PC starts, the chip stays shut at the next start, and
+			#      30-security pairs it again
+		local spare sealed=0
+		spare="$(grep -c 'SPARE PASSPHRASE' "$DIR/pin.txt")"
+		if grep -aqE '\[ok\] +turn the seal on' < <(tr -d '\r' 2> /dev/null < "$DIR/serial-2.log" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'); then
+			sealed=1
+		fi
+		if (( spare == 0 )); then
+			printf '  [ok  ] the chip and PIN opened the disk at every start\n\n'
+		elif (( sealed && spare == 1 )); then
+			printf '  [ok  ] the seal went on in this run, so one start needed the spare passphrase, as expected\n\n'
+		else
 			printf '  [FAIL] the chip did not open the disk, the spare passphrase was needed\n'
 			printf '         (after several wrong PINs the chip locks for a while, a fresh run resets it)\n\n'
-		else
-			printf '  [ok  ] the chip and PIN opened the disk at every start\n\n'
 		fi
 	fi
 	cat "$DIR/report.txt"

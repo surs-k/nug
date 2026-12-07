@@ -13,11 +13,13 @@
 	#      chip-check --repair        as root: pair the chip again, reading the
 	#                                 spare passphrase, then the PIN, from input
 	#
-	#      the sign: when the chip refuses, the disk's own start step logs
-	#      "Failed to unseal secret using TPM2" and asks the spare passphrase
+	#      the sign: when the chip refuses, the disk's own start step logs one
+	#      of two lines and asks the spare passphrase: "Failed to unseal secret
+	#      using TPM2" for a cleared chip, "TPM policy does not match current
+	#      system state" for a changed start fingerprint (BIOS update, seal on)
 	#      one mistyped PIN logs "Bad password" instead, so a typo never asks
-	#      both seen in the test VM on 2026-12-02, with a cleared chip and with
-	#      one wrong PIN; a changed start fingerprint is seen at the seal steps
+	#      the first and the typo seen in the test VM on 2026-12-02, the second
+	#      on 2026-12-07 with systemd 262, after the seal went on
 	#
 	#      nothing secret is kept: the firmware version, the Secure Boot state,
 	#      and PCR 7, a public measurement of how the PC started
@@ -28,7 +30,7 @@ NOTE_DIR=/run/chip-check
 NOTE="$NOTE_DIR/shut"
 DONE="$NOTE_DIR/repaired"
 GOOD=/var/lib/rebuild/chip-last-good
-SIGN='Failed to unseal secret using TPM2'
+SIGN='Failed to unseal secret using TPM2|TPM policy does not match current system state'
 SB_VAR=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
 
 	# Ai - the system disk's name, from the start line: rd.luks.name=ID=NAME
@@ -80,7 +82,7 @@ look() {
 		return 0
 	fi
 	if journalctl -b -u "systemd-cryptsetup@$(disk_name).service" -o cat --no-pager 2> /dev/null \
-		| grep -F "$SIGN" > /dev/null; then
+		| grep -E "$SIGN" > /dev/null; then
 			# Ai - after a re-pair this start the note stays gone
 		[[ -f "$DONE" ]] || write_facts "$NOTE"
 	else

@@ -733,6 +733,8 @@ cp /usr/share/limine/BOOTX64.EFI /boot/EFI/BOOT/BOOTX64.EFI
 
 mkdir -p /etc/pacman.d/hooks
 
+	# Ai - with the boot seal on, a plain copy would not start: Limine then
+	#      only reaches the ESP signed, through limine-header-fix
 cat > /etc/pacman.d/hooks/99-limine-deploy.hook << 'HOOKEOF'
 [Trigger]
 Operation = Install
@@ -743,7 +745,7 @@ Target = limine
 [Action]
 Description = Deploying Limine to the ESP...
 When = PostTransaction
-Exec = /bin/sh -c "cp /usr/share/limine/BOOTX64.EFI /boot/EFI/limine/limine_x64.efi && cp /usr/share/limine/BOOTX64.EFI /boot/EFI/BOOT/BOOTX64.EFI"
+Exec = /bin/sh -c "grep -qs '^BOOT_SEAL=on' /etc/rebuild-boot.conf || { cp /usr/share/limine/BOOTX64.EFI /boot/EFI/limine/limine_x64.efi && cp /usr/share/limine/BOOTX64.EFI /boot/EFI/BOOT/BOOTX64.EFI; }"
 HOOKEOF
 
 

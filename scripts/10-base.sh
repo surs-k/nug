@@ -150,6 +150,7 @@ fi
 	#      the snapshot tool runs it after every save, and so does 20-desktop
 	#      after it changes the cmdline
 $SUDO install -m 755 "$SCRIPTS/limine-header-fix.sh" /usr/local/bin/limine-header-fix
+$SUDO install -m 755 "$SCRIPTS/seal.sh" /usr/local/bin/seal
 
 	# Ai - only created when missing, a choice made later with --flat or
 	#      --timeout is never overwritten by a rerun
@@ -164,6 +165,25 @@ fi
 	# Ai - also converts an older flat menu to the nested shape, and keeps
 	#      any snapshot entries already in it
 run "write boot menu" $SUDO /usr/local/bin/limine-header-fix
+
+
+## Seal
+
+	# Ai - the boot seal stays off until you turn it on by hand: sudo seal on
+	#      on your PC that is a day you choose, after the USB rescue card is
+	#      tested; the hands off VM test turns it on here, so every full test
+	#      runs sealed from here on, through every update and the restart
+	#      a VM on the plain firmware has no Secure Boot, and stays unsealed
+if auto; then
+	SETUP_MODE="$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c 2> /dev/null | tr -d ' ')"
+	if [[ "$SETUP_MODE" == 1 ]]; then
+		run "turn the seal on (test VM)" $SUDO /usr/local/bin/seal on --yes
+	elif grep -qs '^BOOT_SEAL=on$' /etc/rebuild-boot.conf; then
+		note "the seal is on"
+	else
+		note "this VM's firmware is not in setup mode, the seal stays off"
+	fi
+fi
 
 
 
@@ -322,6 +342,7 @@ check "cmdline names /@" grep -q 'rootflags=subvol=/@' /etc/kernel/cmdline
 check "fstab / by name"  fstab_root_named /etc/fstab
 check "deploy hook"      test -f /etc/pacman.d/hooks/99-limine-deploy.hook
 check "menu tool"        test -x /usr/local/bin/limine-header-fix
+check "seal command"     test -x /usr/local/bin/seal
 check "yay present"      command -v yay
 check "update helper"    test -x /usr/local/bin/rebuild-update
 check "rebuild command"  test -x /usr/local/bin/rebuild
