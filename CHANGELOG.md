@@ -24,6 +24,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Changed
 
+- A newly installed test VM gets the firmware with Secure Boot, in setup mode, ready for the seal; a VM installed before keeps its plain firmware, so its PIN still opens its disk.
 - HyDE comes from its release v26.08.21, not its newest code, and the report checks it.
 - OpenSnitch lets the system's own helpers through without asking.
 - No monitor is named in the repo; nwg-displays keeps the screen layout.

@@ -55,12 +55,22 @@ add_conn() {   # uris or autoconnect
 }
 
 virt() {
-	local dir=$REBUILD_VM_DIR code="" c s dev render="" size="${VM_SIZE:-}" uuid xml
+	local dir=$REBUILD_VM_DIR code="" c s dev render="" size="${VM_SIZE:-}" uuid xml fw=plain secure=no smm=""
 	[[ -f "$dir/system.qcow2" && -f "$dir/vars.fd" && -d "$dir/tpm" ]] \
 		|| { printf '\n  Nothing installed in %s yet. Run: dream-vm.sh install\n\n' "$dir" >&2; exit 1; }
-	for c in /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2-ovmf/x64/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
-		[[ -f "$c" ]] && { code="$c"; break; }
-	done
+		# Ai - the firmware the VM was installed with, see vm-test.sh: the seal
+		#      one adds Secure Boot, and SMM to guard its settings
+	[[ -f "$dir/firmware" ]] && fw="$(< "$dir/firmware")"
+	if [[ "$fw" == seal ]]; then
+		c=/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd
+		[[ -f "$c" ]] && code="$c"
+		secure=yes
+		smm="<smm state='on'/>"
+	else
+		for c in /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2-ovmf/x64/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
+			[[ -f "$c" ]] && { code="$c"; break; }
+		done
+	fi
 	[[ -n "$code" ]] || { printf '\n  No UEFI firmware found. On Arch:  sudo pacman -S edk2-ovmf\n\n' >&2; exit 1; }
 		# Ai - the render node of the card a screen is plugged into, named by
 		#      its place on the board, which a restart never changes; the
@@ -97,10 +107,10 @@ virt() {
   <vcpu>${VM_CPUS:-4}</vcpu>
   <os>
     <type arch='x86_64' machine='q35'>hvm</type>
-    <loader readonly='yes' type='pflash' format='raw'>$code</loader>
+    <loader readonly='yes' secure='$secure' type='pflash' format='raw'>$code</loader>
     <nvram format='raw'>$dir/vars.fd</nvram>
   </os>
-  <features><acpi/><apic/></features>
+  <features><acpi/><apic/>$smm</features>
   <cpu mode='host-passthrough'/>
   <clock offset='utc'/>
   <devices>

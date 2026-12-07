@@ -75,6 +75,21 @@ if [[ -n "$UNTIL" ]] && ! [[ "$UNTIL" =~ ^[0-9]{2}-[a-z-]+$ && -f "$SCRIPTS/$UNT
 	die "Not a stage: $UNTIL   (for example: --until 20-desktop)"
 fi
 
+	# Ai - the firmware this VM was installed with: seal, the one with Secure
+	#      Boot, starts in setup mode, ready for your keys, and every install
+	#      from 6 December 2026 on gets it; plain, without Secure Boot, stays
+	#      for a VM installed before, since its chip pairing counts the
+	#      firmware's Secure Boot state (PCR 7) and the seal one would stop
+	#      the PIN opening its disk
+if [[ -f "$DIR/firmware" ]]; then
+	FIRMWARE="$(< "$DIR/firmware")"
+elif [[ -f "$DIR/vars.fd" ]]; then
+	FIRMWARE=plain
+else
+	FIRMWARE=seal
+fi
+[[ "$FIRMWARE" == seal || "$FIRMWARE" == plain ]] || die "Unknown firmware in $DIR/firmware: $FIRMWARE"
+
 
 #    Parts
 
@@ -90,11 +105,17 @@ need_tools() {
 
 	OVMF_CODE=""
 	local c
-	for c in /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2-ovmf/x64/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
-		[[ -f "$c" ]] && { OVMF_CODE="$c"; break; }
-	done
+	if [[ "$FIRMWARE" == seal ]]; then
+		c=/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd
+		[[ -f "$c" ]] && OVMF_CODE="$c"
+		OVMF_VARS=/usr/share/edk2/x64/OVMF_VARS.4m.fd
+	else
+		for c in /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2-ovmf/x64/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
+			[[ -f "$c" ]] && { OVMF_CODE="$c"; break; }
+		done
+		OVMF_VARS="${OVMF_CODE/CODE/VARS}"
+	fi
 	[[ -n "$OVMF_CODE" ]] || die "No UEFI firmware found. On Arch:  sudo pacman -S edk2-ovmf"
-	OVMF_VARS="${OVMF_CODE/CODE/VARS}"
 	[[ -f "$OVMF_VARS" ]] || die "Firmware settings file missing: $OVMF_VARS"
 }
 
@@ -229,9 +250,13 @@ qemu_args() {
 		#      takes the first two disks by name
 	[[ -f "$DIR/backup.qcow2" ]] || qemu-img create -q -f qcow2 "$DIR/backup.qcow2" "$DISK" \
 		|| die "Could not make the backup disk."
+	local machine=q35
+		# Ai - the seal firmware keeps its settings out of the system's reach
+		#      with SMM, a locked mode of the processor, which q35 has
+	[[ "$FIRMWARE" == seal ]] && machine=q35,smm=on
 	QARGS=(
 		-name rebuild-vm-test
-		-enable-kvm -machine q35 -cpu host -smp "$CPUS" -m "$RAM"
+		-enable-kvm -machine "$machine" -cpu host -smp "$CPUS" -m "$RAM"
 		-drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE"
 		-drive "if=pflash,format=raw,file=$DIR/vars.fd"
 		-drive "file=$DIR/system.qcow2,if=virtio,discard=unmap"
@@ -244,6 +269,7 @@ qemu_args() {
 		-monitor "unix:$DIR/mon.sock,server,nowait"
 		-pidfile "$DIR/qemu.pid"
 	)
+	[[ "$FIRMWARE" == seal ]] && QARGS+=(-global "driver=cfi.pflash01,property=secure,value=on")
 		# Ai - edid off in a window, or the VM copies the window's shape, and a
 		#      tiling desktop squeezing the window into a column switched the
 		#      VM screen off, so the PIN question at start could not be seen
@@ -304,6 +330,8 @@ follow_until() {
 #    Run
 
 cmd_run() {
+		# Ai - a fresh install always takes the seal firmware
+	FIRMWARE=seal
 	need_tools
 	find_iso
 	[[ -r "$ANSWERS" ]] || die "Answers file missing: $ANSWERS"
@@ -323,6 +351,10 @@ cmd_run() {
 	qemu-img create -q -f qcow2 "$DIR/data.qcow2"   "$DISK" || die "Could not make the data disk."
 	cp "$OVMF_VARS" "$DIR/vars.fd"
 	chmod u+w "$DIR/vars.fd"
+		# Ai - the blank settings file stays beside it: copying it over vars.fd
+		#      puts the VM back in setup mode, with no keys
+	cp "$OVMF_VARS" "$DIR/vars-blank.fd"
+	printf '%s\n' "$FIRMWARE" > "$DIR/firmware"
 
 		# Ai - the ISO's own kernel is started directly, so the boot line can
 		#      carry script=, which the Arch ISO runs by itself once it is up
