@@ -669,6 +669,25 @@ fi
 
 ## Home snapshots
 
+	# Ai - the backup drive opens only for a backup, so an empty mount point
+	#      says nothing; the drive is attached when the partition named in
+	#      its crypttab line is there, which only root can read; the name is
+	#      built from the disk's id, so it is only ever tested, never printed
+backup_attached() {
+	local src
+	if systemctl is-active --quiet mnt-backup.automount 2> /dev/null; then
+		src="$(root cat /etc/crypttab 2> /dev/null | awk '$1 == "backup" { print $2; exit }')"
+		case "$src" in
+			UUID=*)     [[ -b "/dev/disk/by-uuid/${src#UUID=}" ]] ;;
+			PARTUUID=*) [[ -b "/dev/disk/by-partuuid/${src#PARTUUID=}" ]] ;;
+			/dev/*)     [[ -b "$src" ]] ;;
+			*)          return 1 ;;
+		esac
+	else
+		mountpoint -q /mnt/backup 2> /dev/null
+	fi
+}
+
 if have btrbk; then
 	if systemctl is-enabled --quiet btrbk.timer 2>/dev/null; then
 		line ok "Home snapshots run on a schedule" "" "systemctl list-timers btrbk.timer"
@@ -678,7 +697,7 @@ if have btrbk; then
 	if (( ROOT_OK )); then
 		CONFB="$(root cat /etc/btrbk/btrbk.conf 2>/dev/null || true)"
 		if grep -qE '^\s*target\s' <<< "$CONFB"; then
-			if mountpoint -q /mnt/backup 2>/dev/null; then
+			if backup_attached; then
 				line ok "Home is also copied to a second disk, and that disk is attached" "a dead home disk does not take your files with it" "sudo btrbk list latest"
 			else
 				line bad "Home copies go to a second disk, but that disk is not attached now" "no new copies are being made" "findmnt /mnt/backup"
@@ -720,6 +739,40 @@ if have systemd-analyze; then
 		while IFS= read -r l; do printf '            %s\n' "$l" | tee -a "$OUT"; done <<< "$SLOW"
 		printf '          %scheck systemd-analyze blame%s\n' "$D" "$O"
 	fi
+fi
+
+	# Ai - how long a disk's unlock unit took this start, in seconds, from
+	#      systemd's own clock; empty when it did not run at start
+unlock_secs() {
+	local a b
+	a="$(systemctl show -p InactiveExitTimestampMonotonic --value "$1" 2> /dev/null)"
+	b="$(systemctl show -p ActiveEnterTimestampMonotonic --value "$1" 2> /dev/null)"
+	[[ "$a" =~ ^[0-9]+$ && "$b" =~ ^[0-9]+$ ]] || return 0
+	(( a > 0 && b >= a )) || return 0
+	awk -v a="$a" -v b="$b" 'BEGIN { printf "%.1f", (b - a) / 1000000 }'
+}
+
+	# Ai - step 8 of the plan: a key file's slot with the light lock, tried
+	#      first, opens in well under a second; the slow lock took 5.9 s for
+	#      the data disk on your PC in December 2026, and the start waited
+T_DATA="$(unlock_secs systemd-cryptsetup@cryptdata.service)"
+if [[ -n "$T_DATA" ]]; then
+	if awk -v t="$T_DATA" 'BEGIN { exit !(t < 1) }'; then
+		line ok "The data disk opened in $T_DATA s at start" "" "systemd-analyze blame"
+	else
+		line look "The data disk took $T_DATA s to open at start" \
+			"the start waits for it; its key file is under the slow lock, or tried after the passphrase's slot" \
+			"sudo cryptsetup luksDump <data partition>   (the key file's slot: pbkdf2, preferred)"
+	fi
+fi
+
+if systemctl is-active --quiet mnt-backup.automount 2> /dev/null; then
+	line ok "The backup drive stays locked until a backup reaches for it" \
+		"it locks again after 10 idle minutes" "systemctl status mnt-backup.automount"
+elif systemctl is-active --quiet systemd-cryptsetup@backup.service 2> /dev/null; then
+	T_BKP="$(unlock_secs systemd-cryptsetup@backup.service)"
+	line look "The backup drive opens at every start${T_BKP:+ ($T_BKP s)} and stays open" \
+		"it only needs to open for a backup" "systemctl status systemd-cryptsetup@backup.service"
 fi
 
 

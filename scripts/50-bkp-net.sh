@@ -471,38 +471,173 @@ mountpoint -q /mnt/data-root || $SUDO mount /mnt/data-root
 
 ## Drive
 
+BKEY=/etc/cryptsetup-keys.d/backup.key
+
 	# Ai - the internal backup drive, unlocked by a key file on the system
 	#      disk, which the reinstall wiped, so the stash puts it back
 	#      nofail on both lines, a missing drive never stops the PC booting
-if stashed backup/backup.key && ! $SUDO test -f /etc/cryptsetup-keys.d/backup.key; then
-	$SUDO install -D -m 600 "$STASH/backup/backup.key" /etc/cryptsetup-keys.d/backup.key
+	#      crypttab is root's alone, so it is read with sudo too
+if stashed backup/backup.key && ! $SUDO test -f "$BKEY"; then
+	$SUDO install -D -m 600 "$STASH/backup/backup.key" "$BKEY"
 		# Ai - the stashed crypttab line first, and if it is empty the drive is
 		#      found by asking each LUKS partition whether the key opens it
-	if ! grep -q '^backup ' /etc/crypttab 2>/dev/null; then
+	if ! $SUDO grep -q '^backup[[:space:]]' /etc/crypttab 2>/dev/null; then
 		$SUDO cat "$STASH/backup/crypttab" | $SUDO tee -a /etc/crypttab > /dev/null
 	fi
-	if ! grep -q '^backup ' /etc/crypttab; then
+	if ! $SUDO grep -q '^backup[[:space:]]' /etc/crypttab; then
 		for dev in $($SUDO blkid -t TYPE=crypto_LUKS -o device); do
-			$SUDO cryptsetup open --test-passphrase --key-file /etc/cryptsetup-keys.d/backup.key "$dev" 2>/dev/null || continue
-			printf 'backup UUID=%s /etc/cryptsetup-keys.d/backup.key luks,nofail\n' \
-				"$($SUDO blkid -s UUID -o value "$dev")" | $SUDO tee -a /etc/crypttab > /dev/null
+			$SUDO cryptsetup open --test-passphrase --key-file "$BKEY" "$dev" 2>/dev/null || continue
+			printf 'backup UUID=%s %s luks,nofail\n' \
+				"$($SUDO blkid -s UUID -o value "$dev")" "$BKEY" | $SUDO tee -a /etc/crypttab > /dev/null
 			break
 		done
 	fi
-	grep -q ' /mnt/backup ' /etc/fstab || $SUDO cat "$STASH/backup/fstab" | $SUDO tee -a /etc/fstab > /dev/null
+	awk '$2 == "/mnt/backup" { found = 1 } END { exit !found }' /etc/fstab \
+		|| $SUDO cat "$STASH/backup/fstab" | $SUDO tee -a /etc/fstab > /dev/null
 	$SUDO mkdir -p /mnt/backup
+fi
+
+
+## Drive lock
+
+	# Ai - the drive opens only when a backup reaches for it, and locks again
+	#      once it has sat unused for 10 minutes; it used to open at every
+	#      start, 7.9 s on your PC in December 2026, and stay open all day
+	#      its key file's slot, made long ago under the slow lock, gets the
+	#      light one in place, so opening it takes a moment, see Key slots in
+	#      00-lib
+
+	# Ai - the drive's partition, from its crypttab line, never printed,
+	#      its name is built from the disk's id
+backup_dev() {
+	local src
+	src="$($SUDO cat /etc/crypttab | awk '$1 == "backup" { print $2; exit }')"
+	case "$src" in
+		UUID=*)     printf '/dev/disk/by-uuid/%s' "${src#UUID=}" ;;
+		PARTUUID=*) printf '/dev/disk/by-partuuid/%s' "${src#PARTUUID=}" ;;
+		/dev/*)     printf '%s' "$src" ;;
+	esac
+}
+
+	# Ai - cryptsetup writes the new slot before it wipes the old one, see
+	#      cryptsetup-luksConvertKey(8), and a copy of the header is kept until
+	#      the key is seen to open the drive again; if it does not, the copy
+	#      stays where the message says, with the command that puts it back
+lighten_backup_key() {
+	local slot copy
+	slot="$(key_slot "$BDEV" "$BKEY")"
+	[[ -n "$slot" ]] || { printf 'the key file does not open the backup drive\n' >&2; return 1; }
+
+	if [[ "$(slot_lock "$BDEV" "$slot")" != pbkdf2\ * ]]; then
+		copy="/root/backup-drive-header-$(date +%Y%m%d-%H%M%S).img"
+		$SUDO cryptsetup luksHeaderBackup "$BDEV" --header-backup-file "$copy" || return 1
+
+		if ! $SUDO cryptsetup luksConvertKey --batch-mode "${LIGHT_LOCK[@]}" --key-file "$BKEY" "$BDEV"; then
+			[[ -n "$(key_slot "$BDEV" "$BKEY")" ]] && $SUDO rm -f "$copy"
+			printf 'cryptsetup would not put the light lock on, the drive opens as before\n' >&2
+			return 1
+		fi
+
+		slot="$(key_slot "$BDEV" "$BKEY")"
+		if [[ -z "$slot" ]]; then
+			printf 'the key file no longer opens the backup drive\n' >&2
+			printf 'the old header is kept in %s; to put it back:\n' "$copy" >&2
+			printf '  sudo cryptsetup luksHeaderRestore <backup partition> --header-backup-file %s\n' "$copy" >&2
+			return 1
+		fi
+		$SUDO rm -f "$copy"
+	fi
+
+	prefer_slot "$BDEV" "$slot"
+}
+
+	# Ai - a file of root's, rewritten through a copy, and only when the copy
+	#      has every line the old one had
+rewrite_root_file() {
+	local file=$1 mode=$2 prog=$3 tmp
+	tmp="$(mktemp)"
+	if ! $SUDO cat "$file" | awk "$prog" > "$tmp" \
+		|| [[ "$(wc -l < "$tmp")" != "$($SUDO cat "$file" | wc -l)" ]]; then
+		rm -f "$tmp"
+		return 1
+	fi
+	$SUDO install -m "$mode" -o root -g root "$tmp" "$file"
+	rm -f "$tmp"
+}
+
+	# Ai - noauto keeps it out of the start; the mount still opens it when a
+	#      backup reaches for it, crypttab(5) says so
+backup_noauto() {
+	# shellcheck disable=SC2016  # an awk program, its $ are awk's
+	rewrite_root_file /etc/crypttab 600 '
+		$1 == "backup" && NF >= 3 && $4 !~ /(^|,)noauto(,|$)/ {
+			$4 = ($4 == "" ? "noauto" : $4 ",noauto")
+		}
+		{ print }'
+}
+
+	# Ai - with automount, fstab's noauto changes nothing, systemd.mount(5);
+	#      the automount waits for the first touch, the idle timeout unmounts
+backup_automount() {
+	$SUDO test -f /etc/fstab.bak-automount || $SUDO cp /etc/fstab /etc/fstab.bak-automount
+	# shellcheck disable=SC2016  # an awk program, its $ are awk's
+	rewrite_root_file /etc/fstab 644 '
+		$1 !~ /^#/ && $2 == "/mnt/backup" && NF >= 4 {
+			if ($4 !~ /(^|,)x-systemd\.automount(,|$)/)  $4 = $4 ",x-systemd.automount"
+			if ($4 !~ /(^|,)x-systemd\.idle-timeout=/)    $4 = $4 ",x-systemd.idle-timeout=10min"
+		}
+		{ print }'
+}
+
+LOCK_DROPIN=/etc/systemd/system/systemd-cryptsetup@backup.service.d/lock-after-use.conf
+
+if $SUDO test -f "$BKEY" && $SUDO grep -q '^backup[[:space:]]' /etc/crypttab; then
+	BDEV="$(backup_dev)"
+
+	if [[ -b "$BDEV" ]]; then
+		if key_is_light "$BDEV" "$BKEY"; then
+			note "backup drive key already light, and tried first"
+		else
+			soft "light lock on the backup drive's key" lighten_backup_key
+		fi
+	else
+		flag "backup drive not attached, its key gets the light lock when this stage runs with it in"
+	fi
+
+	soft "drive stays shut at start"        backup_noauto
+	soft "drive opens when a backup needs it" backup_automount
+
+		# Ai - unmounting, by the idle timeout or by hand, passes a stop on to
+		#      the unlock, so the drive is locked too, systemd.unit(5)
+	$SUDO install -d "${LOCK_DROPIN%/*}"
+	$SUDO tee "$LOCK_DROPIN" > /dev/null << 'EOF'
+# rebuild: the drive locks again when it is unmounted, after 10 idle minutes
+[Unit]
+StopPropagatedFrom=mnt-backup.mount
+EOF
+
 	run "reload systemd" $SUDO systemctl daemon-reload
-		# Ai - the reload can unlock it by itself, so only a drive still locked
-		#      after the first try is reported
-	$SUDO systemctl start systemd-cryptsetup@backup.service &> /dev/null || true
-	$SUDO test -e /dev/mapper/backup \
-		|| soft "unlock backup drive" $SUDO systemctl start systemd-cryptsetup@backup.service
-	soft "mount backup drive"  $SUDO mount /mnt/backup
+
+		# Ai - a mount made the old way comes off first, an automount cannot
+		#      go on top of it; if a backup is using it, the switch happens at
+		#      the next start instead
+	if [[ "$(findmnt -n -o FSTYPE /mnt/backup 2>/dev/null | head -n1)" == btrfs ]]; then
+		soft "take off the drive's old mount" $SUDO umount /mnt/backup
+	fi
+	if [[ -z "$(findmnt -n /mnt/backup 2>/dev/null)" ]] \
+		&& systemctl is-active --quiet systemd-cryptsetup@backup.service; then
+		soft "lock the drive until a backup needs it" $SUDO systemctl stop systemd-cryptsetup@backup.service
+	fi
 
 		# Ai - with nothing mounted, btrbk would copy 250 GB onto the system
 		#      disk, an immutable folder refuses that, and the drive mounts
-		#      over it as normal
-	mountpoint -q /mnt/backup || $SUDO chattr +i /mnt/backup
+		#      over it as normal; only the bare folder, the automount would
+		#      open the drive on the first touch
+	if [[ -z "$(findmnt -n /mnt/backup 2>/dev/null)" ]]; then
+		$SUDO chattr +i /mnt/backup
+	fi
+
+	soft "watch for a backup" $SUDO systemctl start mnt-backup.automount
 fi
 
 
@@ -589,6 +724,21 @@ check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
 check "menu starts alone"  $SUDO /usr/local/bin/limine-header-fix --check
 check "no stray conf"      sh -c '! test -f /boot/EFI/limine/limine.conf'
 check "fstab / by name"    fstab_root_named /etc/fstab
+
+if $SUDO test -f "$BKEY"; then
+	BDEV="$(backup_dev)"
+	backup_shut_at_start() {
+		$SUDO cat /etc/crypttab | awk '$1 == "backup" && $4 ~ /(^|,)noauto(,|$)/ { f = 1 } END { exit !f }'
+	}
+	if [[ -b "$BDEV" ]]; then
+		check "backup key light"   key_is_light "$BDEV" "$BKEY"
+	else
+		warn  "backup key light"   false
+	fi
+	check "backup shut at start" backup_shut_at_start
+	check "backup on demand"     systemctl is-active --quiet mnt-backup.automount
+	check "backup locks after"   test -f "$LOCK_DROPIN"
+fi
 
 	# Ai - entries three slashes deep are the snapshot entries themselves
 snapshot_entries() {

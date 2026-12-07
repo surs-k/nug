@@ -112,6 +112,10 @@ export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
 #    Stages
 
+	# Ai - the blank third disk becomes a stand-in for your backup HDD, so the
+	#      backup stage puts it back and lightens its key as it does on your PC
+bash "$HERE/vm-backup-standin.sh" || say "stand-in backup drive failed, the backup stage will skip the drive"
+
 export REBUILD_AUTO=1
 
 	# Ai - run.sh restarts the VM itself where a stage needs it, and this

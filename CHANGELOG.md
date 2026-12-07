@@ -9,6 +9,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Added
 
+- A stand-in backup HDD in the VM test, made like yours, so putting the backup drive back after a reinstall is tested too.
 - The boot seal, `seal on`: your own Secure Boot keys plus Microsoft's certificates, Limine signed and carrying the boot menu's fingerprint, and a fingerprint on every boot file, so a file changed while the PC was off is refused. Hooks keep it in step after every update, new rewind point and initramfs. On the real PC it goes on by hand; the hands-off VM test turns it on itself.
 - Tests for the helpers every stage uses: 17 bats tests in `tests/`, run before each commit that changes the library or the tests, and on GitHub.
 - Checks before each commit and on GitHub after each push: ShellCheck for script mistakes, gitleaks for secrets.
@@ -25,6 +26,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Changed
 
+- The data disk and the backup HDD open in a moment: each key file's slot gets a light lock and is tried first. They took 5.9 s and 7.9 s at every start. The backup HDD now stays locked until a backup reaches for it, and locks again after 10 idle minutes.
 - A newly installed test VM gets the firmware with Secure Boot, in setup mode, ready for the seal; a VM installed before keeps its plain firmware, so its PIN still opens its disk.
 - HyDE comes from its release v26.08.21, not its newest code, and the report checks it.
 - OpenSnitch lets the system's own helpers through without asking.
@@ -38,6 +40,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Fixed
 
+- Putting the backup drive back after a reinstall read `/etc/crypttab`, which only root can read, without sudo, so it could add the drive's line twice.
 - The chip check now notices the chip staying shut after the seal goes on or a BIOS update, which today's systemd logs in other words, and 30-security installs `jq`, which the check needs, instead of counting on HyDE to bring it.
 - Ctrl+C during a step now stops its command too, and the stage summary says it was Ctrl+C.
 - Checks that could fail at random when `grep -q` read from a pipe, found by ShellCheck 0.12.0.

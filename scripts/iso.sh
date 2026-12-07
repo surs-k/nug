@@ -687,15 +687,17 @@ chmod 600 /mnt/etc/cryptsetup-keys.d/data.key
 
 keyguard
 
-run "add data disk key" cryptsetup luksAddKey --key-file "$KEYTMP" \
+	# Ai - the key file's slot gets the light lock, see Key slots in 00-lib
+run "add data disk key" cryptsetup luksAddKey "${LIGHT_LOCK[@]}" --key-file "$KEYTMP" \
 	"$DATA_PART" /mnt/etc/cryptsetup-keys.d/data.key
+
+NEW_SLOT="$(key_slot "$DATA_PART" /mnt/etc/cryptsetup-keys.d/data.key)"
 
 	# Ai - a kept disk still holds the key file of the install being replaced,
 	#      which no longer exists anywhere, and every reinstall would add one
 	#      more, so only the passphrase slot and the new key file are kept
 if [[ "$KEEP_DATA" == yes ]]; then
-	PASS_SLOT="$(cryptsetup open --test-passphrase -v --key-file "$KEYTMP" "$DATA_PART" 2>&1 | sed -n 's/^Key slot \([0-9]*\) unlocked.*/\1/p')"
-	NEW_SLOT="$(cryptsetup open --test-passphrase -v --key-file /mnt/etc/cryptsetup-keys.d/data.key "$DATA_PART" 2>&1 | sed -n 's/^Key slot \([0-9]*\) unlocked.*/\1/p')"
+	PASS_SLOT="$(key_slot "$DATA_PART" "$KEYTMP")"
 
 	if [[ -n "$PASS_SLOT" && -n "$NEW_SLOT" ]]; then
 		for slot in $(cryptsetup luksDump "$DATA_PART" | sed -n 's/^  \([0-9]*\): luks2$/\1/p'); do
@@ -705,6 +707,13 @@ if [[ "$KEEP_DATA" == yes ]]; then
 	else
 		flag "could not tell the key slots apart, old data disk keys were left in place"
 	fi
+fi
+
+	# Ai - tried before the passphrase's slow slot, so the start never waits on it
+if [[ -n "$NEW_SLOT" ]]; then
+	run "data disk key tried first" prefer_slot "$DATA_PART" "$NEW_SLOT"
+else
+	flag "could not tell which slot the data disk key is in; it opens, only slower"
 fi
 
 
@@ -920,6 +929,7 @@ check "deploy hook"      test -f /mnt/etc/pacman.d/hooks/99-limine-deploy.hook
 check "efi binary"       test -f /mnt/boot/EFI/limine/limine_x64.efi
 check "fallback binary"  test -f /mnt/boot/EFI/BOOT/BOOTX64.EFI
 check "crypttab"         grep -q cryptdata /mnt/etc/crypttab
+check "data key light"   key_is_light "$DATA_PART" /mnt/etc/cryptsetup-keys.d/data.key
 check "sudo asks admin"  grep -q '^Defaults rootpw' /mnt/etc/sudoers.d/10-wheel
 check "popups ask admin" test -f /mnt/etc/polkit-1/rules.d/49-admin-is-root.rules
 chip_has_pin() {

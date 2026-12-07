@@ -1336,6 +1336,48 @@ require_disk() {
 }
 
 
+## Key slots
+
+	# Ai - a key file is 4 KB of random bytes, far more than the disk's own
+	#      key, so the slow lock that guards a typed passphrase adds nothing to
+	#      it, cryptsetup(8) says as much, and costs seconds at every start
+	#      pbkdf2 at 1000 rounds, the lowest cryptsetup takes, opens it at once
+# shellcheck disable=SC2034  # read where this file is sourced
+LIGHT_LOCK=(--pbkdf pbkdf2 --pbkdf-force-iterations 1000)
+
+	# Ai - the slot a key file opens, from cryptsetup's own words, empty if none
+key_slot() {
+	$SUDO cryptsetup open --test-passphrase -v --key-file "$2" "$1" 2>&1 \
+		| sed -n 's/^Key slot \([0-9]*\) unlocked.*/\1/p'
+}
+
+	# Ai - the slots are tried one after another, the passphrase's first, so
+	#      a light slot alone still waits on the slow one; this marks it to be
+	#      tried before the others
+prefer_slot() {
+	$SUDO cryptsetup config --priority prefer --key-slot "$2" "$1"
+}
+
+	# Ai - a slot's lock and its turn, "pbkdf2 preferred" once both are done
+	#      read from the printed dump, the installer's live ISO has no jq
+slot_lock() {
+	$SUDO cryptsetup luksDump "$1" 2> /dev/null | awk -v s="$2" '
+		/^Keyslots:/            { in_slots = 1; next }
+		in_slots && /^[^ \t]/   { in_slots = 0 }
+		in_slots && /^  [0-9]+: / { mine = ($1 == s ":"); next }
+		mine && $1 == "PBKDF:"    { kdf = $2 }
+		mine && $1 == "Priority:" { prio = $2 }
+		END { if (kdf != "") print kdf, prio }'
+}
+
+	# Ai - true when the key file's own slot is light and tried first
+key_is_light() {
+	local slot
+	slot="$(key_slot "$1" "$2")"
+	[[ -n "$slot" && "$(slot_lock "$1" "$slot")" == "pbkdf2 preferred" ]]
+}
+
+
 
 #    Verify
 

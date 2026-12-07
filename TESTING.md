@@ -156,6 +156,8 @@ Hands-off mode gives the test VM passwordless admin rights and a service that ca
 
 A newly installed test VM also turns the boot seal on by itself, in 10-base; on your PC that is `sudo seal on`, by hand. So the restart after the desktop stage asks the spare passphrase once, which the test types, and 30-security pairs the chip again with the test answers. The report counts that one passphrase as expected; a second one is a failure.
 
+Before the first stage, the VM turns its blank third disk into a stand-in for your backup HDD, made the way that drive was: its key file's slot under the slow lock, second in line, and the lines `stash.sh` keeps. So 50-bkp-net puts the drive back as it does after a reinstall, gives its key the light lock, and makes it open only for a backup. This is `vm-backup-standin.sh`; it touches only a disk with nothing on it, and only in a VM.
+
 ## What the VM cannot show
 
 - The NVIDIA card, monitors, sound, and game performance.
