@@ -10,7 +10,7 @@ bash ~/rebuild/scripts/vm-test.sh run
 
 It builds a throwaway virtual machine with three blank disks (system, data, and a stand-in for the backup HDD), installs the whole system into it hands off, runs every stage, and prints the verify report. No root needed. Nothing outside `~/vms/test` is touched. `~/vms` is a btrfs subvolume of its own, so your home folder's snapshots and backup copies skip the VMs.
 
-A full run took 25 minutes on 6 December 2026; a slow download can stretch that, and each download has a time limit. To stop after a chosen stage, add `--until`: `--until 20-desktop` took 12 minutes. It needs an Arch install ISO; it looks in `~/Downloads` and `~/firelink/vm-storage/iso`, or pass `--iso FILE`.
+Full runs took 25 and 41 minutes on 6 December 2026; a slow download can stretch that, and each download has a time limit. To stop after a chosen stage, add `--until`: `--until 20-desktop` took 12 minutes. It needs an Arch install ISO; it looks in `~/Downloads` and `~/firelink/vm-storage/iso`, or pass `--iso FILE`.
 
 ## Then look inside
 
