@@ -851,7 +851,7 @@ install -d -o 1000 -g 1000 "/mnt/home/$USERNAME/rebuild"
 	# Ai - a kept home has the old copy, replaced whole so no stale file stays
 [[ "$KEEP_DATA" == yes ]] && rm -rf "/mnt/home/$USERNAME/rebuild" && install -d -o 1000 -g 1000 "/mnt/home/$USERNAME/rebuild"
 
-cp -r "$REPO/." "/mnt/home/$USERNAME/rebuild/"
+cp -R "$REPO/." "/mnt/home/$USERNAME/rebuild/"
 
 chown -R 1000:1000 "/mnt/home/$USERNAME/rebuild"
 

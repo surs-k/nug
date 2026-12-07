@@ -731,15 +731,15 @@ limited() {
 	#      each kind of problem gets its own banner in its own colour, so the
 	#      orange block and the red block read apart at a glance
 fail_block() {
-	local colour=$1 title=$2 lines=$3
+	local colour=$1 title=$2 body=$3
 
-	[[ -n "${lines//[[:space:]]/}" ]] || return 0
+	[[ -n "${body//[[:space:]]/}" ]] || return 0
 
 	printf '\n' >&2
 	printf '%s========================================%s\n' "$colour" "$C_OFF" >&2
 	printf '%s %s%s\n' "$colour" "$title" "$C_OFF" >&2
 	printf '%s========================================%s\n\n' "$colour" "$C_OFF" >&2
-	printf '%s\n' "$lines" | sed 's/^/    /' >&2
+	printf '%s\n' "$body" | sed 's/^/    /' >&2
 }
 
 show_failures() {

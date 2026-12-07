@@ -360,7 +360,7 @@ etc_to_undo() {
 			owner="$(pacman -Qqo "$path" 2>/dev/null | head -n1)"
 			if [[ -z "$owner" ]]; then
 				printf '%s\n' "$path"
-			elif pacman -Qii "$owner" 2>/dev/null | grep -qF "$path"; then
+			elif grep -qF "$path" < <(pacman -Qii "$owner" 2>/dev/null); then
 				printf '%s\n' "$path"
 			fi
 		done

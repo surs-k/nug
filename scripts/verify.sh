@@ -100,7 +100,7 @@ crypt_under() {
 	local src
 	src="$(findmnt -no SOURCE "$1" 2>/dev/null | sed 's/\[.*//')"
 	[[ -n "$src" ]] || return 2
-	lsblk -snro TYPE "$src" 2>/dev/null | grep -qx crypt
+	grep -qx crypt < <(lsblk -snro TYPE "$src" 2>/dev/null)
 }
 
 for mp in / /home; do
@@ -348,14 +348,14 @@ if (( ROOT_OK )); then
 	fi
 fi
 
-if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx input; then
+if grep -qx input < <(id -nG 2>/dev/null | tr ' ' '\n'); then
 	line look "Your account is in the input group" \
 		"every program you run can read every key you type; only game streaming setups need it" \
 		"id -nG"
 fi
 
 for g in docker libvirt; do
-	if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx "$g"; then
+	if grep -qx "$g" < <(id -nG 2>/dev/null | tr ' ' '\n'); then
 		line info "Your account is in the $g group" "that group can do almost anything root can; normal for using $g without sudo" "id -nG"
 	fi
 done
@@ -498,7 +498,7 @@ if have docker && (( ROOT_OK )) && systemctl is-active --quiet docker 2>/dev/nul
 	fi
 fi
 
-if have bluetoothctl && timeout 5 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then
+if have bluetoothctl && grep -q 'Powered: yes' < <(timeout 5 bluetoothctl show 2>/dev/null); then
 	line look "Bluetooth is switched on" "it announces this PC to anything nearby; you said you rarely use it" "bluetoothctl show"
 fi
 
@@ -572,7 +572,7 @@ PYEOF
 		WIDE_FS=""
 		while IFS= read -r a; do
 			[[ -n "$a" ]] || continue
-			if flatpak info --show-permissions "$a" 2>/dev/null | grep -E '^filesystems=' | grep -qE '(^|[=;])(host|home)(;|:|$)'; then
+			if grep -qE '(^|[=;])(host|home)(;|:|$)' < <(flatpak info --show-permissions "$a" 2>/dev/null | grep -E '^filesystems='); then
 				WIDE_FS+="$a "
 			fi
 		done <<< "$APPS"
@@ -709,7 +709,7 @@ printf '            largest five right now:\n' | tee -a "$OUT"
 ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 5 | awk '{printf "            %5d MB  %s\n", $1/1024, $2}' | tee -a "$OUT"
 printf '          %scheck ps -eo rss,comm --sort=-rss | head%s\n' "$D" "$O"
 
-if swapon --noheadings 2>/dev/null | grep -q zram; then
+if grep -q zram < <(swapon --noheadings 2>/dev/null); then
 	line ok "Compressed memory swap (zram) is on" "the PC slows down gently instead of freezing when memory fills" "swapon"
 else
 	line look "No compressed memory swap" "" "swapon"
@@ -718,7 +718,7 @@ fi
 
 ## Disk
 
-if findmnt -no OPTIONS / 2>/dev/null | grep -q 'compress'; then
+if grep -q 'compress' < <(findmnt -no OPTIONS / 2>/dev/null); then
 	line ok "Disk compression is on for the system" "saves space at almost no speed cost" "findmnt -no OPTIONS /"
 else
 	line look "Disk compression is off for the system" "" "findmnt -no OPTIONS /"
@@ -746,7 +746,7 @@ fi
 
 if (( IN_VM )); then
 	line info "Graphics: virtual machine, the real card is not tested here" "" ""
-elif lsmod 2>/dev/null | grep -q '^nvidia_drm'; then
+elif grep -q '^nvidia_drm' < <(lsmod 2>/dev/null); then
 	if grep -q 'nvidia_drm.modeset=1' /proc/cmdline; then
 		line ok "NVIDIA driver is loaded with the setting Wayland needs" "" "cat /proc/cmdline"
 	else

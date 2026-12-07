@@ -560,7 +560,7 @@ if [[ -d "$CFG" ]]; then
 
 	if [[ -d "$CFG/view_properties" ]]; then
 		mkdir -p "$HOME/.local/share/dolphin"
-		cp -r "$CFG/view_properties" "$HOME/.local/share/dolphin/"
+		cp -R "$CFG/view_properties" "$HOME/.local/share/dolphin/"
 	fi
 
 	note "dolphin settings applied"
