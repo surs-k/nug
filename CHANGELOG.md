@@ -1,0 +1,46 @@
+# Changelog
+
+What changed, newest first, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A tag marks the end of each slice of the plan; until the first one, everything is under Unreleased.
+
+
+## Unreleased
+
+Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to the first boot, passed in a virtual machine on 29 November) and Groundwork. It becomes `slice-2` when slice 2 ends.
+
+### Added
+
+- Tests for the helpers every stage uses: 17 bats tests in `tests/`, run before each commit that changes the library or the tests, and on GitHub.
+- Checks before each commit and on GitHub after each push: ShellCheck for script mistakes, gitleaks for secrets.
+- A time limit and three tries for every download and AUR build; a download that stops moving for a minute is cut off.
+- `vm-test.sh run --until STAGE`, to stop a test after a chosen stage.
+- Chip-and-PIN unlock for the encrypted system disk, a separate admin password, and a spare kernel.
+- A question to re-pair the chip after a start where it stayed shut.
+- Checks of the rewind points in the boot menu, the Limine rewind add-on pinned, and Pika Backup.
+- A hands-off virtual machine test (`vm-test.sh`), a first-boot test, and an everyday virtual machine.
+- A verify report, `rebuild verify`, of what works and what does not.
+- Extra desktops beside HyDE, and `desktop try`, `back` and `keep` for Hyprland setups like HyDE.
+- A connection watcher, a firewall window, and an editable Flatpak list.
+- The plan, the machine snapshot, the README and this change log.
+
+### Changed
+
+- HyDE comes from its release v26.08.21, not its newest code, and the report checks it.
+- OpenSnitch lets the system's own helpers through without asking.
+- No monitor is named in the repo; nwg-displays keeps the screen layout.
+- The git history was rewritten on 6 December 2026, so every commit ID changed; a copy cloned before then needs a fresh clone.
+- GitHub shows the `installer` branch by default.
+
+### Removed
+
+- VSCodium, from the user apps.
+
+### Fixed
+
+- Ctrl+C during a step now stops its command too, and the stage summary says it was Ctrl+C.
+- Checks that could fail at random when `grep -q` read from a pipe, found by ShellCheck 0.12.0.
+- HyDE's Cantarell font comes from Arch's repo, since GNOME's server refused HyDE's download, and HyDE's installer gets three tries.
+
+
+## Before 16 November 2026
+
+The installer from the Arch ISO (`iso.sh`) and its numbered stages: base system, HyDE desktop, Mullvad VPN and firewall, virtual machines, snapshots and backups, apps, Docker services, remote play with Sunshine, Tailscale, and a health check. Written from 25 August to 1 October 2026; the commits hold the detail.

@@ -10,7 +10,7 @@ bash ~/rebuild/scripts/vm-test.sh run
 
 It builds a throwaway virtual machine with three blank disks (system, data, and a stand-in for the backup HDD), installs the whole system into it hands off, runs every stage, and prints the verify report. No root needed. Nothing outside `~/vms/test` is touched. `~/vms` is a btrfs subvolume of its own, so your home folder's snapshots and backup copies skip the VMs.
 
-It takes one to two hours, mostly downloads. It needs an Arch install ISO; it looks in `~/Downloads` and `~/firelink/vm-storage/iso`, or pass `--iso FILE`.
+A full run took 25 minutes on 6 December 2026; a slow download can stretch that, and each download has a time limit. To stop after a chosen stage, add `--until`: `--until 20-desktop` took 12 minutes. It needs an Arch install ISO; it looks in `~/Downloads` and `~/firelink/vm-storage/iso`, or pass `--iso FILE`.
 
 ## Then look inside
 
@@ -23,6 +23,7 @@ The installed system opens in a window. At start it asks the PIN, then you log i
 | Command | Does |
 |---|---|
 | `vm-test.sh run` | Install from scratch and fetch the report |
+| `vm-test.sh run --until 20-desktop` | Same, but stop after that stage |
 | `vm-test.sh run --first-boot` | Install, then test only the first boot: chip and PIN (one wrong PIN first), spare kernel, PIN login, admin password |
 | `vm-test.sh run --desktops plasma,gnome` | Same, with those extra desktops |
 | `vm-test.sh open` | Start the installed VM in a window |
@@ -139,7 +140,7 @@ bash ~/rebuild/scripts/dream-vm.sh install
 bash ~/rebuild/scripts/dream-vm.sh
 ```
 
-The first installs it, one to two hours like the test. The second opens it. `dream-vm.sh stop` switches it off, and every `vm-test.sh` command works the same way on it.
+The first installs it, about as long as a full test. The second opens it. `dream-vm.sh stop` switches it off, and every `vm-test.sh` command works the same way on it.
 
 `~/vms` is a btrfs subvolume of its own with copy-on-write off. Your home folder's snapshots and backup copies skip it, and its disk files stay fast.
 
