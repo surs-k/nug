@@ -460,7 +460,8 @@ else
 
 	$SUDO cp /etc/fstab /etc/fstab.bak-btrbk
 
-	printf 'UUID=%s /mnt/data-root btrfs subvolid=5,noatime,nofail 0 0\n' "$DATA_UUID" \
+		# Ai - subvol=/ is the disk's top, id 5, by name; see Homerewind
+	printf 'UUID=%s /mnt/data-root btrfs subvol=/,noatime,nofail 0 0\n' "$DATA_UUID" \
 		| $SUDO tee -a /etc/fstab > /dev/null
 
 	run "reload systemd" $SUDO systemctl daemon-reload
@@ -704,6 +705,162 @@ soft "first home snapshot" $SUDO btrbk run
 
 
 
+#    Homerewind
+
+
+section "Homerewind"
+
+	# Ai - your home folder gets rewind points too, for modding (Cam, 8
+	#      December 2026): Btrfs Assistant makes one with a click, and brings
+	#      back one folder or the whole of home
+	#      they sit in @home-snapshots, beside @home at the data disk's top, as
+	#      the system's sit in @snapshots: bringing back all of home swaps @home
+	#      for a copy, and they stay where they are
+	#      no hourly ones, btrbk already takes one a day (Homesnaps)
+
+
+## Config
+
+if [[ -f /etc/snapper/configs/home ]]; then
+	note "home config already present"
+else
+	mountpoint -q /home/.snapshots && $SUDO umount /home/.snapshots
+		# Ai - only an empty folder is cleared for snapper, rewind points
+		#      already there are never deleted here
+	if [[ -e /home/.snapshots ]] && ! $SUDO rmdir /home/.snapshots 2> /dev/null; then
+		printf '/home/.snapshots is not empty, look at it before running this again\n' >&2
+		exit 1
+	fi
+	run "create home config" $SUDO snapper -c home create-config /home
+		# Ai - snapper makes a nested .snapshots, we want the sibling instead
+	soft "remove nested subvol" $SUDO btrfs subvolume delete /home/.snapshots
+	$SUDO mkdir -p /home/.snapshots
+fi
+
+[[ -d /mnt/data-root/@home-snapshots ]] \
+	|| run "create @home-snapshots" $SUDO btrfs subvolume create /mnt/data-root/@home-snapshots
+
+
+## Fstab
+
+if grep -Eq '^[^#]*[[:space:]]/home/\.snapshots[[:space:]]' /etc/fstab; then
+	note "/home/.snapshots already in fstab"
+else
+	DATA_UUID="$($SUDO blkid -s UUID -o value /dev/mapper/cryptdata)"
+	[[ -n "$DATA_UUID" ]] || { printf 'no cryptdata UUID\n' >&2; exit 1; }
+
+	$SUDO cp /etc/fstab /etc/fstab.bak-homerewind
+
+	printf 'UUID=%s /home/.snapshots btrfs subvol=@home-snapshots,compress=zstd:1,noatime 0 0\n' "$DATA_UUID" \
+		| $SUDO tee -a /etc/fstab > /dev/null
+
+	note "added /home/.snapshots, backup at /etc/fstab.bak-homerewind"
+fi
+
+	# Ai - every btrfs mount by name, so bringing back all of home lands and
+	#      Btrfs Assistant's warning about mounting by id goes, see fstab_by_name
+if ! fstab_all_named /etc/fstab; then
+	$SUDO cp /etc/fstab /etc/fstab.bak-byname
+	fstab_by_name /etc/fstab
+	note "btrfs mounts by name now, backup at /etc/fstab.bak-byname"
+fi
+
+run "reload systemd" $SUDO systemctl daemon-reload
+
+mountpoint -q /home/.snapshots || $SUDO mount /home/.snapshots
+
+contains "$(capture findmnt -no SOURCE /home/.snapshots)" "[/@home-snapshots]" \
+	|| { printf '/home/.snapshots is not @home-snapshots\n' >&2; exit 1; }
+
+$SUDO chmod 750 /home/.snapshots
+$SUDO chown root:wheel /home/.snapshots
+
+
+## Retention
+
+	# Ai - 40 kept, 20 while the data disk is under 20% free (Cam): above 40
+	#      the oldest go; under 20% free the oldest go, down to 20, until the
+	#      disk is 20% free again (FREE_LIMIT);
+	#      snapper's cleanup.cc runs that pass with or without quota, and
+	#      only its other pass, the snapshots' own space, needs quota, so the
+	#      daily cleanup says "quota not working", which is harmless
+	#      in the everyday VM on 8 December 2026, 17 system rewind points held
+	#      0.84 GB beyond the live system; one holds only what changes after it
+run "set home retention" $SUDO snapper -c home set-config \
+	TIMELINE_CREATE=no \
+	NUMBER_CLEANUP=yes \
+	NUMBER_LIMIT=20-40 \
+	NUMBER_LIMIT_IMPORTANT=10 \
+	FREE_LIMIT=0.2 \
+	ALLOW_GROUPS=wheel \
+	SYNC_ACL=yes
+
+
+## Window
+
+	# Ai - Btrfs Assistant finds a sibling snapshot folder by itself only for
+	#      the system's /.snapshots; home's needs a line in its Subvol-Mapping,
+	#      in the form its own file shows, or Browse/Restore leaves home out
+	#      (Cam, 8 December 2026); pacman keeps the file through updates, it is
+	#      one of the package's backup files, a new default lands as .pacnew
+BA_CONF=/etc/btrfs-assistant.conf
+DATA_FS="$(capture findmnt -no UUID /home)"
+BA_LINE="home = \"@home-snapshots,@home,$DATA_FS\""
+[[ -n "$DATA_FS" && -f "$BA_CONF" ]] \
+	|| { printf 'no data disk UUID or no %s\n' "$BA_CONF" >&2; exit 1; }
+if grep -Fqx "$BA_LINE" "$BA_CONF"; then
+	note "home already mapped in Btrfs Assistant"
+else
+	$SUDO sed -i '/^[[:space:]]*home[[:space:]]*=/d' "$BA_CONF"
+	if grep -q '^\[Subvol-Mapping\]' "$BA_CONF"; then
+		$SUDO sed -i "/^\[Subvol-Mapping\]/a $BA_LINE" "$BA_CONF"
+	else
+		printf '\n[Subvol-Mapping]\n%s\n' "$BA_LINE" | $SUDO tee -a "$BA_CONF" > /dev/null
+	fi
+	note "home's rewind points shown in Btrfs Assistant"
+fi
+
+## Rules
+
+	# Ai - a rewind point made with Btrfs Assistant's New has no cleanup rule
+	#      and would never go; rewind-rules gives each new one the number rule,
+	#      a moment after it appears and again before snapper's daily cleanup
+$SUDO install -m 755 "$SCRIPTS/rewind-rules.sh" /usr/local/bin/rewind-rules
+
+$SUDO tee /etc/systemd/system/rewind-rules.service > /dev/null << 'EOF'
+[Unit]
+Description=Give new rewind points their cleanup rule
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/usr/local/bin/rewind-rules
+EOF
+
+$SUDO tee /etc/systemd/system/rewind-rules.path > /dev/null << 'EOF'
+[Unit]
+Description=Watch for new rewind points
+
+[Path]
+PathChanged=/.snapshots
+PathChanged=/home/.snapshots
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+$SUDO mkdir -p /etc/systemd/system/snapper-cleanup.service.d
+$SUDO tee /etc/systemd/system/snapper-cleanup.service.d/rewind-rules.conf > /dev/null << 'EOF'
+[Service]
+ExecStartPre=/usr/local/bin/rewind-rules
+EOF
+
+run "reload systemd"       $SUDO systemctl daemon-reload
+run "enable rules watcher" $SUDO systemctl enable --now rewind-rules.path
+soft "rules now"           $SUDO /usr/local/bin/rewind-rules
+
+
+
 #    Verify
 
 
@@ -724,6 +881,13 @@ check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
 check "menu starts alone"  $SUDO /usr/local/bin/limine-header-fix --check
 check "no stray conf"      sh -c '! test -f /boot/EFI/limine/limine.conf'
 check "fstab / by name"    fstab_root_named /etc/fstab
+check "fstab all by name"  fstab_all_named /etc/fstab
+check "home rewind config" test -f /etc/snapper/configs/home
+check "home rewind sibling" sh -c 'findmnt -no SOURCE /home/.snapshots | grep -q "@home-snapshots"'
+check "home rewind listable" sh -c 'snapper -c home list > /dev/null'
+check "home in rewind window" grep -q '^home = "@home-snapshots,@home,' /etc/btrfs-assistant.conf
+check "rules watcher"      systemctl is-enabled --quiet rewind-rules.path
+check "rules before cleanup" test -f /etc/systemd/system/snapper-cleanup.service.d/rewind-rules.conf
 
 if $SUDO test -f "$BKEY"; then
 	BDEV="$(backup_dev)"

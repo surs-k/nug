@@ -9,6 +9,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Added
 
+- Rewind points for your whole home folder, for modding: Btrfs Assistant makes one with a click and brings back one folder or all of home. They sit beside home on the data disk, so bringing back all of home keeps them. 40 are kept, and 20 while the disk is under 20% free. Btrfs Assistant is told where home's rewind points sit, so Browse/Restore shows them.
 - Fresh copies for the everyday VM started from virt-manager: after `dream-vm.sh virt`, a watcher of your own hands it the scripts as they are at each boot, a restart from inside it included, as `dream-vm.sh` does.
 - Sound in the everyday VM: a sound card whose sound virt-manager plays on your PC, beside the PC's own. Inside the VM the card wakes PipeWire itself instead of a timer, which takes away most of the stutter without adding delay.
 - A stand-in backup HDD in the VM test, made like yours, so putting the backup drive back after a reinstall is tested too.
@@ -28,6 +29,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Changed
 
+- Rewind points you make go by themselves: Btrfs Assistant's New gave them no cleanup rule, so they were kept for ever. Each new one now gets the number rule a moment after it appears, so the system keeps its newest 10 and home its newest 20 to 40; right-click, Remove cleanup algorithm keeps one for good.
 - 1Password is a Flatpak from Flathub, where 1Password's own website is verified for it, instead of an AUR build; Super+P opens it, and the AUR build is removed once the Flatpak is in. Sandboxed, it can't reach the browser add-on, which signs in on its own.
 - The verify report's gaps follow the plan: a gap is on the plan and not built yet, no longer a wish from the old SPEC. Its copy lines check Pika's two copies, to the HDD inside and to the external drive, by age and schedule; the idle lock line shows the lock time in use and turns bad when nothing locks; the Arch-way apps line is info. Two old SPEC wishes are dropped, since Pika already covers them: a reminder when the external copy is due, and the files a backup could not read.
 - SSD trim is on: the installer lets trim through the encryption of the system and data disks, a choice each disk keeps in its own header, and btrfs hands freed space back to the SSD as it goes. Someone holding a disk can see how full it is, never what is on it. The report's trim line checks every layer instead of a weekly timer.
@@ -45,6 +47,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Fixed
 
+- Btrfs Assistant no longer warns about mounting by subvolid before a restore: every btrfs mount in fstab goes by name, and the data disk's top is `subvol=/`.
 - Closing the VM's window left the copy of the scripts being served, so a later start from virt-manager took that old copy; the server and the chip now stop with the VM.
 - The health check no longer warns that the boot menu needs fixing while the menu is only being rewritten. Snapper's cleanup and the health check both run 10 minutes after boot, and the check could read the menu in the second between its two writes. A failing boot menu check now looks again for up to 90 seconds, and for up to 15 minutes while an update runs, before it warns; the warning no longer points to a guide that was never written.
 - A fresh install now has the theme's window look: rounded corners, borders, gaps and blur. HyDE's installer skipped writing it, because without a desktop session it can't tell where Hyprland's config is, and nothing wrote it later, so the windows came out square. The install now runs HyDE's own theme switch again, told where that config is.

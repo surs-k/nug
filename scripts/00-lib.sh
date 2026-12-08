@@ -1328,6 +1328,41 @@ fstab_root_named() {
 	[[ -n "$r" ]] && ! contains "$r" "subvolid="
 }
 
+	# Ai - then every btrfs mount by name: bringing back all of home swaps
+	#      @home for a copy as a system restore swaps @, and Btrfs Assistant
+	#      warns before any restore while a line of fstab names an id
+	#      (System::isSubvolidInFstab, which looks for "subvolid" anywhere)
+	#      a line with a name drops its id; the top of a disk, id 5 alone,
+	#      becomes subvol=/, which mounts the same top (btrfs(5), subvol)
+	#      a line with another id and no name is left, and fstab_all_named
+	#      then says so
+fstab_by_name() {
+	local f=$1 old new
+	old="$(cat "$f")"
+	new="$(awk 'BEGIN { OFS = "\t" }
+		$1 !~ /^#/ && $3 == "btrfs" && $4 ~ /(^|,)subvolid=/ {
+			n = split($4, o, ",")
+			named = 0
+			for (i = 1; i <= n; i++) if (o[i] ~ /^subvol=/) named = 1
+			s = ""
+			for (i = 1; i <= n; i++) {
+				if (o[i] ~ /^subvolid=/) {
+					if (named) continue
+					if (o[i] == "subvolid=5") o[i] = "subvol=/"
+				}
+				s = (s == "") ? o[i] : s "," o[i]
+			}
+			$4 = s
+		}
+		{ print }' "$f")"
+	[[ "$new" == "$old" ]] && return 0
+	printf '%s\n' "$new" | $SUDO tee "$f" > /dev/null
+}
+
+fstab_all_named() {
+	! awk '$1 !~ /^#/ && /subvolid/ { f = 1 } END { exit !f }' "$1"
+}
+
 
 ## Require
 

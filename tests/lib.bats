@@ -310,3 +310,32 @@ stopped_sleeping() {
 	stopped_sleeping
 	listed stop 'interrupted with Ctrl+C'
 }
+
+
+#    Fstab
+
+	# Ai - every btrfs mount by name, for restores and Btrfs Assistant's check
+	#      the lines are made up, with no real disk IDs
+
+@test "fstab by name: a named line drops its id, the top becomes subvol=/" {
+	printf '%s\n' \
+		'# / was on /dev/x' \
+		'UUID=aaaa / btrfs rw,compress=zstd:1,subvolid=256,subvol=/@ 0 0' \
+		'UUID=bbbb /home btrfs rw,noatime,subvolid=257,subvol=/@home 0 0' \
+		'UUID=bbbb /mnt/data-root btrfs subvolid=5,noatime,nofail 0 0' \
+		'UUID=cccc /boot vfat rw,fmask=0022 0 2' > fstab
+	run -0 stage 'SUDO=""; fstab_by_name fstab; fstab_all_named fstab && echo "all named"'
+	shows 'all named'
+	grep -q 'compress=zstd:1,subvol=/@[[:space:]]' fstab
+	grep -q 'noatime,subvol=/@home[[:space:]]' fstab
+	grep -q 'subvol=/,noatime,nofail' fstab
+	grep -q '^# / was on /dev/x$' fstab
+	grep -q 'fmask=0022' fstab
+}
+
+@test "fstab by name: an id with no name stays, and the check says so" {
+	printf '%s\n' 'UUID=bbbb /mnt/odd btrfs subvolid=300,noatime 0 0' > fstab
+	run -0 stage 'SUDO=""; fstab_by_name fstab; fstab_all_named fstab || echo "still an id"'
+	shows 'still an id'
+	grep -q 'subvolid=300' fstab
+}
