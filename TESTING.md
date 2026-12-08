@@ -59,7 +59,7 @@ Each line carries one of these:
 | `ok` | As wanted |
 | `look` | Works, but worth your eyes or a decision |
 | `bad` | Not as wanted, and it weakens something |
-| `gap` | Wanted in `SPEC.md`, not built yet |
+| `gap` | On the plan, not built yet |
 
 Under each line: **why** it matters, and **check**, the command that shows the same thing, so nothing has to be taken on trust.
 

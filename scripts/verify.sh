@@ -35,7 +35,7 @@ head1() { printf '\n\n%s\n%s\n\n' "$1" "$(printf '%*s' "${#1}" '' | tr ' ' '=')"
 	# Ai - ok    as wanted
 	#      look  works, but worth your eyes or a decision
 	#      bad   not as wanted, and it weakens something
-	#      gap   wanted in SPEC.md, not built yet
+	#      gap   on the plan (plan.html), not built yet
 line() {
 	local kind=$1 text=$2 why=${3:-} see=${4:-} tag col
 	case "$kind" in
@@ -147,7 +147,7 @@ fi
 case "$SB" in
 	on)  line ok "Secure Boot is on" "the firmware only starts boot files that are signed" "bootctl status" ;;
 	off) line gap "Secure Boot is off" \
-			"SPEC wants it on; without it nothing checks the boot files before the disk unlocks" \
+			"the plan turns it on with the seal, sudo seal on, once the rescue card is tested; until then nothing checks the boot files before the disk unlocks" \
 			"bootctl status" ;;
 	*)   line look "Could not read the Secure Boot state" "" "bootctl status" ;;
 esac
@@ -624,12 +624,11 @@ else
 fi
 
 NATIVE="$(pacman -Qqe 2>/dev/null | wc -l)"
+	# Ai - one info line: the Arch way has no sandbox and no clean removal,
+	#      and never will, so a gap here could never clear
 line info "$NATIVE package(s) are installed the Arch way and run with your full account rights" \
-	"this is the system itself plus apps like Steam and the browsers; they can read anything you can, and removing one leaves its settings in your home folder" \
+	"this is the system itself plus apps like Steam and the browsers; they can read anything you can, and removing one leaves its settings in your home folder; a Flatpak gets a sandbox and goes cleanly, so prefer one when adding an app (configs/flatpaks.conf)" \
 	"pacman -Qe"
-
-line gap "Apps installed the Arch way cannot be sandboxed or fully removed from a window" \
-	"only Flatpak apps get both today; prefer the Flatpak when adding an app (configs/flatpaks.conf)" ""
 
 
 
@@ -669,51 +668,142 @@ fi
 
 ## Home snapshots
 
-	# Ai - the backup drive opens only for a backup, so an empty mount point
-	#      says nothing; the drive is attached when the partition named in
-	#      its crypttab line is there, which only root can read; the name is
-	#      built from the disk's id, so it is only ever tested, never printed
-backup_attached() {
-	local src
-	if systemctl is-active --quiet mnt-backup.automount 2> /dev/null; then
-		src="$(root cat /etc/crypttab 2> /dev/null | awk '$1 == "backup" { print $2; exit }')"
-		case "$src" in
-			UUID=*)     [[ -b "/dev/disk/by-uuid/${src#UUID=}" ]] ;;
-			PARTUUID=*) [[ -b "/dev/disk/by-partuuid/${src#PARTUUID=}" ]] ;;
-			/dev/*)     [[ -b "$src" ]] ;;
-			*)          return 1 ;;
-		esac
-	else
-		mountpoint -q /mnt/backup 2> /dev/null
-	fi
-}
-
 if have btrbk; then
 	if systemctl is-enabled --quiet btrbk.timer 2>/dev/null; then
 		line ok "Home snapshots run on a schedule" "" "systemctl list-timers btrbk.timer"
 	else
 		line look "Home snapshots are set up but not scheduled" "" "systemctl is-enabled btrbk.timer"
 	fi
-	if (( ROOT_OK )); then
-		CONFB="$(root cat /etc/btrbk/btrbk.conf 2>/dev/null || true)"
-		if grep -qE '^\s*target\s' <<< "$CONFB"; then
-			if backup_attached; then
-				line ok "Home is also copied to a second disk, and that disk is attached" "a dead home disk does not take your files with it" "sudo btrbk list latest"
-			else
-				line bad "Home copies go to a second disk, but that disk is not attached now" "no new copies are being made" "findmnt /mnt/backup"
-			fi
-		else
-			line gap "Home snapshots live on the same disk as home; there is no copy on a second disk" \
-				"SPEC wants a daily copy to the internal hard drive; if the home disk dies, every snapshot dies with it" \
-				"sudo grep target /etc/btrbk/btrbk.conf"
-		fi
-	fi
 else
-	line gap "No home snapshots (btrbk is not installed)" "" "pacman -Q btrbk"
+	line bad "No home snapshots (btrbk is not installed)" \
+		"a deleted or broken file in your home has no quick way back" "pacman -Q btrbk"
 fi
 
-line gap "No monthly copy to an unplugged external drive, and no reminder when it is overdue" "SPEC wants both; not built yet" ""
-line gap "Backups do not record what they skipped" "SPEC wants each backup to list skipped items by name; not built yet" ""
+
+## Copies
+
+	# Ai - Pika Backup makes both copies of your files, as the plan says:
+	#      one to the HDD inside, under /mnt/backup, and one to the external
+	#      drive you unplug after; Pika's own files say when each copy last
+	#      finished and how often it runs, read the way Pika 0.8.4 writes
+	#      them; they also name the drives, so only the kind of copy, its
+	#      schedule and its age ever come out
+PIKA=org.gnome.World.PikaBackup
+PIKA_CONF="$HOME/.var/app/$PIKA/config/pika-backup"
+
+	# Ai - one line per kind of copy: inside or external, 1 when it has a
+	#      schedule, how often, and seconds since it last finished, -1 for
+	#      never; the freshest copy of each kind speaks for it
+pika_copies() {
+	python3 -I - "$PIKA_CONF" << 'PYEOF' 2>/dev/null
+import json, os, re, sys
+from datetime import datetime, timezone
+
+def load(name, empty):
+    try:
+        with open(os.path.join(sys.argv[1], name), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return empty
+
+def main():
+    configs = load("backup.json", [])
+    runs = load("history.json", {})
+    now = datetime.now(timezone.utc)
+    best = {}
+    for c in configs:
+        repo = c.get("repo") or {}
+        if repo.get("type") != "Local":
+            continue
+        where = os.path.join(repo.get("mount_path") or "/", repo.get("path") or "")
+        if where == "/mnt/backup" or where.startswith("/mnt/backup/"):
+            kind = "inside"
+        elif repo.get("removable"):
+            kind = "external"
+        else:
+            continue
+        plan = c.get("schedule") or {}
+        every = plan.get("frequency") or "Daily"
+        if isinstance(every, dict):
+            every = next(iter(every), "Daily")
+        if every not in ("Hourly", "Daily", "Weekly", "Monthly"):
+            every = "Daily"
+        age = -1
+        done = ((runs.get(c.get("id")) or {}).get("last_completed") or {}).get("end")
+        if done:
+            end = datetime.fromisoformat(re.sub(r"\.\d+", "", done, count=1))
+            if end.tzinfo is None:
+                end = end.astimezone()
+            age = max(0, int((now - end).total_seconds()))
+        old = best.get(kind)
+        if old is None or (age >= 0 and (old[2] < 0 or age < old[2])):
+            best[kind] = (1 if plan.get("enabled") else 0, every, age)
+    return best
+
+try:
+    for kind, (on, every, age) in sorted(main().items()):
+        print(kind, on, every, age)
+except Exception:
+    print("unreadable")
+PYEOF
+}
+
+age_words() {
+	local s=$1
+	if (( s < 3600 )); then printf '%d min' $(( s / 60 ))
+	elif (( s < 172800 )); then printf '%d h' $(( s / 3600 ))
+	else printf '%d days' $(( s / 86400 )); fi
+}
+
+	# Ai - a copy counts as late at twice its interval, two days at least
+copy_line() {
+	local where=$1 rec=$2 none=$3 fine=$4 on every age secs often late
+	if [[ -z "$rec" ]]; then
+		line look "Pika has no copy set up for $where" "$none" "open Pika Backup"
+		return
+	fi
+	read -r _ on every age <<< "$rec"
+	case "$every" in
+		Hourly)  secs=3600;    often="every hour" ;;
+		Weekly)  secs=604800;  often="weekly" ;;
+		Monthly) secs=2678400; often="monthly" ;;
+		*)       secs=86400;   often="daily" ;;
+	esac
+	late=$(( 2 * secs > 172800 ? 2 * secs : 172800 ))
+	if (( ! on )); then
+		line look "Pika's copy to $where has no schedule" \
+			"it copies only when you start it; turn its schedule on in Pika Backup" "open Pika Backup"
+	elif (( age < 0 )); then
+		line look "Pika has not finished a copy to $where yet" \
+			"nothing is safe there until one runs to the end; start one from Pika Backup" "open Pika Backup"
+	elif (( age > late )); then
+		line look "Pika's last copy to $where is $(age_words "$age") old" \
+			"it is set to copy $often; Pika Backup shows what stopped it" "open Pika Backup"
+	else
+		line ok "Pika copied your files to $where $(age_words "$age") ago" "it copies $often; $fine" "open Pika Backup"
+	fi
+}
+
+if ! have flatpak || ! flatpak info "$PIKA" > /dev/null 2>&1; then
+	line look "Pika Backup is not installed, so nothing copies your files to other drives" \
+		"the plan has it make both copies: to the HDD inside and to the external drive" \
+		"flatpak info $PIKA"
+elif ! have python3; then
+	line look "Could not read Pika's copies" "python3 is missing" "open Pika Backup"
+else
+	COPIES="$(pika_copies)"
+	if [[ "$COPIES" == unreadable ]]; then
+		line look "Could not read Pika's copies" \
+			"its files are not in the shape Pika 0.8.4 writes" "open Pika Backup"
+	else
+		copy_line "the HDD inside" "$(grep '^inside ' <<< "$COPIES")" \
+			"until it has one, a dead home disk takes your files with it; set it up once in Pika Backup" \
+			"a dead home disk does not take your files with it"
+		copy_line "the external drive" "$(grep '^external ' <<< "$COPIES")" \
+			"the copy you unplug is safe from what hits the PC itself; set it up once in Pika Backup, with the drive plugged in" \
+			"Pika reminds you when the next one is due"
+	fi
+fi
 
 
 
@@ -922,8 +1012,49 @@ else
 	line look "The desktop command is not installed yet" "" "rebuild --only 26-desktops"
 fi
 
-line gap "Your own polished desktop is not built" "the Dream draft exists but is unfinished; add it to look at with: desktop add dream" ""
-line gap "The PC does not lock by itself when idle" "SPEC wants it, never during a game or video; not built yet" ""
+line gap "Your own desktop is not built yet" "on the plan for later; HyDE is your desktop for now" "desktop"
+
+	# Ai - hypridle locks the screen once the PC is left alone; the lock time
+	#      is the shortest of its timers whose command locks, HyDE's own for
+	#      now, your own times are on the plan's Later list
+idle_lock_secs() {
+	local conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hypridle.conf"
+	[[ -r "$conf" ]] || return 0
+	awk '
+		{ sub(/#.*/, "") }
+		/^[[:space:]]*listener[[:space:]]*\{/ { inl = 1; t = 0; lk = 0; next }
+		inl && /^[[:space:]]*timeout[[:space:]]*=/ { v = $0; sub(/^[^=]*=/, "", v); t = v + 0 }
+		inl && /^[[:space:]]*on-timeout[[:space:]]*=/ { v = tolower($0); sub(/^[^=]*=/, "", v); if (v ~ /lock/ && v !~ /unlock/) lk = 1 }
+		inl && /^[[:space:]]*\}/ { if (lk && t > 0 && (min == "" || t < min)) min = t; inl = 0 }
+		END { if (min != "") print min }
+	' "$conf"
+}
+
+idle_words() {
+	local s=$1
+	if (( s % 60 )); then printf '%d idle seconds' "$s"
+	elif (( s == 60 )); then printf '1 idle minute'
+	else printf '%d idle minutes' $(( s / 60 )); fi
+}
+
+LOCK_S="$(idle_lock_secs)"
+LOCK_SEE="grep -B1 'on-timeout.*lock' ~/.config/hypr/hypridle.conf"
+if pgrep -u "$UID" -x Hyprland > /dev/null 2>&1; then
+	if ! pgrep -u "$UID" -x hypridle > /dev/null 2>&1; then
+		line bad "Nothing locks the PC when it is left alone" \
+			"hypridle is not running, so the screen stays open to anyone at the keyboard" \
+			"pgrep -a hypridle"
+	elif [[ -n "$LOCK_S" ]]; then
+		line ok "The PC locks itself after $(idle_words "$LOCK_S")" \
+			"HyDE's time for now; your own is on the plan for later" "$LOCK_SEE"
+	else
+		line bad "Nothing locks the PC when it is left alone" \
+			"hypridle runs, but none of its timers locks the screen" "$LOCK_SEE"
+	fi
+elif [[ -n "$LOCK_S" ]]; then
+	line info "Hyprland is set to lock the PC after $(idle_words "$LOCK_S")" \
+		"no Hyprland session is open now, so it was not checked running" "$LOCK_SEE"
+fi
 
 
 
@@ -932,7 +1063,7 @@ line gap "The PC does not lock by itself when idle" "SPEC wants it, never during
 
 head1 "Summary"
 
-SUM="$N_OK as wanted   $N_LOOK to look at   $N_BAD wrong   $N_GAP wanted but not built"
+SUM="$N_OK as wanted   $N_LOOK to look at   $N_BAD wrong   $N_GAP on the plan, not built yet"
 
 printf '  %s%s%s\n\n' "$G" "$SUM" "$O"
 printf '  %s\n\n' "$SUM" >> "$OUT"
