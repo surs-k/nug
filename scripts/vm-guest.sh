@@ -47,7 +47,11 @@ fi
 HOST=http://10.0.2.2:8377
 DONE=/var/lib/rebuild-vm-test.done
 
-if [[ -z "${VM_GUEST_FRESH:-}" ]] && curl -fsS --max-time 20 "$HOST/repo.tar" -o /tmp/repo.tar 2>/dev/null; then
+	# Ai - from virt-manager, dream-vm.sh opens the copy only once it sees this
+	#      boot's note, which can be under a second before the network is
+	#      ready, so a refused copy is asked for again, four times 2 seconds
+if [[ -z "${VM_GUEST_FRESH:-}" ]] && curl -fsS --max-time 20 --retry 4 --retry-connrefused --retry-delay 2 \
+	"$HOST/repo.tar" -o /tmp/repo.tar 2>/dev/null; then
 	tar -xf /tmp/repo.tar -C "$HOME/rebuild" && say "took a fresh copy of the repo from the host"
 	rm -f /tmp/repo.tar
 		# Ai - again carries a stamp, a new stamp clears the finished mark once,

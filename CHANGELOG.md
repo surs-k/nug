@@ -9,6 +9,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Added
 
+- Fresh copies for the everyday VM started from virt-manager: after `dream-vm.sh virt`, a watcher of your own hands it the scripts as they are at each boot, a restart from inside it included, as `dream-vm.sh` does.
 - Sound in the everyday VM: a sound card whose sound virt-manager plays on your PC, beside the PC's own. Inside the VM the card wakes PipeWire itself instead of a timer, which takes away most of the stutter without adding delay.
 - A stand-in backup HDD in the VM test, made like yours, so putting the backup drive back after a reinstall is tested too.
 - The boot seal, `seal on`: your own Secure Boot keys plus Microsoft's certificates, Limine signed and carrying the boot menu's fingerprint, and a fingerprint on every boot file, so a file changed while the PC was off is refused. Hooks keep it in step after every update, new rewind point and initramfs. On the real PC it goes on by hand; the hands-off VM test turns it on itself.
@@ -44,6 +45,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Fixed
 
+- Closing the VM's window left the copy of the scripts being served, so a later start from virt-manager took that old copy; the server and the chip now stop with the VM.
 - The health check no longer warns that the boot menu needs fixing while the menu is only being rewritten. Snapper's cleanup and the health check both run 10 minutes after boot, and the check could read the menu in the second between its two writes. A failing boot menu check now looks again for up to 90 seconds, and for up to 15 minutes while an update runs, before it warns; the warning no longer points to a guide that was never written.
 - A fresh install now has the theme's window look: rounded corners, borders, gaps and blur. HyDE's installer skipped writing it, because without a desktop session it can't tell where Hyprland's config is, and nothing wrote it later, so the windows came out square. The install now runs HyDE's own theme switch again, told where that config is.
 - Putting the backup drive back after a reinstall read `/etc/crypttab`, which only root can read, without sudo, so it could add the drive's line twice.

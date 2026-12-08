@@ -584,6 +584,15 @@ cmd_open() {
 	say "At start it asks the PIN: $(answer AUTO_PIN)   Log in as $(answer USERNAME) with the same PIN."
 	say "The admin password, for sudo and pop up windows: $(answer AUTO_ADMIN)"
 	qemu-system-x86_64 "${QARGS[@]}" -serial "file:$DIR/serial-open.log" -daemonize || die "The VM did not start."
+		# Ai - closing the window ends the VM, but the copy server ran on, so a
+		#      later start of the everyday VM from virt-manager took that old
+		#      copy (8 December 2026); this waits for the VM to end, then stops
+		#      the server and the chip, as vm-test.sh stop does
+	setsid -f bash -c 'while kill -0 "$(cat "$1/qemu.pid" 2> /dev/null)" 2> /dev/null; do sleep 5; done
+		for f in http tpm; do
+			[[ -f "$1/$f.pid" ]] && kill "$(cat "$1/$f.pid")" 2> /dev/null
+			rm -f "$1/$f.pid"
+		done' reap "$DIR" > /dev/null 2>&1 < /dev/null
 }
 
 cmd_shot() {

@@ -16,6 +16,9 @@
 	#                              session, to start it from there; run it
 	#                              again after the VM's firmware or your
 	#                              screen changes
+	#      dream-vm.sh serve       hand the VM a fresh copy at each boot while
+	#                              it runs from virt-manager; a watcher runs
+	#                              it, see Copy
 	#      dream-vm.sh inside CMD  run CMD inside the VM while it runs from
 	#                              virt-manager, and show what it says
 	#      any other vm-test.sh command works the same way, on this VM
@@ -23,8 +26,8 @@
 	#      never run it from both at once: the disks refuse a second user
 	#
 	#      a change you want to keep goes into the scripts; the VM takes a fresh
-	#      copy of them at every start, then  rebuild --only STAGE  inside it
-	#      applies just that stage
+	#      copy of them at every start, from here or from virt-manager, then
+	#      rebuild --only STAGE  inside it applies just that stage
 
 export REBUILD_VM_DIR="${DREAM_VM_DIR:-$HOME/vms/dream}"
 HERE="$(dirname "$(readlink -f "$0")")"
@@ -175,9 +178,117 @@ EOF
 		#      session is added beside the ones you have, once
 	add_conn uris
 	add_conn autoconnect
+	copy_watch
 	printf '\n  In virt-manager: "QEMU/KVM User session", then dream-os.\n'
 	printf '  Its screen is %s: View, Fullscreen fills yours.\n' "$size"
 	printf '  Start it there, or with:  dream-vm.sh. Never both at once.\n\n'
+}
+
+
+## Copy
+
+	# Ai - started from virt-manager, the VM gets the fresh copy too: a watcher
+	#      of your own (a systemd user unit, no admin rights) sees libvirt mark
+	#      dream-os as running and serves the copy the way vm-test.sh does,
+	#      on 127.0.0.1, so only this PC and its VMs reach it
+	#      the VM takes it as it boots, so an edit made to the scripts inside
+	#      the VM is replaced at its next boot, as with dream-vm.sh
+	#      a restart from inside the VM keeps the same machine running, so a
+	#      new boot is seen by the note the VM writes to its serial log at every
+	#      boot, and each boot gets a copy packed at that moment
+	#      the port opens only for that, until the copy is taken, five minutes
+	#      at most, and nothing is served if vm-test.sh serves already, so a
+	#      test VM never gets this copy in place of its own
+COPY_WAIT="${DREAM_COPY_WAIT:-300}"
+RUN_PID="${DREAM_VM_PIDFILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/libvirt/qemu/run/dream-os.pid}"
+
+copy_once() {
+	local www=$1
+	if (: > /dev/tcp/127.0.0.1/8377) 2> /dev/null; then
+		printf 'vm-test.sh serves already, no copy this time\n'
+		return 0
+	fi
+	mkdir -p "$www"
+	tar -C "$(dirname "$HERE")" --exclude=.git -cf "$www/repo.tar" . || return 1
+	python3 -I - "$www/repo.tar" "$RUN_PID" "$COPY_WAIT" << 'PYEOF'
+import http.server, os, sys, time
+
+tar, pidf, wait = sys.argv[1], sys.argv[2], int(sys.argv[3])
+taken = False
+
+class Copy(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        global taken
+        if self.path != "/repo.tar":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(os.path.getsize(tar)))
+        self.end_headers()
+        with open(tar, "rb") as f:
+            while chunk := f.read(1 << 16):
+                self.wfile.write(chunk)
+        taken = True
+
+    def log_message(self, *args):
+        pass
+
+server = http.server.HTTPServer(("127.0.0.1", 8377), Copy)
+server.timeout = 5
+end = time.monotonic() + wait
+while not taken and time.monotonic() < end and os.path.exists(pidf):
+    server.handle_request()
+server.server_close()
+print("the VM took the fresh copy" if taken else "the VM did not ask for the copy")
+PYEOF
+	rm -f "$www/repo.tar"
+}
+
+boots() { grep -a -c 'REBUILD VM: boot' "$REBUILD_VM_DIR/serial-virt.log" 2> /dev/null || true; }
+
+serve() {
+	local seen=-1 now
+	while [[ -f "$RUN_PID" ]]; do
+		now="$(boots)"
+		now="${now:-0}"
+			# Ai - a fresh log, the machine was started again in between
+		(( seen > now )) && seen=0
+		if (( seen < 0 || now > seen )); then
+			copy_once "$REBUILD_VM_DIR/www-virt"
+			seen="$(boots)"
+			seen="${seen:-0}"
+		fi
+		sleep 1
+	done
+}
+
+	# Ai - the watcher: systemd starts  dream-vm.sh serve  whenever libvirt's
+	#      mark for a running dream-os appears; what it did is in
+	#      journalctl --user -u dream-vm-copy
+copy_watch() {
+	local units="$HOME/.config/systemd/user"
+	mkdir -p "$units"
+	cat > "$units/dream-vm-copy.path" << 'EOF'
+[Unit]
+Description=Watch for dream-os starting from virt-manager
+
+[Path]
+PathExists=%t/libvirt/qemu/run/dream-os.pid
+
+[Install]
+WantedBy=default.target
+EOF
+	cat > "$units/dream-vm-copy.service" << EOF
+[Unit]
+Description=Hand dream-os a fresh copy of the scripts as it starts
+
+[Service]
+Environment=DREAM_VM_DIR=$REBUILD_VM_DIR
+ExecStart=$HERE/dream-vm.sh serve
+EOF
+	systemctl --user daemon-reload
+	systemctl --user enable --now dream-vm-copy.path > /dev/null 2>&1 \
+		|| printf '\n  The copy watcher did not start:  systemctl --user status dream-vm-copy.path\n' >&2
 }
 
 
@@ -222,6 +333,7 @@ case "${1:-open}" in
 	open)    shift || true; exec "$HERE/vm-test.sh" open "$@" ;;
 	install) shift; exec "$HERE/vm-test.sh" run "$@" ;;
 	virt)    virt ;;
+	serve)   serve ;;
 	inside)  shift; inside "$@" ;;
 	*)       exec "$HERE/vm-test.sh" "$@" ;;
 esac
