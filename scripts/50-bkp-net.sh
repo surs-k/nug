@@ -327,7 +327,7 @@ if [[ "$SNAPBOOT" == yes ]]; then
 	soft "enable sync watcher" $SUDO systemctl enable --now limine-snapper-sync.service
 
 		# Ai - the sync rewrote the file, so it is proven once more
-		#      if this fails, do not reboot, Guides/Bootmenu.md has the way back
+		#      if this fails, do not reboot until limine-header-fix --check passes
 	run "check boot menu" $SUDO /usr/local/bin/limine-header-fix
 fi
 

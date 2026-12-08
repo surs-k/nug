@@ -242,20 +242,54 @@ fi
 	# Ai - boot menu still starts on its own
 	#      the same check the install used, first failing reason is reported
 
+	# Ai - the menu is rewritten in two steps: limine-snapper-sync writes its
+	#      own shape, then limine-header-fix reshapes and seals it a second
+	#      later; snapper's cleanup does that 10 minutes after boot, when this
+	#      check first runs too, and in the VM on 8 December 2026 the check
+	#      read the half-done menu and warned about a seal that was fine
+	#      so a failing check looks again every 5 seconds for up to 90, the
+	#      way rewind-check waits for the sync, and for up to 15 minutes while
+	#      a package update runs, since the seal's hook renews the
+	#      fingerprints only once the update ends
+MENU_WAIT="${HEALTH_MENU_WAIT:-90}"
+MENU_WAIT_UPDATE="${HEALTH_MENU_WAIT_UPDATE:-900}"
+
+menu_check() { S="$(/usr/local/bin/limine-header-fix --check 2>&1)"; }
+
 if [[ ! -x /usr/local/bin/limine-header-fix ]]; then
 	fail "Boot menu" "limine-header-fix is gone, rerun: rebuild --only 10-base"
-elif S="$(/usr/local/bin/limine-header-fix --check 2>&1)"; then
-	pass "Boot menu"
 else
-	R=""
-	while IFS= read -r L; do
-		if has "$L" "FAIL"; then
-			R="${L#*FAIL}"
-			R="${R#"${R%%[![:space:]]*}"}"
+	MENU_OK=0
+	WAITED=0
+	while :; do
+		if menu_check; then
+			MENU_OK=1
 			break
 		fi
-	done <<< "$S"
-	fail "Boot menu" "${R:-would not start on its own}, see Guides/Bootmenu.md"
+		if (( WAITED >= MENU_WAIT )) \
+			&& { [[ ! -e /var/lib/pacman/db.lck ]] || (( WAITED >= MENU_WAIT_UPDATE )); }; then
+			break
+		fi
+		if (( WAITED == 0 && QUIET == 0 )); then
+			printf 'Boot menu looks wrong, looking again for up to %s seconds, longer while an update runs\n' "$MENU_WAIT"
+		fi
+		sleep 5
+		WAITED=$(( WAITED + 5 ))
+	done
+
+	if (( MENU_OK )); then
+		pass "Boot menu"
+	else
+		R=""
+		while IFS= read -r L; do
+			if has "$L" "FAIL"; then
+				R="${L#*FAIL}"
+				R="${R#"${R%%[![:space:]]*}"}"
+				break
+			fi
+		done <<< "$S"
+		fail "Boot menu" "${R:-would not start on its own}"
+	fi
 fi
 
 
