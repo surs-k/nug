@@ -35,7 +35,7 @@ In `plan.html`, each decision is a `<details class="dec">` card inside its layer
 
 Build exception: Fable 5.2 at high effort when a test fails for an unclear reason.
 
-**Current stage: 4. Build, slice 2: Disk and Boot in the test VM.** The steps, scripts, tests and open points are on `plan.html`, Build order, Slice 2. Slice 1 (ISO to first boot) passed in the VM on 2026-11-29: `vm-test.sh run --first-boot`. Planning finished 2026-11-29.
+**Current stage: 4. Build, slice 3: Desktop and System in the test VM.** The steps, scripts, tests and open points are on `plan.html`, Build order, Slice 3. Slice 1 (ISO to first boot) passed in the VM on 2026-11-29: `vm-test.sh run --first-boot`. Groundwork finished 2026-12-06. Slice 2 (Disk and Boot) passed in the VM on 2026-12-08, git tag `slice-2`. Planning finished 2026-11-29.
 
 Earlier history: on 2026-11-16 Cam asked for the whole OS as a testable installer, on branch `installer`: hands-off VM test (`scripts/vm-test.sh`), verify report (`rebuild verify`), and other desktops beside HyDE (`desktop`, stage `26-desktops`). Cam rejected the Dream shell draft as unpolished; it is off by default. Cam then asked to plan from scratch, one layer at a time, with pictures; that planning is `plan.html`.
 

@@ -1,11 +1,16 @@
 # Changelog
 
-What changed, newest first, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A tag marks the end of each slice of the plan; until the first one, everything is under Unreleased.
+What changed, newest first, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A git tag marks the end of each slice of the plan; the first, `slice-2`, holds everything from 16 November 2026 to the end of slice 2.
 
 
 ## Unreleased
 
-Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to the first boot, passed in a virtual machine on 29 November) and Groundwork. It becomes `slice-2` when slice 2 ends.
+Nothing yet: slice 3, Desktop and System, is next. It becomes `slice-3` when slice 3 ends.
+
+
+## slice-2, 8 December 2026
+
+Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to the first boot, passed in a virtual machine on 29 November), Groundwork (finished 6 December) and slice 2, Disk and Boot (passed in a virtual machine on 8 December).
 
 ### Added
 
