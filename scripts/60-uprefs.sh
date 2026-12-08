@@ -94,23 +94,9 @@ pac steam
 section "Aur"
 
 
-## Key
-
-OP_KEY=3FEF9748469ADBE15DA7CA80AC2D62742012EA22
-
-if gpg --list-keys "$OP_KEY" &> /dev/null; then
-	note "1password key already imported"
-else
-	run "fetch 1password key" limited download "1password key" \
-		curl -fsSL "${CURL_LIMITS[@]}" -o /tmp/1password.asc \
-		https://downloads.1password.com/linux/keys/1password.asc
-	soft "import 1password key" gpg --import /tmp/1password.asc
-fi
-
-
 ## Builds
 
-soft "1password"      limited build 1password yay -S --needed --noconfirm 1password
+	# Ai - 1password is a Flatpak now, see Flatpak below
 	# Ai - the browser is signed by the Tor Browser developers key, and they
 	#      rotate its signing subkey, so an old copy fails with unknown key
 	#      the torproject.org copy is always current, and it is refreshed every
@@ -205,6 +191,15 @@ while IFS='|' read -r fid fname _ <&9; do
 		$SUDO flatpak install -y --noninteractive flathub "$fid"
 done 9< "$FLATLIST"
 
+	# Ai - 1Password comes from Flathub, where 1Password's own website is
+	#      verified for it; sandboxed, it can't reach the browser add-on, which
+	#      signs in on its own instead, as the plan accepts (slice 3, step 7)
+	#      its Arch build goes only once the Flatpak is in, so 1Password is
+	#      never missing in between
+if flatpak info com.onepassword.OnePassword &> /dev/null && pacman -Qq 1password &> /dev/null; then
+	soft "remove 1password's Arch build" $SUDO pacman -Rns --noconfirm 1password
+fi
+
 
 ## Backups
 
@@ -281,7 +276,7 @@ cat >> "$LUA" << 'LUAEOF'
 -- rebuild binds start
 
 hl.unbind("SUPER + P")
-hl.bind("SUPER + P", hl.dsp.exec_cmd("1password"), { description = "[Rebuild] 1password" })
+hl.bind("SUPER + P", hl.dsp.exec_cmd("flatpak run com.onepassword.OnePassword"), { description = "[Rebuild] 1password" })
 
 hl.unbind("SUPER + B")
 hl.bind("SUPER + B", hl.dsp.exec_cmd("mullvad-browser"), { description = "[Rebuild] mullvad-browser" })
@@ -578,7 +573,8 @@ check "monitors once"      sh -c "test \"\$(grep -c 'rebuild monitors start' '$M
 check "layout window"      command -v nwg-displays
 check "dolphin config"     test -f "$HOME/.config/dolphinrc"
 
-warn  "1password"          command -v 1password
+warn  "1password"          flatpak info com.onepassword.OnePassword
+warn  "1password Arch gone" sh -c '! pacman -Qq 1password > /dev/null 2>&1'
 warn  "mullvad-browser"    command -v mullvad-browser
 	# Ai - only when you asked for it, a skipped install is not a problem
 if [[ "${WANT_LIBREWOLF:-yes}" == yes ]]; then
