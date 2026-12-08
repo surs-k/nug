@@ -43,6 +43,9 @@ HERE="$(dirname "$(readlink -f "$0")")"
 	#      virt-manager draws with that same card: a frame made on the other
 	#      card shows black, as tested with an NVIDIA card driving the screens
 	#      admin pop-ups need that 3D to draw at all
+	#      the VM's sound card plays through virt-manager too (spice audio), so
+	#      the VM is heard on your PC beside its own sound, while its window is
+	#      open; libvirt's formatdomain page, Sound devices and Audio backends
 	#      a private port carries the guest agent, see Agent below
 add_conn() {   # uris or autoconnect
 	local key=org.virt-manager.virt-manager.connections cur
@@ -152,6 +155,8 @@ virt() {
       <listen type='none'/>
       <gl enable='yes' rendernode='$render'/>
     </graphics>
+    <sound model='ich9'/>
+    <audio id='1' type='spice'/>
     <serial type='pty'>
       <log file='$dir/serial-virt.log' append='off'/>
       <target type='isa-serial'/>

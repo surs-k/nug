@@ -680,6 +680,26 @@ UNITEOF
 		#      what it said, over a private port, with no network and no login
 		#      dream-vm.sh inside uses it; the test still runs without it
 	soft "add guest agent" pacstrap_retry qemu-guest-agent
+
+		# Ai - the VM's sound stuttered: PipeWire wakes on a timer to refill the
+		#      sound card, and the emulated card drains in bursts, so the timer
+		#      came late and the card ran dry, 93 times in 3 minutes in the
+		#      everyday VM on 8 December 2026; woken by the card's own
+		#      interrupts instead, 5 times, with WirePlumber's usual buffer
+		#      a bigger buffer only hid it, and still ran dry at 6144, 128 ms
+		#      the rule only matches inside a VM
+	install -d /mnt/etc/wireplumber/wireplumber.conf.d
+	cat > /mnt/etc/wireplumber/wireplumber.conf.d/vm-sound.conf << 'WPEOF'
+# The VM's sound card wakes PipeWire itself, so its sound doesn't stutter
+monitor.alsa.rules = [
+  {
+    matches = [
+      { node.name = "~alsa_output.pci.*", cpu.vm.name = "~.*" }
+    ]
+    actions = { update-props = { api.alsa.disable-tsched = true } }
+  }
+]
+WPEOF
 fi
 
 

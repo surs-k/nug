@@ -9,6 +9,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Added
 
+- Sound in the everyday VM: a sound card whose sound virt-manager plays on your PC, beside the PC's own. Inside the VM the card wakes PipeWire itself instead of a timer, which takes away most of the stutter without adding delay.
 - A stand-in backup HDD in the VM test, made like yours, so putting the backup drive back after a reinstall is tested too.
 - The boot seal, `seal on`: your own Secure Boot keys plus Microsoft's certificates, Limine signed and carrying the boot menu's fingerprint, and a fingerprint on every boot file, so a file changed while the PC was off is refused. Hooks keep it in step after every update, new rewind point and initramfs. On the real PC it goes on by hand; the hands-off VM test turns it on itself.
 - Tests for the helpers every stage uses: 17 bats tests in `tests/`, run before each commit that changes the library or the tests, and on GitHub.
