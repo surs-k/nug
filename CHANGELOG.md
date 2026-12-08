@@ -42,6 +42,7 @@ Since 16 November 2026: the virtual machine test, slice 1 (from the Arch ISO to 
 
 ### Fixed
 
+- A fresh install now has the theme's window look: rounded corners, borders, gaps and blur. HyDE's installer skipped writing it, because without a desktop session it can't tell where Hyprland's config is, and nothing wrote it later, so the windows came out square. The install now runs HyDE's own theme switch again, told where that config is.
 - Putting the backup drive back after a reinstall read `/etc/crypttab`, which only root can read, without sudo, so it could add the drive's line twice.
 - The chip check now notices the chip staying shut after the seal goes on or a BIOS update, which today's systemd logs in other words, and 30-security installs `jq`, which the check needs, instead of counting on HyDE to bring it.
 - Ctrl+C during a step now stops its command too, and the stage summary says it was Ctrl+C.

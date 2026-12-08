@@ -240,6 +240,22 @@ soft "put HyDE's download list back" git -C "$HOME/HyDE" checkout -- Scripts/dot
 soft "record HyDE's release" env -C "$HOME/HyDE" Scripts/version.sh --cache
 
 
+## Look
+
+	# Ai - the theme carries the windows' look: rounded corners, 10 in
+	#      Catppuccin Mocha, plus borders, gaps and blur; HyDE's theme switch
+	#      turns it into a file Hyprland reads, but only once it knows where
+	#      Hyprland's config is, which a desktop session tells it, so at
+	#      install it skipped that and the windows came out square, as seen
+	#      in the VM on 8 December 2026; nothing writes it later
+	#      the switch runs again here for the theme already set, told the
+	#      same place the session names (uwsm's env-hyprland.d/00-hyde.sh)
+HYDE_LUA="${XDG_DATA_HOME:-$HOME/.local/share}/hypr/hyde.lua"
+THEME_LOOK="${XDG_STATE_HOME:-$HOME/.local/state}/hyde/lua_state/hypr_theme.lua"
+soft "write the theme's window look" env PATH="$HOME/.local/bin:$PATH" HYPRLAND_CONFIG="$HYDE_LUA" \
+	"$HOME/.local/lib/hyde/theme.switch.sh" -q
+
+
 ## Kept
 
 	# Ai - HyDE's installer may overwrite your Hyprland config on a kept home
@@ -402,6 +418,7 @@ check "HyDE is $HYDE_RELEASE" hyde_at_pin
 check "HyDE recorded $HYDE_RELEASE" grep -qx "HYDE_VERSION='$HYDE_RELEASE'" \
 	"${XDG_STATE_HOME:-$HOME/.local/state}/hyde/version"
 check "hyprland present"  command -v Hyprland
+warn  "theme's window look" test -s "$THEME_LOOK"
 check "firelink"          test -d "$HOME/firelink"
 check "console keymap"    grep -q "$KEYMAP" /etc/vconsole.conf
 check "lua keymap"        grep -q 'kb_variant' "$HOME/.config/hypr/hyprland.lua"
