@@ -5,7 +5,7 @@ What changed, newest first, in the form of [Keep a Changelog](https://keepachang
 
 ## Unreleased
 
-Slice 3, Desktop and System, so far. It becomes `slice-3` when slice 3 ends.
+Slice 3, System, so far. It becomes `slice-3` when slice 3 ends.
 
 ### Added
 

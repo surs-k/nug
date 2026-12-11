@@ -12,11 +12,11 @@ Cam's dream Arch Linux system and desktop, fully reproducible from the install s
 |---|---|---|
 | `STATE.md` | What is on the machine now, plus drift from the scripts | Done 2026-11-10 |
 | `SPEC.md` | What the finished system does and looks like, by layer | Older draft; decisions moved to `plan.html` 2026-11-29 |
-| `plan.html` | Every decision with its reason, picture and sources; the build order in four slices; the finish line. Published as the Dream OS Plan artifact: https://claude.ai/artifact/J6nFUUXCQ3Y1FHLYA969aK | Done 2026-11-29 |
+| `plan.html` | Every decision with its reason, picture and sources; the build order in five slices, what works first and the desktop's looks last (reordered 2026-12-10); the finish line. Published as the Dream OS Plan artifact: https://claude.ai/artifact/J6nFUUXCQ3Y1FHLYA969aK | Done 2026-11-29 |
 
 Cam's own picks, notes and questions are in the Dream OS Workbook artifact (https://claude.ai/artifact/JMMPSDyz3BYowPt1rDADip), database collection `answers`. If it and `plan.html` disagree, `plan.html` wins.
 
-In `plan.html`, each decision is a `<details class="dec">` card inside its layer `<section>`; the build steps are in the sections `#slice-1` to `#slice-4`, each step with its script and its test. When a decision or step changes, edit `plan.html` and republish it to the same artifact.
+In `plan.html`, each decision is a `<details class="dec">` card inside its layer `<section>`; the build steps are in the sections `#slice-1` to `#slice-5`, each step with its script and its test. When a decision or step changes, edit `plan.html` and republish it to the same artifact.
 
 `TESTING.md` says how to test the install in a virtual machine and how to read the verify report.
 
@@ -35,7 +35,7 @@ In `plan.html`, each decision is a `<details class="dec">` card inside its layer
 
 Build exception: Fable 5.2 at high effort when a test fails for an unclear reason.
 
-**Current stage: 4. Build, slice 3: Desktop and System in the test VM.** The steps, scripts, tests and open points are on `plan.html`, Build order, Slice 3. Slice 1 (ISO to first boot) passed in the VM on 2026-11-29: `vm-test.sh run --first-boot`. Groundwork finished 2026-12-06. Slice 2 (Disk and Boot) passed in the VM on 2026-12-08, git tag `slice-2`. Planning finished 2026-11-29.
+**Current stage: 4. Build, slice 3: System in the test VM, steps 1 and 2 done 2026-12-10.** The steps, scripts, tests and open points are on `plan.html`, Build order, Slice 3. Slice 1 (ISO to first boot) passed in the VM on 2026-11-29: `vm-test.sh run --first-boot`. Groundwork finished 2026-12-06. Slice 2 (Disk and Boot) passed in the VM on 2026-12-08, git tag `slice-2`. Planning finished 2026-11-29. On 2026-12-10 Cam reordered the road: slice 4 adds laptop remote and local AI; slice 5, Desktop and looks, comes after install day.
 
 Earlier history: on 2026-11-16 Cam asked for the whole OS as a testable installer, on branch `installer`: hands-off VM test (`scripts/vm-test.sh`), verify report (`rebuild verify`), and other desktops beside HyDE (`desktop`, stage `26-desktops`). Cam rejected the Dream shell draft as unpolished; it is off by default. Cam then asked to plan from scratch, one layer at a time, with pictures; that planning is `plan.html`.
 
