@@ -890,7 +890,26 @@ pac() {
 
 ## Aur
 
+	# Ai - the AUR only by name: configs/aur.conf lists every AUR package this
+	#      PC may have, and nothing else gets built
+	#      a NAME-debug package is made by the same build, so it counts as NAME
+AUR_LIST="${AUR_LIST:-$REPO/configs/aur.conf}"
+
+aur_listed() {
+	[[ -f "$AUR_LIST" ]] || return 1
+	awk -v n="${1%-debug}" '!/^[[:space:]]*(#|$)/ && $1 == n { f = 1 } END { exit !f }' "$AUR_LIST"
+}
+
 aur() {
+	local p
+	for p in "$@"; do
+		if ! aur_listed "$p"; then
+			WHY="$p is not on the AUR list, configs/aur.conf, so it was not built"
+			flag "$WHY"
+			return 1
+		fi
+	done
+
 	printf '\n  aur build  %s\n\n' "$*"
 	printf 'yay -S %s\n' "$*" >&3
 		# Ai - --noconfirm alone is not enough, yay still stops to ask whether

@@ -339,3 +339,55 @@ stopped_sleeping() {
 	shows 'still an id'
 	grep -q 'subvolid=300' fstab
 }
+
+
+#    AUR list
+
+
+aur_setup() {
+	export AUR_LIST="$BATS_TEST_TMPDIR/aur.conf"
+	printf '%s\n' \
+		'# AUR packages this PC may have' \
+		'' \
+		'yay-bin          installs from the AUR' \
+		'   wlogout       HyDE needs it' \
+		'# old-name       a note, not a name' > "$AUR_LIST"
+		# Ai - a stand-in yay: it writes what it was asked to build, and builds nothing
+	printf '#!/usr/bin/env bash\necho "$@" >> yay-ran\n' > bin/yay
+	chmod +x bin/yay
+}
+
+@test "aur list: a listed name and its -debug pass; notes and reasons don't count" {
+	aur_setup
+	run -0 stage 'aur_listed yay-bin && aur_listed yay-bin-debug && aur_listed wlogout && echo listed
+		aur_listed old-name || echo "note skipped"
+		aur_listed installs || echo "reason skipped"
+		aur_listed vscodium-bin || echo "other refused"'
+	shows 'listed'
+	shows 'note skipped'
+	shows 'reason skipped'
+	shows 'other refused'
+}
+
+@test "aur list: a name not on the list is refused, and yay never runs" {
+	aur_setup
+	run -0 stage 'aur yay-bin vscodium-bin || echo refused'
+	shows 'refused'
+	shows 'vscodium-bin is not on the AUR list'
+	[[ ! -e yay-ran ]]
+}
+
+@test "aur list: a listed name goes on to yay" {
+	aur_setup
+	run -0 stage 'aur yay-bin && echo built'
+	shows 'built'
+	grep -q 'yay-bin' yay-ran
+}
+
+@test "aur list: with no list file, nothing is built" {
+	aur_setup
+	rm "$AUR_LIST"
+	run -0 stage 'aur yay-bin || echo refused'
+	shows 'refused'
+	[[ ! -e yay-ran ]]
+}

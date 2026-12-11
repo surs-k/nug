@@ -395,10 +395,26 @@ if have checkupdates; then
 	fi
 fi
 
-FOREIGN="$(pacman -Qmq 2>/dev/null | wc -l)"
-line info "$FOREIGN package(s) come from outside the official Arch repos" \
-	"these are built from recipes anyone can publish; each is trust in its author" \
-	"pacman -Qm"
+	# Ai - the AUR only by name: configs/aur.conf lists every AUR package this
+	#      PC may have; NAME-debug comes from the same build, so it counts as NAME
+AUR_LIST="${AUR_LIST:-$(dirname "$(dirname "$(readlink -f "$0")")")/configs/aur.conf}"
+FOREIGN="$(pacman -Qmq 2>/dev/null)"
+if [[ ! -f "$AUR_LIST" ]]; then
+	line look "The AUR list is missing, so AUR packages can't be checked" \
+		"it lives in the rebuild folder, configs/aur.conf" "ls ~/rebuild/configs"
+else
+	OFF_LIST="$(printf '%s\n' "$FOREIGN" | sed '/^$/d; s/-debug$//' | sort -u \
+		| comm -23 - <(sed -e 's/#.*//' "$AUR_LIST" | awk 'NF {print $1}' | sort -u))"
+	if [[ -z "$OFF_LIST" ]]; then
+		line ok "Every AUR package is on the AUR list" \
+			"each is trust in its recipe's author, so only named ones come in" \
+			"pacman -Qm"
+	else
+		line look "$(wc -l <<< "$OFF_LIST") AUR package(s) not on the AUR list: $(paste -sd ' ' <<< "$OFF_LIST" | sed 's/ /, /g')" \
+			"each is trust in a stranger's recipe; remove it, or add it to configs/aur.conf with its reason" \
+			"pacman -Qm"
+	fi
+fi
 
 FAILED_UNITS="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}')"
 if [[ -z "$FAILED_UNITS" ]]; then

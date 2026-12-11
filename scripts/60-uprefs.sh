@@ -109,15 +109,17 @@ try "mullvad browser key from torproject.org" \
 	|| soft "mullvad browser key from a keyserver" \
 		gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys "$MB_KEY"
 
-soft "mullvad browser" limited build mullvad-browser-bin yay -S --needed --noconfirm mullvad-browser-bin
+soft "mullvad browser" aur mullvad-browser-bin
 
 	# Ai - AUR names move around, so each of these tries its alternates before
 	#      being recorded as a failure
+	#      only names on the AUR list, configs/aur.conf, are tried
 try_aur() {
 	local label=$1; shift
 	local pkg
 
 	for pkg in "$@"; do
+		aur_listed "$pkg" || { note "$pkg is not on the AUR list, skipped"; continue; }
 		if LIMIT_TRIES=1 try "$label via $pkg" limited build "$pkg" \
 			yay -S --needed --noconfirm --answerdiff=None \
 			--answerclean=None --answeredit=None --removemake "$pkg"; then
@@ -130,14 +132,14 @@ try_aur() {
 }
 
 if [[ "${WANT_LIBREWOLF:-yes}" == yes ]]; then
-		# Ai - librewolf is in extra now, the AUR build is the fallback
-	pac librewolf || try_aur "librewolf" librewolf-bin
+		# Ai - librewolf is in extra now; its AUR build is not on the AUR list
+	pac librewolf || flag "librewolf did not install from Arch's repo"
 fi
 
 	# Ai - unofficial repackaging of the official build
-	#      claude-desktop tracks the official Linux build, the others are
-	#      community repackaging
-try_aur "claude desktop" claude-desktop claude-desktop-bin claude-desktop-native
+	#      claude-desktop tracks the official Linux build; the community
+	#      repackagings under other names are not on the AUR list
+try_aur "claude desktop" claude-desktop
 
 
 
