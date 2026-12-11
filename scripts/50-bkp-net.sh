@@ -85,20 +85,28 @@ section "SSH"
 
 $SUDO mkdir -p /etc/ssh/sshd_config.d
 
-$SUDO tee /etc/ssh/sshd_config.d/10-harden.conf > /dev/null << 'EOF'
-PermitRootLogin no
-EOF
-
-	# Ai - a key from the laptop replaces your password for SSH logins only
+	# Ai - SSH takes keys only, from the start, your call 10 December
+	#      your PIN is also your login password; over SSH it gets the same
+	#      3 tries per 10 minutes as the login screen, which still lets
+	#      someone on the tailnet guess a short PIN slowly, and each lockout
+	#      shuts your own login screen too
 	#      the login screen and sudo on this PC keep using the password
 	#      the firewall only opens SSH on the tailnet, so with Tailscale off
-	#      nothing can reach it at all, see Guides/Network.md
+	#      nothing can reach it at all
+$SUDO tee /etc/ssh/sshd_config.d/10-harden.conf > /dev/null << 'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
+
+	# Ai - ssh-copy-id can't send the laptop's key without a password, so the
+	#      key is added here, at the PC; a .pub file is safe to copy anywhere
+[[ -d "$HOME/.ssh" ]] || mkdir -m 700 "$HOME/.ssh"
 if [[ -s "$HOME/.ssh/authorized_keys" ]]; then
-	printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' \
-		| $SUDO tee -a /etc/ssh/sshd_config.d/10-harden.conf > /dev/null
-	note "SSH takes keys only, passwords are refused"
+	note "SSH takes keys only, a laptop key is added"
 else
-	note "SSH still takes your password, no laptop key added yet"
+	note "SSH takes keys only, no laptop key added yet"
+	note "copy the laptop's .pub file here, then: cat FILE >> ~/.ssh/authorized_keys"
 fi
 
 if ! ip link show tailscale0 &> /dev/null; then
@@ -114,6 +122,9 @@ fi
 run "generate host keys" $SUDO ssh-keygen -A
 run "test sshd config"   $SUDO sshd -t
 run "enable sshd"        $SUDO systemctl enable --now sshd.service
+	# Ai - an SSH that was already running keeps its old settings until it
+	#      reloads; open SSH logins stay open
+run "reload sshd"        $SUDO systemctl reload-or-restart sshd.service
 
 
 
@@ -870,6 +881,8 @@ check "resolved active"    systemctl is-active --quiet systemd-resolved
 check "dns resolves"       resolves
 check "sshd config valid"  $SUDO sshd -t
 check "sshd active"        systemctl is-active --quiet sshd
+check "ssh keys only"      sh -c "$SUDO sshd -T | grep -qix 'passwordauthentication no'"
+check "ssh no pam typing"  sh -c "$SUDO sshd -T | grep -qix 'kbdinteractiveauthentication no'"
 check "snapper config"     test -f /etc/snapper/configs/root
 check "snapshots mounted"  mountpoint -q /.snapshots
 check "snapshots sibling"  sh -c 'findmnt -no SOURCE /.snapshots > /tmp/_s; grep -q "@snapshots" /tmp/_s'

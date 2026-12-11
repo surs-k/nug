@@ -11,6 +11,10 @@ Slice 3, Desktop and System, so far. It becomes `slice-3` when slice 3 ends.
 
 - MangoWM beside HyDE on the login screen, from Arch's repo, on hold and off by default since 10 December: `WANT_MANGO=on rebuild --only 26-desktops` adds it. It keeps its own settings: Mango's defaults, with Colemak typing, kitty on Alt+Return, and GNOME's admin pop-up, which asks the admin password and refuses the PIN. HyDE's own pop-up lost every click to the window under it in Mango.
 
+### Changed
+
+- SSH takes keys only from the start, not only once a laptop key is there. The PIN is also the login password, and over SSH it could be guessed slowly at 3 tries per 10 minutes, each lockout shutting the login screen too. The laptop's key is now added at the PC, since `ssh-copy-id` needs a password. A rerun reloads SSH, so the new settings take hold at once.
+
 
 ## slice-2, 8 December 2026
 
