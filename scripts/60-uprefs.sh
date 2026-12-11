@@ -96,20 +96,8 @@ section "Aur"
 
 ## Builds
 
-	# Ai - 1password is a Flatpak now, see Flatpak below
-	# Ai - the browser is signed by the Tor Browser developers key, and they
-	#      rotate its signing subkey, so an old copy fails with unknown key
-	#      the torproject.org copy is always current, and it is refreshed every
-	#      run, keys.openpgp.org returned an old one
-
-MB_KEY=EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
-
-try "mullvad browser key from torproject.org" \
-	gpg --auto-key-locate nodefault,wkd --locate-keys torbrowser@torproject.org \
-	|| soft "mullvad browser key from a keyserver" \
-		gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys "$MB_KEY"
-
-soft "mullvad browser" aur mullvad-browser-bin
+	# Ai - 1Password, Mullvad Browser and Prism Launcher are Flatpaks now,
+	#      see Flatpak below
 
 	# Ai - AUR names move around, so each of these tries its alternates before
 	#      being recorded as a failure
@@ -143,29 +131,6 @@ try_aur "claude desktop" claude-desktop
 
 
 
-## Search
-
-	# Ai - SearXNG goes into Mullvad Browser as a keyword bookmark, made once by
-	#      hand, see Search in Guides/Selfhost.md
-	#      v7.3 wrote a policy file for it instead, the browser never took it, so
-	#      a file of ours left in the browser's folder is removed again
-
-MB_FILES="$(pacman -Qlq mullvad-browser-bin 2>/dev/null || true)"
-
-while IFS= read -r f; do
-	case "$f" in
-		*/mullvadbrowser|*/mullvadbrowser.real)
-			MB_POL="$(dirname "$f")/distribution/policies.json"
-			if [[ -f "$MB_POL" ]] && grep -q 'SearXNG on this PC' "$MB_POL"; then
-				$SUDO rm -f "$MB_POL"
-				note "removed the unused search policy from Mullvad Browser"
-			fi
-			break ;;
-	esac
-done <<< "$MB_FILES"
-
-
-
 #    Flatpak
 
 
@@ -195,11 +160,36 @@ done 9< "$FLATLIST"
 
 	# Ai - 1Password comes from Flathub, where 1Password's own website is
 	#      verified for it; sandboxed, it can't reach the browser add-on, which
-	#      signs in on its own instead, as the plan accepts (slice 3, step 7)
+	#      signs in on its own instead, as the plan accepts (slice 3, step 4)
 	#      its Arch build goes only once the Flatpak is in, so 1Password is
 	#      never missing in between
 if flatpak info com.onepassword.OnePassword &> /dev/null && pacman -Qq 1password &> /dev/null; then
 	soft "remove 1password's Arch build" $SUDO pacman -Rns --noconfirm 1password
+fi
+
+	# Ai - Mullvad Browser from Flathub, fenced: it sees only Downloads of your
+	#      home folder (slice 3, step 4)
+	#      Mullvad doesn't publish that Flatpak itself; it packs Mullvad's own
+	#      file, checked against its fingerprint, as the AUR build did
+	#      the AUR build goes only once the Flatpak is in
+mapfile -t MB_OLD < <(pacman -Qq mullvad-browser-bin mullvad-browser-bin-debug 2>/dev/null || true)
+if flatpak info net.mullvad.MullvadBrowser &> /dev/null && (( ${#MB_OLD[@]} )); then
+	soft "remove mullvad browser's AUR build" $SUDO pacman -Rns --noconfirm "${MB_OLD[@]}"
+fi
+
+	# Ai - Prism Launcher, for Minecraft, from Flathub, where its own website
+	#      is verified for it; fenced, it sees only Downloads (slice 3, step 4)
+	#      an Arch copy keeps its instances and worlds in
+	#      ~/.local/share/PrismLauncher, the Flatpak in its own folder, so they
+	#      move over once: when no Arch copy is left to use them and the
+	#      Flatpak has none yet
+PRISM_OLD="$HOME/.local/share/PrismLauncher"
+PRISM_NEW="$HOME/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"
+if [[ -d "$PRISM_OLD" && ! -e "$PRISM_NEW" ]] \
+	&& flatpak info org.prismlauncher.PrismLauncher &> /dev/null \
+	&& ! pacman -Qq prismlauncher &> /dev/null; then
+	mkdir -p "${PRISM_NEW%/*}"
+	run "move prism launcher's worlds into its flatpak" mv "$PRISM_OLD" "$PRISM_NEW"
 fi
 
 
@@ -281,7 +271,7 @@ hl.unbind("SUPER + P")
 hl.bind("SUPER + P", hl.dsp.exec_cmd("flatpak run com.onepassword.OnePassword"), { description = "[Rebuild] 1password" })
 
 hl.unbind("SUPER + B")
-hl.bind("SUPER + B", hl.dsp.exec_cmd("mullvad-browser"), { description = "[Rebuild] mullvad-browser" })
+hl.bind("SUPER + B", hl.dsp.exec_cmd("flatpak run net.mullvad.MullvadBrowser"), { description = "[Rebuild] mullvad-browser" })
 
 hl.unbind("SUPER + V")
 hl.bind("SUPER + V", hl.dsp.exec_cmd("flatpak run io.freetubeapp.FreeTube"), { description = "[Rebuild] freetube" })
@@ -500,16 +490,13 @@ section "Defaults"
 
 ## Browser
 
-BROWSER_DESKTOP=""
+	# Ai - the Flatpak's launcher sits with Flatpak's own, not in /usr/share
+BROWSER_DESKTOP=net.mullvad.MullvadBrowser.desktop
 
-for d in mullvad-browser.desktop mullvadbrowser.desktop; do
-	[[ -f "/usr/share/applications/$d" ]] && { BROWSER_DESKTOP="$d"; break; }
-done
-
-if [[ -n "$BROWSER_DESKTOP" ]]; then
+if [[ -f "/var/lib/flatpak/exports/share/applications/$BROWSER_DESKTOP" ]]; then
 	soft "set default browser" xdg-settings set default-web-browser "$BROWSER_DESKTOP"
 else
-	flag "no mullvad-browser desktop file found, default browser unchanged"
+	flag "no Mullvad Browser launcher found, default browser unchanged"
 fi
 
 
@@ -577,7 +564,9 @@ check "dolphin config"     test -f "$HOME/.config/dolphinrc"
 
 warn  "1password"          flatpak info com.onepassword.OnePassword
 warn  "1password Arch gone" sh -c '! pacman -Qq 1password > /dev/null 2>&1'
-warn  "mullvad-browser"    command -v mullvad-browser
+warn  "mullvad browser"    flatpak info net.mullvad.MullvadBrowser
+warn  "mullvad AUR gone"   sh -c '! pacman -Qq mullvad-browser-bin > /dev/null 2>&1'
+warn  "prism launcher"     flatpak info org.prismlauncher.PrismLauncher
 	# Ai - only when you asked for it, a skipped install is not a problem
 if [[ "${WANT_LIBREWOLF:-yes}" == yes ]]; then
 	warn  "librewolf"        command -v librewolf

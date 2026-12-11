@@ -10,11 +10,13 @@ Slice 3, System, so far. It becomes `slice-3` when slice 3 ends.
 ### Added
 
 - MangoWM beside HyDE on the login screen, from Arch's repo, on hold and off by default since 10 December: `WANT_MANGO=on rebuild --only 26-desktops` adds it. It keeps its own settings: Mango's defaults, with Colemak typing, kitty on Alt+Return, and GNOME's admin pop-up, which asks the admin password and refuses the PIN. HyDE's own pop-up lost every click to the window under it in Mango.
-- The AUR list, `configs/aur.conf`: every AUR package the PC may have, by name, each with its reason. The installer builds only names on it, and `rebuild verify` flags any other AUR package. Four names are on it only until the step that takes them off.
+- The AUR list, `configs/aur.conf`: every AUR package the PC may have, by name, each with its reason. The installer builds only names on it, and `rebuild verify` flags any other AUR package. Two, wluma and ddcutil-service, are on it only until slice 5 takes them off.
+- Prism Launcher, for Minecraft, as a Flatpak from Flathub. Worlds from a copy installed another way move into the Flatpak once.
 
 ### Changed
 
 - SSH takes keys only from the start, not only once a laptop key is there. The PIN is also the login password, and over SSH it could be guessed slowly at 3 tries per 10 minutes, each lockout shutting the login screen too. The laptop's key is now added at the PC, since `ssh-copy-id` needs a password. A rerun reloads SSH, so the new settings take hold at once.
+- Mullvad Browser is a Flatpak from Flathub, like 1Password, instead of an AUR build. Its AUR build goes once the Flatpak is in, and the Flatpak is the default browser and Super+B. Flathub's copy is packed by the community from Mullvad's own file, checked against Mullvad's fingerprint, and isn't verified by Mullvad. Sunshine stays an AUR build, `sunshine-bin`, your call: its Flatpak may run commands outside its fence.
 
 
 ## slice-2, 8 December 2026
