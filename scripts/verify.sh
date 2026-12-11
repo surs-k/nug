@@ -525,6 +525,16 @@ fi
 
 ## Services
 
+	# Ai - search runs only while you use it, so the report never opens it;
+	#      it checks that the doorbell on 127.0.0.1:8080 listens
+if id -u selfhost > /dev/null 2>&1; then
+	if grep -q '127.0.0.1:8080' <<< "$(ss -Hltn 'sport = :8080' 2>/dev/null)"; then
+		line ok "Private search waits on 127.0.0.1:8080, under its own account, and starts when you open it" "" "ss -ltn 'sport = :8080'"
+	else
+		line bad "Private search's doorbell is not listening" "opening http://127.0.0.1:8080 will fail" "rebuild --only 70-docker"
+	fi
+fi
+
 if have docker && (( ROOT_OK )) && systemctl is-active --quiet docker 2>/dev/null; then
 	WIDE="$(root timeout 10 docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '0\.0\.0\.0:|\[::\]:' | awk '{print $1}' | tr '\n' ' ')"
 	TOTAL="$(root timeout 10 docker ps -q 2>/dev/null | wc -l)"

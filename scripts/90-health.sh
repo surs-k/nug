@@ -173,18 +173,15 @@ elif has "$WANT_ST" "invidious" || has "$WANT_ST" "all"; then
 fi
 
 
-	# Ai - searxng
+	# Ai - searxng runs only while you use it, so this never opens it, which
+	#      would start it; it checks the doorbell on 127.0.0.1:8080 listens
 
-if (( NO_RULE )); then
-	:
-
-elif ! is_up searxng; then
-	has "$WANT_ST" "searxng" && off "SearXNG" "stopped, start it with: stack up searxng"
-
-elif has "$WANT_ST" "searxng" || has "$WANT_ST" "all"; then
-	CODE="$(capture curl -s -o /dev/null -w '%{http_code}' --max-time 15 http://127.0.0.1:8080/)"
-	if [[ "$CODE" == 200 ]]; then pass "SearXNG"
-	else fail "SearXNG" "not answering, try: sudo docker restart searxng"; fi
+if has "$WANT_ST" "searxng" || has "$WANT_ST" "all"; then
+	if has "$(capture ss -Hltn 'sport = :8080')" "127.0.0.1:8080"; then
+		pass "SearXNG"
+	else
+		fail "SearXNG" "nothing listens on 127.0.0.1:8080, try: rebuild --only 70-docker"
+	fi
 fi
 
 

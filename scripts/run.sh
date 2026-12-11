@@ -88,7 +88,7 @@ declare -A ABOUT=(
 	[40-virt]="KVM and the VM network"
 	[50-bkp-net]="SSH, snapshots, backups, snapshot boot entries"
 	[60-uprefs]="apps, keybinds, monitors"
-	[70-docker]="Docker, Ollama, self hosted services"
+	[70-docker]="Self hosted services, Ollama, Docker when needed"
 	[80-remote]="Sunshine, so the laptop can drive this PC"
 	[85-connections]="windows that show and control what connects where"
 	[90-health]="health report and alerts"
@@ -273,7 +273,8 @@ pick_stacks() {
 		act_line "Available services. All of them run on this PC only,"
 		act_line "reachable from this machine and nowhere else."
 		act_line ""
-		act_line "  searxng     private search engine, replaces Google"
+		act_line "  searxng     private search engine, replaces Google;"
+		act_line "              starts when you open it, under its own account"
 		act_line "  portainer   web dashboard for managing Docker"
 		act_line "  invidious   private YouTube backend, feeds FreeTube"
 		act_line "  comfyui     AI image generation, uses your GPU"
@@ -282,8 +283,10 @@ pick_stacks() {
 		act_line "  all         every one of them"
 		act_line "  none        skip self hosting"
 		act_line ""
+		act_line "Every one but searxng runs on Docker, which runs as root."
+		act_line ""
 
-		reply="$(ask 'Which ones, comma separated' 'searxng,portainer,invidious')"
+		reply="$(ask 'Which ones, comma separated' 'searxng')"
 		reply="${reply// /}"
 
 		case "$reply" in
@@ -373,7 +376,7 @@ Nothing installs until you are through them."
 
 	if need WANT_DOCKER; then
 		gap
-		if yesno "Set up Docker and self hosted services" y; then
+		if yesno "Set up self hosted services" y; then
 			save_cfg WANT_DOCKER yes
 			act_next
 			STACKS="$(pick_stacks)"

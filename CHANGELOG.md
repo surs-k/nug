@@ -17,6 +17,11 @@ Slice 3, System, so far. It becomes `slice-3` when slice 3 ends.
 
 - SSH takes keys only from the start, not only once a laptop key is there. The PIN is also the login password, and over SSH it could be guessed slowly at 3 tries per 10 minutes, each lockout shutting the login screen too. The laptop's key is now added at the PC, since `ssh-copy-id` needs a password. A rerun reloads SSH, so the new settings take hold at once.
 - Mullvad Browser is a Flatpak from Flathub, like 1Password, instead of an AUR build. Its AUR build goes once the Flatpak is in, and the Flatpak is the default browser and Super+B. Flathub's copy is packed by the community from Mullvad's own file, checked against Mullvad's fingerprint, and isn't verified by Mullvad. Sunshine stays an AUR build, `sunshine-bin`, your call: its Flatpak may run commands outside its fence.
+- Private search runs without Docker, under its own account, selfhost, which nobody logs in to, and only while you use it: opening http://127.0.0.1:8080 starts it in about 3 seconds, and it stops after 15 idle minutes. It updates itself daily at 4:30 and goes back to the version before if a new one fails its health check. Its downloads sit outside the rewind points. Docker is installed only for a service that still needs it: Invidious, Jellyfin, ComfyUI or Portainer.
+
+### Removed
+
+- The Docker setup for private search, and its Valkey, which search never used.
 
 
 ## slice-2, 8 December 2026
