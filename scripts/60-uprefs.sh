@@ -59,7 +59,8 @@ pac signal-desktop obsidian dolphin flatpak curl pciutils xdg-utils xorg-xrandr 
 ## Keyring
 
 	# Ai - 1password and claude desktop both refuse to start without a secret
-	#      service, this supplies one without touching pam
+	#      service, this supplies one; the Login section opens it with the PIN
+	#      from power-on
 pac gnome-keyring libsecret seahorse
 
 
@@ -482,6 +483,78 @@ fi
 
 
 
+#    Login
+
+
+section "Login"
+
+	# Ai - type the PIN once, your call (plan, slice 3 step 6): the PIN that
+	#      opens the disk at power-on also logs you in and opens your saved
+	#      passwords; the lock screen still asks it
+	#      at power-on systemd keeps the PIN in the kernel's keyring under the
+	#      name luks2-pin, and the kernel deletes it 2.5 minutes later; SDDM
+	#      logs you in by itself, pam_systemd_loadkey hands it that PIN, and the
+	#      keyring opens because its password is your PIN
+	#      (pam_systemd_loadkey(8), the same setup as its example)
+	#      luks2-pin, not tpm2-pin: the disk opens through its LUKS2 token, as
+	#      no tpm2-device= is set at start; seen in the VM 11 December
+	#      a PIN typed more than 2.5 minutes before the login is gone, then the
+	#      keyring asks once, nothing breaks
+	#      only on an encrypted system disk: without one, logging in by itself
+	#      would mean no password at all
+	#      if the PIN ever changes, change it in three places together: the
+	#      chip, your login and the keyring
+
+LOGIN_USER="$(id -un)"
+ONE_PIN=no
+
+	# Ai - /etc/sddm.conf is read after every file in /etc/sddm.conf.d
+	#      (sddm.conf(5)), so it wins over HyDE's file, which leaves the
+	#      auto-login user empty
+SDDM_MAIN=/etc/sddm.conf
+
+if ! grep -qx crypt <<< "$(lsblk -n -s -o TYPE "$(findmnt -n -v -o SOURCE /)" 2> /dev/null)"; then
+	note "the system disk isn't encrypted, so the login screen keeps asking"
+elif [[ ! -f /usr/share/wayland-sessions/hyprland.desktop ]]; then
+	flag "no Hyprland session found, the login screen keeps asking"
+elif [[ -f "$SDDM_MAIN" ]] && ! grep -q '^# rebuild, 60-uprefs' "$SDDM_MAIN"; then
+	flag "$SDDM_MAIN holds settings from elsewhere, left alone, the login screen keeps asking"
+else
+	ONE_PIN=yes
+
+	$SUDO tee "$SDDM_MAIN" > /dev/null << SEOF
+# rebuild, 60-uprefs: after the PIN opened the disk, log in by itself
+# read after /etc/sddm.conf.d, so it wins over HyDE's empty auto-login
+
+[Autologin]
+User=$LOGIN_USER
+Session=hyprland.desktop
+Relogin=false
+SEOF
+
+		# Ai - Arch keeps this file through SDDM updates, a new version of it
+		#      lands beside it as .pacnew
+		#      an older line of ours is replaced, so there is only ever one
+	LOADKEY='-auth       optional    pam_systemd_loadkey.so keyname=luks2-pin'
+	if ! grep -qxF -- "$LOADKEY" /etc/pam.d/sddm-autologin; then
+		$SUDO sed -i '/pam_systemd_loadkey/d' /etc/pam.d/sddm-autologin
+		$SUDO sed -i "0,/^-auth.*pam_gnome_keyring\.so/s//$LOADKEY\n&/" /etc/pam.d/sddm-autologin
+	fi
+
+		# Ai - SDDM's own keyring otherwise can't see the PIN systemd kept;
+		#      takes effect at the next start, SDDM isn't restarted under you
+	$SUDO mkdir -p /etc/systemd/system/sddm.service.d
+	$SUDO tee /etc/systemd/system/sddm.service.d/rebuild-keyring.conf > /dev/null << 'SEOF'
+# rebuild, 60-uprefs: lets SDDM read the PIN systemd kept at power-on
+[Service]
+KeyringMode=inherit
+SEOF
+	soft "reload systemd" $SUDO systemctl daemon-reload
+	note "from the next start, the PIN at power-on is the only one you type"
+fi
+
+
+
 #    Defaults
 
 
@@ -552,6 +625,11 @@ warn  "ddcutil"            command -v ddcutil
 warn  "wluma"              command -v wluma
 warn  "wluma config"       test -f "$HOME/.config/wluma/config.toml"
 warn  "wluma at login"     systemctl --user is-enabled --quiet wluma.service
+if [[ "$ONE_PIN" == yes ]]; then
+	check "logs in by itself"  grep -qx "User=$LOGIN_USER" "$SDDM_MAIN"
+	check "pin opens keyring"  awk '/^-auth.*pam_systemd_loadkey\.so keyname=luks2-pin/ { l = NR } /^-auth.*pam_gnome_keyring\.so/ && !g { g = NR } END { exit !(l && g && l < g) }' /etc/pam.d/sddm-autologin
+	check "sddm sees the pin"  grep -qx 'KeyringMode=inherit' /etc/systemd/system/sddm.service.d/rebuild-keyring.conf
+fi
 check "keyring present"    command -v gnome-keyring-daemon
 check "binds block"        grep -q 'rebuild binds start' "$LUA"
 check "block closed"       grep -q 'rebuild binds end' "$LUA"

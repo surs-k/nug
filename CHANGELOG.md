@@ -12,6 +12,7 @@ Slice 3, System, so far. It becomes `slice-3` when slice 3 ends.
 - MangoWM beside HyDE on the login screen, from Arch's repo, on hold and off by default since 10 December: `WANT_MANGO=on rebuild --only 26-desktops` adds it. It keeps its own settings: Mango's defaults, with Colemak typing, kitty on Alt+Return, and GNOME's admin pop-up, which asks the admin password and refuses the PIN. HyDE's own pop-up lost every click to the window under it in Mango.
 - The AUR list, `configs/aur.conf`: every AUR package the PC may have, by name, each with its reason. The installer builds only names on it, and `rebuild verify` flags any other AUR package. Two, wluma and ddcutil-service, are on it only until slice 5 takes them off.
 - Prism Launcher, for Minecraft, as a Flatpak from Flathub. Worlds from a copy installed another way move into the Flatpak once.
+- Type the PIN once: after the PIN opens the disk at power-on, the desktop opens by itself and your saved passwords unlock with the same PIN. The lock screen still asks it. Only on an encrypted system disk. The kernel deletes the PIN 2.5 minutes after you type it.
 
 ### Changed
 
