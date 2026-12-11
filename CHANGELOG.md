@@ -5,7 +5,12 @@ What changed, newest first, in the form of [Keep a Changelog](https://keepachang
 
 ## Unreleased
 
-Slice 3, System, so far. It becomes `slice-3` when slice 3 ends.
+Nothing yet: slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice 4 ends.
+
+
+## slice-3, 11 December 2026
+
+Slice 3, System: done in a virtual machine on 11 December 2026.
 
 ### Added
 
