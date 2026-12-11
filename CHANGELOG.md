@@ -5,7 +5,11 @@ What changed, newest first, in the form of [Keep a Changelog](https://keepachang
 
 ## Unreleased
 
-Nothing yet: slice 3, Desktop and System, is next. It becomes `slice-3` when slice 3 ends.
+Slice 3, Desktop and System, so far. It becomes `slice-3` when slice 3 ends.
+
+### Added
+
+- MangoWM beside HyDE on the login screen, from Arch's repo, on hold and off by default since 10 December: `WANT_MANGO=on rebuild --only 26-desktops` adds it. It keeps its own settings: Mango's defaults, with Colemak typing, kitty on Alt+Return, and GNOME's admin pop-up, which asks the admin password and refuses the PIN. HyDE's own pop-up lost every click to the window under it in Mango.
 
 
 ## slice-2, 8 December 2026

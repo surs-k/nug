@@ -46,6 +46,57 @@ note "the desktop command and the Desktops launcher entry are in"
 
 
 
+#    Mango
+
+
+section "Mango"
+
+	# Ai - MangoWM, a second desktop on the login screen beside HyDE
+	#      on hold, your call 10 December: it passed in the VM, but its
+	#      mouse felt wonky and it needed fixes HyDE doesn't, so the install
+	#      leaves it off; WANT_MANGO=on rebuild --only 26-desktops adds it
+MANGO="${WANT_MANGO:-off}"
+MANGO_CFG="$HOME/.config/mango/config.conf"
+MANGO_AGENT=/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+
+if [[ "$MANGO" != on ]]; then
+	note "MangoWM is on hold, add it with: WANT_MANGO=on rebuild --only 26-desktops"
+else
+		# Ai - from Arch's own repo, so normal updates keep it current
+		#      it keeps its own settings: HyDE's keys and theme don't carry over
+	pac mangowm polkit-gnome kitty
+
+		# Ai - Mango reads ~/.config/mango/config.conf and falls back to
+		#      /etc/mango only when that file is missing; its docs say to start
+		#      from a copy of the default
+		#      a copy that is already there is yours and is left alone
+	if [[ -f "$MANGO_CFG" ]]; then
+		note "your Mango settings are already there, left as they are"
+	else
+		mkdir -p "${MANGO_CFG%/*}"
+			# Ai - the default opens foot, which is not installed; kitty is
+			#      HyDE's terminal
+			#      the docs don't say which of two binds on one key wins, so the
+			#      line is swapped, not added again
+			#      the default layout is plain us; your keymap goes right under it,
+			#      as xkb_rules_variant (Mango's wiki, configuration-input)
+		sed -e 's/^bind=Alt,Return,spawn,foot$/bind=Alt,Return,spawn,kitty/' \
+			-e "/^xkb_rules_layout=/a xkb_rules_variant=$KEYMAP" \
+			/etc/mango/config.conf > "$MANGO_CFG"
+			# Ai - the admin pop-up, so a program asking for admin rights shows a
+			#      box in Mango too; it asks the admin password, never the PIN
+			#      (iso.sh, Polkit)
+			#      GNOME's pop-up, not HyDE's: in the VM on 10 December, Mango sent
+			#      every click on HyDE's pop-up to the window under it, so its
+			#      password box lost the keyboard; GNOME's took clicks and typing
+			#      HyDE keeps its own pop-up
+		printf '\n# admin pop-up\nexec_once=%s\n' "$MANGO_AGENT" >> "$MANGO_CFG"
+		note "Mango settings written to ~/.config/mango/config.conf"
+	fi
+fi
+
+
+
 #    Extras
 
 
@@ -75,6 +126,17 @@ check "desktop command"   test -x /usr/local/bin/desktop
 check "launcher entry"    test -f /usr/share/applications/rebuild-desktops.desktop
 check "catalog readable"  sh -c '/usr/local/bin/desktop catalog | grep -q plasma'
 check "rsync for going back" command -v rsync
+
+check "hyde on the login screen"  test -f /usr/share/wayland-sessions/hyprland.desktop
+if [[ "$MANGO" == on ]]; then
+	check "mango on the login screen" test -f /usr/share/wayland-sessions/mango.desktop
+	check "mango settings"            test -f "$MANGO_CFG"
+	check "admin pop-up program"      test -x "$MANGO_AGENT"
+		# Ai - warn, not check: the settings file is yours to change
+	warn  "mango starts the admin pop-up" grep -qx "exec_once=$MANGO_AGENT" "$MANGO_CFG"
+	warn  "mango opens kitty"             grep -qx 'bind=Alt,Return,spawn,kitty' "$MANGO_CFG"
+	warn  "mango types $KEYMAP"           grep -qx "xkb_rules_variant=$KEYMAP" "$MANGO_CFG"
+fi
 
 warn  "sddm still the login screen" systemctl is-enabled sddm
 
