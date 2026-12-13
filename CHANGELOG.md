@@ -18,6 +18,11 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - The terminal opens tiled beside your other windows instead of maximized over them; it asked to open maximized, which is now ignored, as for Mullvad Browser.
 - The window you are using is fully solid instead of HyDE's 90%; the others keep HyDE's 75%. It sits in your own `hyprland.lua`, which HyDE's updates leave alone.
 
+### Fixed
+
+- Logging in by itself started plain Hyprland instead of HyDE's own session, so from 10 December nothing in the autostart folders started: OpenSnitch's question window, Mullvad's app, the chip question and the boot menu's alarms. It starts HyDE's session again, and Hyprland no longer starts Mullvad's app a second way.
+- Shutting down took about 90 s in HyDE's session: a small waiter it keeps in the login session waited for Hyprland, while Hyprland waited for the login session to stop. A login session now gets 5 s to stop.
+
 
 ## slice-3, 11 December 2026
 

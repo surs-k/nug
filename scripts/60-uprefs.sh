@@ -729,8 +729,9 @@ sed -i '/^-- rebuild zoom start$/,/^-- rebuild zoom end$/d' "$LUA"
 ## Write
 
 	# Ai - lua, because that is the file Hyprland reads on this machine
-	#      the Mullvad app is started here too, Hyprland never read the
-	#      autostart folder 30-security puts it in, so the tray icon was missing
+	#      the Mullvad app starts from the autostart folder 30-security puts it
+	#      in, now that the session is HyDE's own (Login, below); Hyprland
+	#      started it too, which would open it twice
 
 # shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
 cat >> "$LUA" << 'LUAEOF'
@@ -754,10 +755,6 @@ hl.unbind("SUPER + E")
 hl.bind("SUPER + F", hl.dsp.exec_cmd("dolphin"), { description = "[Rebuild] dolphin" })
 
 hl.bind("SUPER + L", hl.dsp.exec_cmd("librewolf"), { description = "[Rebuild] librewolf" })
-
--- the Mullvad app, for its tray icon, started only if it is not running
--- this file is read again on every reload, the check stops a second window
-hl.exec_cmd("pgrep -f mullvad-gui > /dev/null || mullvad-vpn")
 
 hl.window_rule({
 	name = "rebuild-mullvad-nomax",
@@ -1075,11 +1072,15 @@ ONE_PIN=no
 	# Ai - /etc/sddm.conf is read after every file in /etc/sddm.conf.d
 	#      (sddm.conf(5)), so it wins over HyDE's file, which leaves the
 	#      auto-login user empty
+	#      the session is HyDE's own, through uwsm, as the login screen had it:
+	#      only that one starts the programs in the autostart folders, like
+	#      OpenSnitch's question window and the chip question; plain Hyprland
+	#      started none of them from 10 December on, seen in the VM 12 December
 SDDM_MAIN=/etc/sddm.conf
 
 if ! grep -qx crypt <<< "$(lsblk -n -s -o TYPE "$(findmnt -n -v -o SOURCE /)" 2> /dev/null)"; then
 	note "the system disk isn't encrypted, so the login screen keeps asking"
-elif [[ ! -f /usr/share/wayland-sessions/hyprland.desktop ]]; then
+elif [[ ! -f /usr/share/wayland-sessions/hyprland-uwsm.desktop ]]; then
 	flag "no Hyprland session found, the login screen keeps asking"
 elif [[ -f "$SDDM_MAIN" ]] && ! grep -q '^# rebuild, 60-uprefs' "$SDDM_MAIN"; then
 	flag "$SDDM_MAIN holds settings from elsewhere, left alone, the login screen keeps asking"
@@ -1092,7 +1093,7 @@ else
 
 [Autologin]
 User=$LOGIN_USER
-Session=hyprland.desktop
+Session=hyprland-uwsm.desktop
 Relogin=false
 SEOF
 
@@ -1115,6 +1116,32 @@ KeyringMode=inherit
 SEOF
 	soft "reload systemd" $SUDO systemctl daemon-reload
 	note "from the next start, the PIN at power-on is the only one you type"
+fi
+
+
+## Shutdown
+
+	# Ai - HyDE's session starts through uwsm, which keeps a small waiter in
+	#      the login session that ignores the stop signal until Hyprland ends;
+	#      at shutdown the login session stops before the part that runs
+	#      Hyprland, so each waited on the other until systemd's 90 s limit,
+	#      seen in the VM 12 December (92 s, 7 s before uwsm)
+	#      5 s here, then the waiter is stopped hard; your apps run in the
+	#      other part and still close normally, it only waits on this one
+	#      a drop-in for every session-*.scope (systemd.unit(5), prefix
+	#      drop-ins), proven to reach the login session in the VM
+STOP_DROPIN=/etc/systemd/system/session-.scope.d/50-rebuild-stop.conf
+if ! grep -qx 'TimeoutStopSec=5s' "$STOP_DROPIN" 2> /dev/null; then
+	$SUDO mkdir -p "${STOP_DROPIN%/*}"
+	$SUDO tee "$STOP_DROPIN" > /dev/null << 'SEOF'
+# rebuild, 60-uprefs: a login session gets 5 s to stop at shutdown, not 90 s
+[Scope]
+TimeoutStopSec=5s
+SEOF
+	soft "reload systemd for the shutdown limit" $SUDO systemctl daemon-reload
+	note "shutdown no longer waits 90 s on the login session"
+else
+	note "shutdown limit already in place"
 fi
 
 
@@ -1195,6 +1222,7 @@ if [[ "$ONE_PIN" == yes ]]; then
 	check "sddm sees the pin"  grep -qx 'KeyringMode=inherit' /etc/systemd/system/sddm.service.d/rebuild-keyring.conf
 fi
 check "keyring present"    command -v gnome-keyring-daemon
+check "quick shutdown"     grep -qx 'TimeoutStopSec=5s' /etc/systemd/system/session-.scope.d/50-rebuild-stop.conf
 check "binds block"        grep -q 'rebuild binds start' "$LUA"
 check "block closed"       grep -q 'rebuild binds end' "$LUA"
 check "block written once" sh -c "test \"\$(grep -c 'rebuild binds start' '$LUA')\" = 1"
