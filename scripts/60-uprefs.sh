@@ -193,6 +193,15 @@ if [[ -d "$PRISM_OLD" && ! -e "$PRISM_NEW" ]] \
 	run "move prism launcher's worlds into its flatpak" mv "$PRISM_OLD" "$PRISM_NEW"
 fi
 
+	# Ai - Kando, the round screen zoom menu, from Flathub, where its own
+	#      website is verified for it (your call 12 December: Arch or Flathub
+	#      only); it can run programs outside its fence, as it must to run the
+	#      zoom; an AUR copy, and one still running, go once the Flatpak is in
+if flatpak info menu.kando.Kando &> /dev/null && pacman -Qq kando-bin &> /dev/null; then
+	pkill -f '/usr/lib/kand[o]' || true
+	soft "remove kando's AUR build" $SUDO pacman -Rns --noconfirm kando-bin
+fi
+
 
 ## Backups
 
@@ -241,6 +250,461 @@ done
 
 
 
+#    Zoom
+
+
+	# Ai - screen zoom: the screen is magnified, not the app, so Mullvad
+	#      Browser keeps its window size and so its fingerprint; Fit makes the
+	#      window you are using fill the screen (your call, 12 December)
+	#      Super+Shift+Z starts Kando with its round menu, and Kando quits once
+	#      the menu closes, so it takes no memory in between (your call,
+	#      12 December); while zoomed the view stays put (Hyprland's
+	#      zoom_rigid, set in the Hyprland part below)
+
+section "Zoom"
+
+ZOOM_CONF="$HOME/.config/screen-zoom.conf"
+KANDO_DIR="$HOME/.var/app/menu.kando.Kando/config/kando"
+
+	# Ai - slurp draws the box for Crop; HyDE brings it for screenshots, named
+	#      here so Crop never hangs on that
+pac slurp
+
+
+## Command
+
+	# Ai - Hyprland zooms around the pointer and, rigid, keeps that view, so
+	#      Fit puts the pointer where zooming leaves exactly the window in view
+	#      a new zoom starts fresh only from 1, so Fit goes back to 1 first
+	#      and waits for the animation
+$SUDO tee /usr/local/bin/screen-zoom > /dev/null << 'PYEOF'
+#!/usr/bin/python3 -I
+# screen-zoom: zoom the screen, not the app, so a browser keeps its window size
+# and so its fingerprint; made by rebuild, 60-uprefs
+#   screen-zoom fit           the window you are using fills the screen, its
+#                             outline out of view
+#   screen-zoom crop          draw a box with the mouse; it fills the screen
+#   screen-zoom in | out      one step closer or back, toward the pointer
+#   screen-zoom default       your default zoom: fit, or a number
+#   screen-zoom off           back to normal
+#   screen-zoom save          the zoom you have now becomes the default
+#   screen-zoom step 1.5      how much one step zooms
+#   screen-zoom default 2     set the default: a number, or fit
+#   screen-zoom status        the zoom now and your settings
+#   screen-zoom menu          the round menu: starts Kando, quits it when closed
+# While zoomed the view stays put; the pointer moves inside it.
+# Settings: ~/.config/screen-zoom.conf. Super+Shift+Z opens the round menu.
+
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+
+CONF = os.path.expanduser("~/.config/screen-zoom.conf")
+MENU = "menu.kando.Kando"
+MENU_ID = "screen-zoom"
+DEFAULTS = {"STEP": "1.25", "DEFAULT": "fit", "MAX": "6", "CUT": "10"}
+
+
+def hypr(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=5).stdout
+
+
+def hj(*args):
+    return json.loads(hypr("-j", *args) or "null")
+
+
+def tell(msg):
+    print(msg)
+    subprocess.run(["notify-send", "-a", "Screen zoom", "-t", "2500",
+                    "-h", "string:x-canonical-private-synchronous:screen-zoom",
+                    "Screen zoom", msg], capture_output=True)
+
+
+def fail(msg):
+    tell(msg)
+    sys.exit(1)
+
+
+def lua(code):
+    out = hypr("eval", code).strip()
+    if out != "ok":
+        fail("Hyprland refused: " + out[:120])
+
+
+def number(value, low, high, what):
+    try:
+        x = float(value)
+    except ValueError:
+        fail(f"{what} must be a number, not {value}")
+    if not low <= x <= high:
+        fail(f"{what} must be between {low:g} and {high:g}")
+    return x
+
+
+def settings():
+    s = dict(DEFAULTS)
+    try:
+        with open(CONF) as f:
+            for line in f:
+                m = re.match(r"\s*([A-Z]+)\s*=\s*([^\s#]+)", line)
+                if m and m.group(1) in s:
+                    s[m.group(1)] = m.group(2)
+    except FileNotFoundError:
+        pass
+    return {
+        "STEP": number(s["STEP"], 1.01, 4, "STEP"),
+        "MAX": number(s["MAX"], 1.5, 20, "MAX"),
+        "CUT": number(s["CUT"], 0, 50, "CUT"),
+        "DEFAULT": "fit" if s["DEFAULT"].lower() == "fit" else number(s["DEFAULT"], 1.01, 20, "DEFAULT"),
+    }
+
+
+def write_setting(key, value):
+    lines = []
+    if os.path.exists(CONF):
+        with open(CONF) as f:
+            lines = f.read().splitlines()
+    for i, line in enumerate(lines):
+        if re.match(rf"\s*{key}\s*=", line):
+            lines[i] = f"{key}={value}"
+            break
+    else:
+        lines.append(f"{key}={value}")
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    with open(CONF, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def current():
+    return float(hj("getoption", "cursor:zoom_factor")["float"])
+
+
+def animation_seconds():
+    # the zoom animates; HyDE sets its speed, 1 = a tenth of a second
+    try:
+        rows = {r["name"]: r for r in hj("animations")[0]}
+        r = rows.get("zoomFactor") or {}
+        if not r.get("overridden"):
+            r = rows.get("global") or {}
+        return r.get("speed", 8) * 0.1 if r.get("enabled", True) else 0
+    except Exception:
+        return 0.8
+
+
+def set_zoom(z):
+    lua(f"hl.config({{ cursor = {{ zoom_factor = {z:.4f} }} }})")
+
+
+def off(wait=False):
+    set_zoom(1)
+    if wait:
+        time.sleep(animation_seconds() + 0.2)
+
+
+def target_window():
+    # the round menu closes as it runs this; until then its window has focus
+    for _ in range(30):
+        w = hj("activewindow") or {}
+        if w.get("class") != MENU:
+            return w
+        time.sleep(0.05)
+    return {}
+
+
+def screen(m):
+    sw, sh = m["width"] / m["scale"], m["height"] / m["scale"]
+    return (sh, sw) if m["transform"] % 2 else (sw, sh)
+
+
+def option(name):
+    try:
+        return hj("getoption", name)["int"]
+    except Exception:
+        return 0
+
+
+def show(m, rx, ry, rw, rh, z, s, already):
+    # rx, ry, rw, rh: the part to show, from that screen's corner
+    sw, sh = screen(m)
+    z = min(z, s["MAX"])
+    if z < 1.01:
+        off()
+        tell(already)
+        return
+    vw, vh = sw / z, sh / z
+    vx = min(max(rx + rw / 2 - vw / 2, 0), sw - vw)
+    vy = min(max(ry + rh / 2 - vh / 2, 0), sh - vh)
+    # zooming keeps the spot under the pointer in place, so this spot leaves
+    # exactly that part in view
+    px = min(vx * z / (z - 1), sw - 1)
+    py = min(vy * z / (z - 1), sh - 1)
+    if current() != 1:
+        off(wait=True)
+    lua(f"hl.dispatch(hl.dsp.cursor.move({{ x = {m['x'] + px:.0f}, y = {m['y'] + py:.0f} }}))")
+    time.sleep(0.05)
+    set_zoom(z)
+
+
+def fit(s):
+    w = target_window()
+    if not w.get("size"):
+        fail("no window to fit; click the one you want first")
+    m = {x["id"]: x for x in hj("monitors")}.get(w.get("monitor"))
+    if not m:
+        fail("cannot tell which screen that window is on")
+    sw, sh = screen(m)
+    # what is shown starts a little inside the window, past its outline and
+    # rounded corners
+    edge = option("general:border_size") + math.ceil(option("decoration:rounding") * 0.3) + 1
+    ww, wh = w["size"][0] - 2 * edge, w["size"][1] - 2 * edge
+    if ww < 100 or wh < 100:
+        edge, (ww, wh) = 0, w["size"]
+    wx, wy = w["at"][0] - m["x"] + edge, w["at"][1] - m["y"] + edge
+    inside, cover = min(sw / ww, sh / wh), max(sw / ww, sh / wh)
+    # edge to edge, if that cuts off no more than CUT percent of the window;
+    # a window shaped too unlike the screen is shown whole instead
+    z = cover if 1 - inside / cover <= s["CUT"] / 100 else inside
+    show(m, wx, wy, ww, wh, z, s, "that window already fills the screen")
+
+
+def crop(s):
+    # the round menu closes first, and the view goes back to normal, so the
+    # box is drawn on what is really there
+    target_window()
+    if current() != 1:
+        off(wait=True)
+    r = subprocess.run(["slurp", "-d"], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        return
+    box = re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", r.stdout.strip())
+    if not box:
+        fail("could not read the box")
+    x, y, w, h = map(int, box.groups())
+    if w < 20 or h < 20:
+        fail("draw a bigger box")
+    cx, cy = x + w / 2, y + h / 2
+    for m in hj("monitors"):
+        sw, sh = screen(m)
+        if m["x"] <= cx < m["x"] + sw and m["y"] <= cy < m["y"] + sh:
+            show(m, x - m["x"], y - m["y"], w, h, min(sw / w, sh / h), s, "that box already fills the screen")
+            return
+    fail("cannot tell which screen that box is on")
+
+
+def kando_running():
+    out = subprocess.run(["flatpak", "ps", "--columns=application"],
+                         capture_output=True, text=True).stdout
+    return MENU in out.split()
+
+
+def menu_windows():
+    return sum(c.get("class") == MENU for c in (hj("clients") or []))
+
+
+def quit_kando():
+    subprocess.run(["flatpak", "kill", MENU], capture_output=True)
+
+
+def menu():
+    # Kando runs only while its menu is open: started here, quit once the
+    # menu has closed; a Kando already running, or another press still
+    # watching, is left as it is
+    import fcntl
+    lock = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "screen-zoom-menu.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        watch = not kando_running()
+    except BlockingIOError:
+        watch = False
+    # Kando's Electron picks Wayland from the session type; said here too,
+    # so it never looks for X11, which Hyprland doesn't run
+    subprocess.Popen(["flatpak", "run", "--env=XDG_SESSION_TYPE=wayland", MENU,
+                      "--trigger", MENU_ID],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    if not watch:
+        return
+    deadline = time.time() + 20
+    while menu_windows() == 0:
+        if time.time() > deadline:
+            quit_kando()
+            fail("the zoom menu did not open")
+        time.sleep(0.1)
+    while True:
+        while menu_windows():
+            time.sleep(0.25)
+        # a moment, in case its settings or the menu open again
+        time.sleep(1.5)
+        if not menu_windows():
+            break
+    quit_kando()
+
+
+def zoom_to(z, s):
+    z = min(z, s["MAX"])
+    set_zoom(1 if z < 1.01 else z)
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "status"
+    s = settings()
+    if cmd == "fit":
+        fit(s)
+    elif cmd == "crop":
+        crop(s)
+    elif cmd == "in":
+        zoom_to(current() * s["STEP"], s)
+    elif cmd == "out":
+        zoom_to(current() / s["STEP"], s)
+    elif cmd == "off":
+        off()
+    elif cmd == "default" and len(args) == 1:
+        fit(s) if s["DEFAULT"] == "fit" else zoom_to(s["DEFAULT"], s)
+    elif cmd == "default":
+        v = "fit" if args[1].lower() == "fit" else f"{number(args[1], 1.01, 20, 'the default'):g}"
+        write_setting("DEFAULT", v)
+        tell(f"default zoom is now {v}")
+    elif cmd == "save":
+        z = current()
+        if z < 1.01:
+            fail("zoom in first, then save")
+        write_setting("DEFAULT", f"{z:.2f}")
+        tell(f"default zoom is now {z:.2f}")
+    elif cmd == "step" and len(args) == 2:
+        v = number(args[1], 1.01, 4, "the step")
+        write_setting("STEP", f"{v:g}")
+        tell(f"one step now zooms {v:g} times")
+    elif cmd == "menu":
+        menu()
+    elif cmd == "status":
+        print(f"zoom now   {current():.2f}")
+        print(f"step       {s['STEP']:g}")
+        print(f"default    {s['DEFAULT'] if s['DEFAULT'] == 'fit' else format(s['DEFAULT'], 'g')}")
+        print(f"most       {s['MAX']:g}")
+        print(f"fit cuts   up to {s['CUT']:g}%")
+    else:
+        print("usage: screen-zoom fit | crop | in | out | default | off | save | step N | default N|fit | menu | status", file=sys.stderr)
+        sys.exit(2)
+
+
+main()
+PYEOF
+$SUDO chmod 755 /usr/local/bin/screen-zoom
+
+
+## Settings
+
+	# Ai - yours once written; a rerun leaves it as you set it
+if [[ -f "$ZOOM_CONF" ]]; then
+	note "your zoom settings stay as they are"
+else
+	mkdir -p "${ZOOM_CONF%/*}"
+	cat > "$ZOOM_CONF" << 'EOF'
+# Screen zoom: Super+Shift+Z opens its round menu, or type
+# screen-zoom fit, crop, in, out, default, save, off. While zoomed the view
+# stays put.
+
+# How much one step in or out zooms: 1.25 is a quarter closer each step
+STEP=1.25
+
+# What screen-zoom default zooms to: fit, the window you are using fills the
+# screen, or a number like 2; screen-zoom save writes the zoom you have now
+DEFAULT=fit
+
+# How much of the window Fit may cut off, in percent, to fill the screen edge
+# to edge with no outline; a window shaped too unlike the screen shows whole
+CUT=10
+
+# The most it zooms in
+MAX=6
+EOF
+fi
+
+
+## Menu
+
+	# Ai - Kando reads its files when it starts; this adds the zoom menu and
+	#      changes nothing else of yours, except that Kando no longer looks
+	#      online for new versions, Flathub updates it, shows no tray icon for
+	#      the moment it runs, and skips its welcome window
+	#      a rerun puts the zoom menu back as written here
+KANDO_VER="$(flatpak info menu.kando.Kando 2> /dev/null | awk '/^ *Version:/ {print $2}')"
+mkdir -p "$KANDO_DIR"
+	# Ai - run directly: the step runner starts commands in the background,
+	#      where this script, fed on input, would arrive empty
+if ! python3 -I - "$KANDO_DIR" "${KANDO_VER:-3.0.1}" << 'PYEOF'
+import json, os, sys
+
+folder, version = sys.argv[1], sys.argv[2]
+
+
+def load(name, empty):
+    path = os.path.join(folder, name)
+    if not os.path.exists(path):
+        return empty
+    with open(path) as f:
+        return json.load(f)
+
+
+def save(name, data):
+    path = os.path.join(folder, name)
+    with open(path + ".new", "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(path + ".new", path)
+
+
+def button(name, icon, key, command):
+    return {
+        "type": "button", "name": name, "icon": icon,
+        "iconTheme": "material-symbols-rounded",
+        "selectWorkflow": {"quickSelectKey": key, "actions": [
+            {"type": "execute-command", "command": "/usr/local/bin/screen-zoom " + command,
+             "detached": True, "isolated": False},
+            {"type": "close-menu"}]},
+    }
+
+
+menu = {
+    "shortcut": "",
+    "shortcutID": "screen-zoom",
+    "useFixedPosition": False,
+    "fixedMenuPosition": {"x": 0.5, "y": 0.5},
+    "root": {
+        "type": "root", "name": "Screen zoom", "icon": "zoom_in",
+        "iconTheme": "material-symbols-rounded",
+        "activateWorkflow": {"quickSelectKey": "Backspace", "actions": [{"type": "close-menu"}]},
+        "children": [
+            button("Fit window", "fit_screen", "F", "fit"),
+            button("Zoom in", "zoom_in", "I", "in"),
+            button("Crop", "crop", "C", "crop"),
+            button("Off", "close", "X", "off"),
+            button("Zoom out", "zoom_out", "O", "out"),
+        ],
+    },
+}
+
+menus = load("menus.json", {"version": version, "menus": [], "collections": []})
+menus["menus"] = [m for m in menus.get("menus", []) if m.get("shortcutID") != "screen-zoom"] + [menu]
+save("menus.json", menus)
+
+config = load("config.json", {})
+config["enableVersionCheck"] = False
+config["trayIconFlavor"] = "none"
+config["showIntroductionDialog"] = False
+save("config.json", config)
+print("  zoom menu written into Kando's files")
+PYEOF
+then
+	flag "the zoom menu could not be written into Kando's files"
+fi
+
+
+
 #    Hyprland
 
 
@@ -257,6 +721,9 @@ touch "$LUA"
 ## Clear
 
 sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
+sed -i '/^-- rebuild opacity start$/,/^-- rebuild opacity end$/d' "$LUA"
+sed -i '/^-- rebuild files start$/,/^-- rebuild files end$/d' "$LUA"
+sed -i '/^-- rebuild zoom start$/,/^-- rebuild zoom end$/d' "$LUA"
 
 
 ## Write
@@ -265,6 +732,7 @@ sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
 	#      the Mullvad app is started here too, Hyprland never read the
 	#      autostart folder 30-security puts it in, so the tray icon was missing
 
+# shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
 cat >> "$LUA" << 'LUAEOF'
 -- rebuild binds start
 
@@ -297,6 +765,14 @@ hl.window_rule({
 	suppress_event = "maximize",
 })
 
+-- the terminal asks to open maximized, which covers the windows beside it;
+-- ignored, so it tiles like every other window (your call, 12 December)
+hl.window_rule({
+	name = "rebuild-terminal-nomax",
+	match = { class = "^(kitty)$" },
+	suppress_event = "maximize",
+})
+
 hl.window_rule({
 	name = "rebuild-mullvad",
 	match = { class = "^(Mullvad Browser)$" },
@@ -306,6 +782,94 @@ hl.window_rule({
 })
 
 -- rebuild binds end
+LUAEOF
+
+
+## Opacity
+
+	# Ai - HyDE makes the window you use 90% solid and the others 75%
+	#      the one you use is fully solid now, the others keep HyDE's 75%
+	#      HyDE's own file is replaced on every update, this one is not
+
+cat >> "$LUA" << 'LUAEOF'
+-- rebuild opacity start
+
+-- The window you are using is fully solid; the others keep HyDE's 75%.
+hl.config({
+  decoration = {
+    active_opacity = 1
+  }
+})
+
+-- rebuild opacity end
+LUAEOF
+
+
+## Files
+
+	# Ai - HyDE floats Dolphin, the file explorer; it tiles like every other
+	#      window now (your call, 12 December), its copy and progress windows
+	#      keep floating, by the titles HyDE floats them by, plus moving and
+	#      deleting
+	#      the long dash in those titles is written as its three bytes,
+	#      \226\128\148, as this script keeps to plain characters
+
+cat >> "$LUA" << 'LUAEOF'
+-- rebuild files start
+
+-- Dolphin, the file explorer, tiles like other windows; its job windows float.
+hl.window_rule({
+	name = "rebuild-files-tiled",
+	match = { class = "^(org\\.kde\\.dolphin)$" },
+	float = false,
+})
+hl.window_rule({
+	name = "rebuild-files-dialogs",
+	match = { class = "^(org\\.kde\\.dolphin)$", title = "^(Progress Dialog|Copying|Moving|Deleting|File Already Exists) \226\128\148 Dolphin$" },
+	float = true,
+})
+
+-- rebuild files end
+LUAEOF
+
+
+## Zoom keys
+
+	# Ai - the view lock, Kando's own window rule from kando.menu so the menu
+	#      floats over everything, and the key, which starts Kando only for
+	#      the menu; Super+Z is HyDE's, for moving windows, so Super+Shift+Z
+
+cat >> "$LUA" << 'LUAEOF'
+-- rebuild zoom start
+
+-- Screen zoom: Super+Shift+Z opens a round menu that zooms the screen, not
+-- the app, so a browser keeps its window size, and its fingerprint.
+-- While zoomed the view stays put. Settings: ~/.config/screen-zoom.conf
+hl.config({
+  cursor = {
+    zoom_rigid = true,
+    zoom_detached_camera = true
+  }
+})
+
+hl.window_rule({
+	name = "rebuild-kando",
+	match = { class = "^(menu\\.kando\\.Kando)$", title = "^(Kando Menu)$" },
+	no_blur = true,
+	opaque = true,
+	move = { 0, 0 },
+	rounding = 0,
+	size = { "100%", "100%" },
+	border_size = 0,
+	no_anim = true,
+	float = true,
+	pin = true,
+})
+
+-- Kando, the round menu, runs only while the menu is open
+hl.bind("SUPER + SHIFT + Z", hl.dsp.exec_cmd("screen-zoom menu"), { description = "[Rebuild] screen zoom menu" })
+
+-- rebuild zoom end
 LUAEOF
 
 
@@ -634,6 +1198,26 @@ check "keyring present"    command -v gnome-keyring-daemon
 check "binds block"        grep -q 'rebuild binds start' "$LUA"
 check "block closed"       grep -q 'rebuild binds end' "$LUA"
 check "block written once" sh -c "test \"\$(grep -c 'rebuild binds start' '$LUA')\" = 1"
+check "opacity block"      grep -q 'rebuild opacity end' "$LUA"
+check "opacity once"       sh -c "test \"\$(grep -c 'rebuild opacity start' '$LUA')\" = 1"
+check "files block"        grep -q 'rebuild files end' "$LUA"
+check "files once"         sh -c "test \"\$(grep -c 'rebuild files start' '$LUA')\" = 1"
+	# Ai - the file being right proves nothing, this asks hyprland itself
+check "zoom block"         grep -q 'rebuild zoom end' "$LUA"
+check "zoom once"          sh -c "test \"\$(grep -c 'rebuild zoom start' '$LUA')\" = 1"
+check "box for crop"       command -v slurp
+check "zoom command"       test -x /usr/local/bin/screen-zoom
+check "zoom settings"      test -f "$ZOOM_CONF"
+warn  "round menu, kando"  flatpak info menu.kando.Kando
+warn  "kando AUR gone"     sh -c '! pacman -Qq kando-bin > /dev/null 2>&1'
+check "kando only on use"  grep -q 'exec_cmd("screen-zoom menu")' "$LUA"
+warn  "zoom menu in kando" grep -q '"shortcutID": "screen-zoom"' "$KANDO_DIR/menus.json"
+warn  "kando stays offline" grep -q '"enableVersionCheck": false' "$KANDO_DIR/config.json"
+warn  "kando tray icon off" grep -q '"trayIconFlavor": "none"' "$KANDO_DIR/config.json"
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+	warn "window you use solid" sh -c "hyprctl getoption decoration:active_opacity | grep -q 'float: 1.0'"
+	warn "zoom view stays put" sh -c "hyprctl getoption cursor:zoom_rigid | grep -q 'true'"
+fi
 check "keyboard in lua"    grep -q 'kb_variant' "$LUA"
 check "screen layout"      grep -Eq '^[[:space:]]*hl\.monitor\(' "$MON"
 check "monitors once"      sh -c "test \"\$(grep -c 'rebuild monitors start' '$MON')\" -le 1"
@@ -670,3 +1254,4 @@ section "End"
 
 printf '  Preferences applied.\n'
 printf '  SUPER + slash lists every keybind.\n\n'
+printf '  SUPER + SHIFT + Z opens the screen zoom menu; settings in ~/.config/screen-zoom.conf.\n\n'
