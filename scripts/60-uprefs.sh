@@ -1201,6 +1201,73 @@ else
 fi
 
 
+## Home folders
+
+	# Ai - xdg-user-dirs makes Desktop, Documents, Music, Pictures, Public,
+	#      Templates and Videos in your home at login, and you never use
+	#      them (your call, 12 December); Downloads stays
+	#      a folder is turned off by pointing it at your home folder, and one
+	#      pointed there is not made again ("To disable a directory, point it
+	#      to the homedir", freedesktop wiki, xdg-user-dirs; its 0.7 changelog:
+	#      "Don't recreate dirs set to $HOME"), so each is pointed home with
+	#      xdg-user-dirs-update --set, then removed while empty; one with
+	#      files in it is left as it is
+pac xdg-user-dirs
+HOME_OFF=(DESKTOP:Desktop DOCUMENTS:Documents MUSIC:Music PICTURES:Pictures
+	PUBLICSHARE:Public TEMPLATES:Templates VIDEOS:Videos)
+home_off_ok() {   # true when every folder is off: pointed home, and gone
+	local e v
+	for e in "${HOME_OFF[@]}"; do
+		v="$(xdg-user-dir "${e%%:*}")"
+		[[ "${v%/}" == "$HOME" ]] || return 1
+		[[ ! -e "$HOME/${e#*:}" ]] || return 1
+	done
+}
+HOME_KEPT=()
+for hf in "${HOME_OFF[@]}"; do
+	hd="$HOME/${hf#*:}"
+	if [[ -d "$hd" && -n "$(ls -A "$hd" 2> /dev/null)" ]]; then
+		HOME_KEPT+=("${hf#*:}")
+		continue
+	fi
+	if ! xdg-user-dirs-update --set "${hf%%:*}" "$HOME"; then
+		HOME_KEPT+=("${hf#*:}")
+		continue
+	fi
+	if [[ -d "$hd" ]] && ! rmdir "$hd" 2> /dev/null; then
+		HOME_KEPT+=("${hf#*:}")
+	fi
+done
+if ((${#HOME_KEPT[@]})); then
+	flag "left as they are, they have files in them or could not be changed: ${HOME_KEPT[*]}"
+fi
+note "Desktop, Documents, Music, Pictures, Public, Templates and Videos are off"
+
+	# Ai - HyDE's screenshot and screen recording read the Pictures and Videos
+	#      folders from the session, not from the file above, and fall back to
+	#      ~/Pictures and ~/Videos, which would make them again
+	#      (~/.local/lib/hyde/screenshot.sh and screenrecord.sh, seen in the
+	#      VM 12 December); uwsm loads every file in ~/.config/uwsm/env.d at
+	#      login (its README), so this one hands the session the folders the
+	#      file names: with both off, screenshots go to ~/Screenshots and
+	#      recordings to ~/Recordings, each made when first used
+	#      Dolphin's Create New skips a templates folder that is your home
+	#      folder (KIO, knewfilemenu.cpp), so Templates off is safe there
+HOME_ENV="$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
+mkdir -p "${HOME_ENV%/*}"
+cat > "$HOME_ENV" << 'ENVEOF'
+# rebuild, 60-uprefs: HyDE's screenshots and recordings go to the folders
+# user-dirs.dirs names, not to ~/Pictures and ~/Videos
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" ]; then
+	. "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs"
+	XDG_PICTURES_DIR=${XDG_PICTURES_DIR%/}
+	XDG_VIDEOS_DIR=${XDG_VIDEOS_DIR%/}
+	export XDG_PICTURES_DIR XDG_VIDEOS_DIR
+fi
+ENVEOF
+note "screenshots go to ~/Screenshots and recordings to ~/Recordings from your next login"
+
+
 
 #    Configs
 
@@ -1307,6 +1374,8 @@ warn  "krita"              flatpak info org.kde.krita
 warn  "flatseal"           flatpak info com.github.tchx84.Flatseal
 warn  "warehouse"          flatpak info io.github.flattool.Warehouse
 warn  "places installed"   test -f "$HOME/.local/share/user-places.xbel"
+warn  "home folders off"   home_off_ok
+warn  "shots follow"       grep -q XDG_PICTURES_DIR "$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
 warn  "greeter rotate"     test -x /etc/sddm/Xsetup-rebuild
 
 verify_done

@@ -19,6 +19,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - Dolphin, the file explorer, opens tiled like every other window; HyDE floated it. Its copy and progress windows still float.
 - The terminal opens tiled beside your other windows instead of maximized over them; it asked to open maximized, which is now ignored, as for Mullvad Browser.
 - The window you are using is fully solid instead of HyDE's 90%; the others keep HyDE's 75%. It sits in your own `hyprland.lua`, which HyDE's updates leave alone.
+- Desktop, Documents, Music, Pictures, Public, Templates and Videos are no longer made in your home folder, your call; Downloads stays. Each is pointed at your home folder, the way xdg-user-dirs turns one off, and removed while empty. HyDE's screenshots go to `~/Screenshots` and screen recordings to `~/Recordings`, each made when first used.
 
 ### Fixed
 
