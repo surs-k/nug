@@ -25,11 +25,24 @@
 	#
 	#      never run it from both at once: the disks refuse a second user
 	#
+	#      a second everyday VM, beside this one:
+	#        DREAM_VM_NAME=dream-os-2 dream-vm.sh install
+	#        DREAM_VM_NAME=dream-os-2 dream-vm.sh virt
+	#      it lives in ~/vms/dream-os-2 with its own disks, firmware settings
+	#      and chip, so deleting either VM in virt-manager leaves the other
+	#      as it is; every command here takes the same name the same way
+	#
 	#      a change you want to keep goes into the scripts; the VM takes a fresh
 	#      copy of them at every start, from here or from virt-manager, then
 	#      rebuild --only STAGE  inside it applies just that stage
 
-export REBUILD_VM_DIR="${DREAM_VM_DIR:-$HOME/vms/dream}"
+VM_NAME="${DREAM_VM_NAME:-dream-os}"
+[[ "$VM_NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { printf '\n  DREAM_VM_NAME takes small letters, digits and -\n\n' >&2; exit 1; }
+if [[ "$VM_NAME" == dream-os ]]; then
+	export REBUILD_VM_DIR="${DREAM_VM_DIR:-$HOME/vms/dream}"
+else
+	export REBUILD_VM_DIR="${DREAM_VM_DIR:-$HOME/vms/$VM_NAME}"
+fi
 HERE="$(dirname "$(readlink -f "$0")")"
 
 ## Virt
@@ -100,14 +113,16 @@ virt() {
 	[[ "$size" =~ ^[0-9]+x[0-9]+$ ]] || size=1280x800
 		# Ai - run again, it keeps the VM's own id, or libvirt sees a second VM
 		#      by the same name and refuses it
-	uuid="$(virsh -c qemu:///session domuuid dream-os 2>/dev/null | head -n1)"
+	uuid="$(virsh -c qemu:///session domuuid "$VM_NAME" 2>/dev/null | head -n1)"
 
-	xml="$dir/dream-os.xml"
+	xml="$dir/$VM_NAME.xml"
+	local title="Dream OS, your everyday VM"
+	[[ "$VM_NAME" == dream-os ]] || title="Dream OS, $VM_NAME"
 	cat > "$xml" << EOF
 <domain type='kvm'>
-  <name>dream-os</name>
+  <name>$VM_NAME</name>
   ${uuid:+<uuid>$uuid</uuid>}
-  <title>Dream OS, your everyday VM</title>
+  <title>$title</title>
   <description>The same VM as dream-vm.sh, from $dir. Never run both at once.</description>
   <memory unit='GiB'>${VM_RAM_GB:-6}</memory>
   <vcpu>${VM_CPUS:-4}</vcpu>
@@ -179,7 +194,7 @@ EOF
 	add_conn uris
 	add_conn autoconnect
 	copy_watch
-	printf '\n  In virt-manager: "QEMU/KVM User session", then dream-os.\n'
+	printf '\n  In virt-manager: "QEMU/KVM User session", then %s.\n' "$VM_NAME"
 	printf '  Its screen is %s: View, Fullscreen fills yours.\n' "$size"
 	printf '  Start it there, or with:  dream-vm.sh. Never both at once.\n\n'
 }
@@ -189,7 +204,7 @@ EOF
 
 	# Ai - started from virt-manager, the VM gets the fresh copy too: a watcher
 	#      of your own (a systemd user unit, no admin rights) sees libvirt mark
-	#      dream-os as running and serves the copy the way vm-test.sh does,
+	#      the VM as running and serves the copy the way vm-test.sh does,
 	#      on 127.0.0.1, so only this PC and its VMs reach it
 	#      the VM takes it as it boots, so an edit made to the scripts inside
 	#      the VM is replaced at its next boot, as with dream-vm.sh
@@ -200,7 +215,7 @@ EOF
 	#      at most, and nothing is served if vm-test.sh serves already, so a
 	#      test VM never gets this copy in place of its own
 COPY_WAIT="${DREAM_COPY_WAIT:-300}"
-RUN_PID="${DREAM_VM_PIDFILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/libvirt/qemu/run/dream-os.pid}"
+RUN_PID="${DREAM_VM_PIDFILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/libvirt/qemu/run/$VM_NAME.pid}"
 
 copy_once() {
 	local www=$1
@@ -263,32 +278,35 @@ serve() {
 }
 
 	# Ai - the watcher: systemd starts  dream-vm.sh serve  whenever libvirt's
-	#      mark for a running dream-os appears; what it did is in
-	#      journalctl --user -u dream-vm-copy
+	#      mark for a running VM of this name appears; what it did is in
+	#      journalctl --user -u dream-vm-copy (dream-vm-copy-NAME for another)
+	#      one watcher per VM; dream-os keeps its first name
 copy_watch() {
-	local units="$HOME/.config/systemd/user"
+	local units="$HOME/.config/systemd/user" unit=dream-vm-copy
+	[[ "$VM_NAME" == dream-os ]] || unit="dream-vm-copy-$VM_NAME"
 	mkdir -p "$units"
-	cat > "$units/dream-vm-copy.path" << 'EOF'
+	cat > "$units/$unit.path" << EOF
 [Unit]
-Description=Watch for dream-os starting from virt-manager
+Description=Watch for $VM_NAME starting from virt-manager
 
 [Path]
-PathExists=%t/libvirt/qemu/run/dream-os.pid
+PathExists=%t/libvirt/qemu/run/$VM_NAME.pid
 
 [Install]
 WantedBy=default.target
 EOF
-	cat > "$units/dream-vm-copy.service" << EOF
+	cat > "$units/$unit.service" << EOF
 [Unit]
-Description=Hand dream-os a fresh copy of the scripts as it starts
+Description=Hand $VM_NAME a fresh copy of the scripts as it starts
 
 [Service]
+Environment=DREAM_VM_NAME=$VM_NAME
 Environment=DREAM_VM_DIR=$REBUILD_VM_DIR
 ExecStart=$HERE/dream-vm.sh serve
 EOF
 	systemctl --user daemon-reload
-	systemctl --user enable --now dream-vm-copy.path > /dev/null 2>&1 \
-		|| printf '\n  The copy watcher did not start:  systemctl --user status dream-vm-copy.path\n' >&2
+	systemctl --user enable --now "$unit.path" > /dev/null 2>&1 \
+		|| printf '\n  The copy watcher did not start:  systemctl --user status %s.path\n' "$unit" >&2
 }
 
 
@@ -308,14 +326,14 @@ inside() {
 	(( $# )) || { printf '\n  Run what? For example:  dream-vm.sh inside tail /var/log/pacman.log\n\n' >&2; return 1; }
 	command -v jq > /dev/null || { printf '\n  jq is needed:  sudo pacman -S jq\n\n' >&2; return 1; }
 
-	out="$("${v[@]}" qemu-agent-command dream-os "$(jq -nc --arg s "$*" \
+	out="$("${v[@]}" qemu-agent-command "$VM_NAME" "$(jq -nc --arg s "$*" \
 		'{execute: "guest-exec", arguments: {path: "/bin/bash", arg: ["-c", $s], "capture-output": true}}')" 2>&1)" \
 		|| { printf '\n  The VM did not answer: %s\n  Start it from virt-manager first; the guest agent answers once it has booted.\n\n' "$out" >&2; return 1; }
 	pid="$(jq -r '.return.pid' <<< "$out")"
 
 		# Ai - asks every half second until it is done, ten minutes at most
 	for (( i = 0; i < 1200; i++ )); do
-		st="$("${v[@]}" qemu-agent-command dream-os \
+		st="$("${v[@]}" qemu-agent-command "$VM_NAME" \
 			"$(jq -nc --argjson p "$pid" '{execute: "guest-exec-status", arguments: {pid: $p}}')")" || return 1
 		[[ "$(jq -r '.return.exited' <<< "$st")" == true ]] && break
 		sleep 0.5
