@@ -125,6 +125,68 @@ os_helpers_ok() {
 }
 
 
+## Quick stop
+
+	# Ai - when OpenSnitch stops it first takes its firewall rules away, then
+	#      closes its packet queue, and that close can hang: it did in 11 of
+	#      19 stops in the VM (12 December), until OpenSnitch's own timer quit
+	#      it after 5 s ("queue ... stuck, closing by timeout", destroy() in
+	#      daemon/netfilter/queue.go, the same in 1.7.2 and 1.8.0), and that
+	#      held every such shutdown 5 s
+	#      a small stop helper sends the usual stop signal, waits up to 2 s for
+	#      its rules to go, then ends it at once, as its own timer would, only
+	#      sooner; with its rules still there it leaves it to OpenSnitch
+	#      SuccessExitStatus=SIGKILL counts that end as a normal stop, so the
+	#      log has no failure for it (systemd.service(5))
+	#      in the VM 12 of 12 stops then took under 1 s, and a whole shutdown
+	#      about 1.3 s instead of about 6 s
+OSSTOP=/usr/local/libexec/rebuild-opensnitchd-stop
+OSSTOP_DROPIN=/etc/systemd/system/opensnitchd.service.d/50-rebuild-stop.conf
+# shellcheck disable=SC2016  # the helper's own text: its $ are for when it runs
+OSSTOP_WANT='#!/usr/bin/env bash
+# rebuild, 85-connections: stops OpenSnitch without its 5 s wait
+# it takes its firewall rules away first, then closes its packet queue,
+# which can hang until its own timer quits it after 5 s; once its rules
+# are gone this ends it at once, with them still there it waits as before
+pid=${1:-}
+[[ "$pid" =~ ^[1-9][0-9]*$ ]] || exit 0
+command -v nft > /dev/null || exit 0
+queued() { nft list ruleset 2> /dev/null | grep -qE "queue( flags [a-z,]+)? (to|num) "; }
+kill -TERM "$pid" 2> /dev/null || exit 0
+for _ in {1..20}; do
+	kill -0 "$pid" 2> /dev/null || exit 0
+	queued || break
+	sleep 0.1
+done
+queued && exit 0
+for _ in {1..5}; do
+	kill -0 "$pid" 2> /dev/null || exit 0
+	sleep 0.1
+done
+echo "its rules are gone, ending it rather than wait for its packet queue to close"
+kill -KILL "$pid" 2> /dev/null
+exit 0'
+OSSTOP_DROPIN_WANT="# rebuild, 85-connections: stop OpenSnitch without its 5 s wait, see $OSSTOP
+[Service]
+ExecStop=$OSSTOP \$MAINPID
+SuccessExitStatus=SIGKILL"
+os_put() {   # file, content, mode: written when it differs, true if written
+	[[ "$($SUDO cat "$1" 2> /dev/null)" == "$2" ]] && return 1
+	$SUDO mkdir -p "${1%/*}"
+	printf '%s\n' "$2" | $SUDO tee "$1" > /dev/null
+	$SUDO chmod "$3" "$1"
+}
+OSSTOP_NEW=no
+os_put "$OSSTOP" "$OSSTOP_WANT" 755 && OSSTOP_NEW=yes
+os_put "$OSSTOP_DROPIN" "$OSSTOP_DROPIN_WANT" 644 && OSSTOP_NEW=yes
+if [[ "$OSSTOP_NEW" == yes ]]; then
+	soft "reload systemd for the quick stop" $SUDO systemctl daemon-reload
+	note "OpenSnitch stops without its 5 s wait"
+else
+	note "quick stop already in place"
+fi
+
+
 ## Service
 
 run "start the watcher" $SUDO systemctl enable --now opensnitchd
@@ -187,6 +249,8 @@ check "opensnitch installed"   pacman -Qq opensnitch
 check "watcher running"        systemctl is-active --quiet opensnitchd
 check "watcher starts at boot" systemctl is-enabled --quiet opensnitchd
 check "firewall window"        pacman -Qq gufw
+check "quick stop"            test -x /usr/local/libexec/rebuild-opensnitchd-stop
+check "quick stop in use"     grep -q '^ExecStop=/usr/local/libexec/rebuild-opensnitchd-stop' /etc/systemd/system/opensnitchd.service.d/50-rebuild-stop.conf
 
 warn  "watcher window at login" test -f "$HOME/.config/autostart/opensnitch_ui.desktop"
 check "unanswered denied"      grep -qx 'default_action=0' "$HOME/.config/opensnitch/settings.conf"
