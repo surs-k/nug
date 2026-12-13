@@ -20,23 +20,28 @@ say "boot $(date '+%H:%M'), carrying on"
 
 #    Network
 
-	# Ai - the service starts as early as it can, the network may be a moment behind
-	#      names can come later still, half a minute after the network in the
-	#      everyday VM, and every download needs them, so it waits for both
-NET=""
-for _ in $(seq 1 60); do
-	if ping -4 -c1 -W2 1.1.1.1 > /dev/null 2>&1 && getent ahosts archlinux.org > /dev/null 2>&1; then
-		NET=ready
-		break
-	fi
-	sleep 2
-done
-
-if [[ -n "$NET" ]]; then
-	say "network and names ready after ${SECONDS}s"
-else
+	# Ai - downloads need the internet and names, which can come late: half
+	#      a minute after the network in the everyday VM once, and with
+	#      Mullvad's lockdown only once its tunnel is up, 6 to 10 s
+	#      the copy and a probe come from the host over the VM's own link,
+	#      which Mullvad lets through as LAN, so they do not wait for it; only
+	#      a probe and the stages do, and an everyday boot, the install long
+	#      done, waits for nothing, so the desktop is not held back: uwsm
+	#      waits for the system to finish starting, and this service is part
+	#      of that (seen in the VM 12 December, 5 to 9 s a boot)
+online() { ping -4 -c1 -W2 1.1.1.1 > /dev/null 2>&1 && getent ahosts archlinux.org > /dev/null 2>&1; }
+wait_net() {
+	local _
+	for _ in $(seq 1 60); do
+		if online; then
+			say "network and names ready after ${SECONDS}s"
+			return 0
+		fi
+		sleep 2
+	done
 	say "names still not working after ${SECONDS}s, downloads may fail"
-fi
+	return 1
+}
 
 
 #    Again
@@ -48,11 +53,16 @@ HOST=http://10.0.2.2:8377
 DONE=/var/lib/rebuild-vm-test.done
 
 	# Ai - from virt-manager, dream-vm.sh opens the copy only once it sees this
-	#      boot's note, which can be under a second before the network is
-	#      ready, so a refused copy is asked for again, four times 2 seconds
-if [[ -z "${VM_GUEST_FRESH:-}" ]] && curl -fsS --max-time 20 --retry 4 --retry-connrefused --retry-delay 2 \
-	"$HOST/repo.tar" -o /tmp/repo.tar 2>/dev/null; then
-	tar -xf /tmp/repo.tar -C "$HOME/rebuild" && say "took a fresh copy of the repo from the host"
+	#      boot's note, which can be a second or two before it is ready, so a
+	#      refused copy is asked for again, four times 2 seconds
+	#      if the host still did not answer and the internet is not up yet,
+	#      something on the way may hold it back, so it waits and asks once more
+take_copy() {
+	curl -fsS --max-time 20 --retry 4 --retry-connrefused --retry-delay 2 \
+		"$HOST/repo.tar" -o /tmp/repo.tar 2> /dev/null
+}
+if [[ -z "${VM_GUEST_FRESH:-}" ]] && { take_copy || { ! online && wait_net && take_copy; }; }; then
+	tar -xf /tmp/repo.tar -C "$HOME/rebuild" && say "took a fresh copy of the repo from the host after ${SECONDS}s"
 	rm -f /tmp/repo.tar
 		# Ai - again carries a stamp, a new stamp clears the finished mark once,
 		#      and the restarts inside that run see the same stamp and leave it
@@ -76,6 +86,7 @@ fi
 	#      run in here, its answers go back over the same log
 	#      this is how a problem inside the VM is looked at without a login
 if curl -fsS --max-time 5 "$HOST/probe.sh" -o /tmp/probe.sh 2>/dev/null; then
+	wait_net
 	say "PROBE START"
 	bash /tmp/probe.sh 2>&1
 	say "PROBE END"
@@ -84,9 +95,11 @@ if curl -fsS --max-time 5 "$HOST/probe.sh" -o /tmp/probe.sh 2>/dev/null; then
 fi
 
 if [[ -f "$DONE" ]]; then
-	say "already finished, nothing to do"
+	say "already finished, nothing to do, after ${SECONDS}s"
 	exit 0
 fi
+
+wait_net
 
 	# Ai - vm-test.sh run --first-boot: only the first boot is tested, the
 	#      stages are left for later
