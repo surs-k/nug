@@ -5,7 +5,11 @@ What changed, newest first, in the form of [Keep a Changelog](https://keepachang
 
 ## Unreleased
 
-Nothing yet: slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice 4 ends.
+Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice 4 ends.
+
+### Added
+
+- Odysseus, the AI workspace, with llama.cpp running your own models, under search's account, selfhost, and only while you use it: opening http://127.0.0.1:7000, or typing `odysseus`, starts it, and it stops 15 minutes after your last visit. llama.cpp empties the graphics card after 5 idle minutes, and `odysseus stop` empties it at once. Models are `.gguf` files you drop in `/home/ai/models`; `settings.ini` there holds a model's own settings. Odysseus is pinned to the version tried on the real PC, 1.0.3, in `configs/versions.conf`, and changes only when the pin moves. Its first login password shows once: `odysseus password`. Choosing it brings private search, which now also answers in the form Odysseus reads. Its browser tool, which lets the AI open and click through pages, is pinned as well: Playwright's 0.0.87, fetched once at install and checked against npm's fingerprint, and npm inside Odysseus stays offline, so nothing is downloaded when Odysseus starts. Odysseus asks before the AI reads your private things, runs code or sends anything once a page is in the chat. `settings.ini` in the models folder starts with your two models' settings from the trial, Qwen's sampling and the room measured on your card, waiting behind `;` until their files are there.
 
 
 ## slice-3, 11 December 2026

@@ -262,7 +262,7 @@ sudo_keepalive
 
 ## Ask
 
-STACK_ALL="searxng,portainer,invidious,comfyui,jellyfin"
+STACK_ALL="searxng,odysseus,portainer,invidious,comfyui,jellyfin"
 
 	# Ai - everything this prints goes to the terminal, not to stdout, because
 	#      the caller captures stdout to get the answer back
@@ -275,6 +275,8 @@ pick_stacks() {
 		act_line ""
 		act_line "  searxng     private search engine, replaces Google;"
 		act_line "              starts when you open it, under its own account"
+		act_line "  odysseus    AI workspace with your own local models;"
+		act_line "              brings searxng, same account, same doorbell"
 		act_line "  portainer   web dashboard for managing Docker"
 		act_line "  invidious   private YouTube backend, feeds FreeTube"
 		act_line "  comfyui     AI image generation, uses your GPU"
@@ -283,10 +285,10 @@ pick_stacks() {
 		act_line "  all         every one of them"
 		act_line "  none        skip self hosting"
 		act_line ""
-		act_line "Every one but searxng runs on Docker, which runs as root."
+		act_line "Every one but searxng and odysseus runs on Docker, which runs as root."
 		act_line ""
 
-		reply="$(ask 'Which ones, comma separated' 'searxng')"
+		reply="$(ask 'Which ones, comma separated' 'searxng,odysseus')"
 		reply="${reply// /}"
 
 		case "$reply" in
@@ -300,7 +302,7 @@ pick_stacks() {
 
 		for t in "${parts[@]}"; do
 			case "$t" in
-				searxng|portainer|invidious|comfyui|jellyfin)
+				searxng|odysseus|portainer|invidious|comfyui|jellyfin)
 					out="${out:+$out,}$t" ;;
 				"") ;;
 				*)

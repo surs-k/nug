@@ -185,6 +185,17 @@ if has "$WANT_ST" "searxng" || has "$WANT_ST" "all"; then
 fi
 
 
+	# Ai - Odysseus runs only while you use it too; its doorbell is 7000
+
+if has "$WANT_ST" "odysseus" || has "$WANT_ST" "all"; then
+	if has "$(capture ss -Hltn 'sport = :7000')" "127.0.0.1:7000"; then
+		pass "Odysseus"
+	else
+		fail "Odysseus" "nothing listens on 127.0.0.1:7000, try: rebuild --only 70-docker"
+	fi
+fi
+
+
 	# Ai - backups actually ran
 
 if [[ -f /var/log/btrbk.log ]]; then

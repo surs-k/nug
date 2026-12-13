@@ -27,9 +27,15 @@ WANT="${WANT_STACKS:-searxng}"
 
 	# Ai - accept the shorthand even if it reached the config by hand
 case "$WANT" in
-	all|ALL)   WANT="searxng,portainer,invidious,comfyui,jellyfin" ;;
+	all|ALL)   WANT="searxng,odysseus,portainer,invidious,comfyui,jellyfin" ;;
 	none|NONE) WANT="" ;;
 esac
+
+	# Ai - Odysseus searches the web through private search, and search sets
+	#      up the selfhost account both run under, so Odysseus brings search
+if contains "$WANT" "odysseus" && ! contains "$WANT" "searxng"; then
+	WANT="searxng,$WANT"
+fi
 
 note "services: ${WANT:-none}"
 
@@ -270,6 +276,404 @@ fi
 
 
 
+#    Odysseus
+
+
+	# Ai - Odysseus, the AI workspace you kept after trying it beside Open
+	#      WebUI in December, and llama.cpp, which runs the models for it
+	#      both run under selfhost, like search, and start when you open
+	#      http://127.0.0.1:7000 or type odysseus; 15 minutes after your last
+	#      visit both stop, and llama.cpp empties the graphics card after 5
+	#      idle minutes even while Odysseus runs
+	#      models are .gguf files you drop in /home/ai/models; settings.ini
+	#      there holds a model's own settings, like Qwen's, which loops
+	#      without them
+	#      Odysseus is pinned in configs/versions.conf and changes only when
+	#      the pin moves, your call 12 December
+
+source "$REPO/configs/versions.conf"
+
+OD_DIR="$SVC_HOME/odysseus"
+MODELS=/home/ai/models
+
+od_listening()  { contains "$(capture ss -Hltn 'sport = :7000')" '127.0.0.1:7000'; }
+	# Ai - this rings the doorbell, so it starts Odysseus, which stops again
+od_opens()      { curl -fsS -o /dev/null --max-time 300 http://127.0.0.1:7000/; }
+	# Ai - Odysseus reads search's results as JSON, which search refuses
+	#      until its settings allow it
+sx_gives_json() { $SUDO grep -qE '^\s*-\s*json\s*$' "$SX_DIR/config/settings.yml"; }
+	# Ai - the browser tool in Odysseus's saved folder is the pinned version,
+	#      with npm's own fingerprint for it
+od_browser_pinned() {
+	$SUDO python3 -I - "$OD_DIR/data/local/npm-cache" "$ODYSSEUS_BROWSER_MCP" \
+		"$ODYSSEUS_BROWSER_MCP_INTEGRITY" << 'PYEOF'
+import glob, json, sys
+cache, version, integrity = sys.argv[1:4]
+for lock in glob.glob(cache + "/_npx/*/node_modules/.package-lock.json"):
+    try:
+        mcp = json.load(open(lock))["packages"]["node_modules/@playwright/mcp"]
+    except (OSError, ValueError, KeyError):
+        continue
+    if mcp.get("version") == version and mcp.get("integrity") == integrity:
+        sys.exit(0)
+sys.exit(1)
+PYEOF
+}
+	# Ai - Odysseus's log says when its browser tool is connected
+od_browser_started() {
+	local i
+	for i in {1..30}; do
+		grep -q 'server registered: Built-in: Browser' \
+			< <($SUDO journalctl _UID="$SVC_UID" --since "$OD_SINCE" -o cat 2> /dev/null) && return 0
+		sleep 2
+	done
+	return 1
+}
+
+if contains "$WANT" "odysseus"; then
+	section "Odysseus"
+
+
+## Llama
+
+	if [[ "${HAS_NVIDIA:-no}" == yes ]]; then
+		pac llama-cpp ggml-cuda
+	else
+		pac llama-cpp
+	fi
+
+		# Ai - the folder is yours, so a model is one copy away; selfhost may
+		#      read it and nothing else of /home
+	$SUDO install -d -o "$USERNAME" -g "$(id -gn "$USERNAME")" -m 755 "$MODELS"
+
+	if [[ -e "$MODELS/settings.ini" ]]; then
+		note "your model settings stay as they are"
+	else
+		$SUDO install -o "$USERNAME" -g "$(id -gn "$USERNAME")" -m 644 /dev/stdin "$MODELS/settings.ini" << 'EOF'
+; llama.cpp's settings for the models in this folder
+; A model needs a section only when its makers give settings that llama.cpp
+; does not use on its own. Name the section after the file, without .gguf,
+; then refresh the list:  curl -s 'http://127.0.0.1:18089/models?reload=1'
+; A section for a file that is not here shows in the list but cannot load,
+; so the two below wait behind ; until their file is in this folder.
+;
+; Your two from the trial on this PC, December 2026: Qwen's own sampling,
+; which stops its thinking loops; the room for a conversation and the
+; longest answer, as measured on your RTX 3060 Ti's 8 GB.
+;
+; The 9b, for chat:
+; [qwen3.5-9b]
+; ctx-size = 16384
+; n-predict = 8192
+; temp = 1.0
+; top-k = 20
+; top-p = 0.95
+; min-p = 0
+; presence-penalty = 1.5
+;
+; The 27b, bigger than the card: what fits goes on the card, the rest in
+; memory, and a smaller room leaves more of it on the card:
+; [qwen3.8-27b]
+; ctx-size = 8192
+; n-predict = 4096
+; temp = 1.0
+; top-k = 20
+; top-p = 0.95
+; min-p = 0
+EOF
+	fi
+
+		# Ai - Arch's own llama.cpp service, with all its locks; it hides
+		#      /home, so it is shown the models folder alone, read only
+		#      one model at a time, one conversation, and a smaller memory
+		#      for it, as measured on your card in December
+	$SUDO install -d -o "$SVC" -g "$SVC" -m 755 "$UD/llama-server.service.d"
+	$SUDO tee "$UD/llama-server.service.d/rebuild.conf" > /dev/null << EOF
+# rebuild, 70-docker: llama.cpp for Odysseus, models from $MODELS
+# started with Odysseus, stopped with it
+
+[Unit]
+StopWhenUnneeded=true
+
+[Service]
+ExecStart=
+ExecStart=/usr/bin/llama-server --models-dir $MODELS --models-preset $MODELS/settings.ini --models-max 1 --host 127.0.0.1 --port 18089 -np 1 -ctk q8_0 -ctv q8_0 --sleep-idle-seconds 300
+BindReadOnlyPaths=$MODELS
+EOF
+	$SUDO chown "$SVC:$SVC" "$UD/llama-server.service.d/rebuild.conf"
+
+
+## Search json
+
+	if $SUDO test -e "$SX_DIR/config/settings.yml"; then
+		if sx_gives_json; then
+			note "search already answers Odysseus"
+		elif $SUDO grep -q '^search:' "$SX_DIR/config/settings.yml"; then
+			flag "search's settings have a search: part already; add json under its formats by hand"
+		else
+			printf '\nsearch:\n  formats:\n    - html\n    - json\n' \
+				| $SUDO tee -a "$SX_DIR/config/settings.yml" > /dev/null
+			soft "search reads its new settings" svc_ctl try-restart searxng.service
+		fi
+	else
+			# Ai - search writes its own settings at its first start; this is
+			#      the same, plus the JSON Odysseus reads; the secret comes from
+			#      search's env file
+		$SUDO install -o "$SVC" -g "$SVC" -m 644 /dev/stdin "$SX_DIR/config/settings.yml" << 'EOF'
+use_default_settings: true
+server:
+  image_proxy: true
+search:
+  formats:
+    - html
+    - json
+EOF
+	fi
+
+
+## Containers
+
+	$SUDO install -d -o "$SVC" -g "$SVC" -m 700 "$OD_DIR"
+	for d in data data/ssh data/huggingface data/local logs chroma ntfy; do
+		$SUDO install -d -o "$SVC" -g "$SVC" -m 755 "$OD_DIR/$d"
+	done
+
+		# Ai - npm's settings inside Odysseus, for its browser tool: its cache
+		#      in Odysseus's saved folder, offline, and only versions published
+		#      before the pinned date, so Odysseus's request for the newest gets
+		#      the pinned version and nothing is downloaded at start
+	$SUDO tee "$OD_DIR/npmrc" > /dev/null << EOF
+# rebuild, 70-docker: npm inside Odysseus, for its browser tool
+offline=true
+cache=/app/.local/npm-cache
+before=$ODYSSEUS_BROWSER_MCP_BEFORE
+update-notifier=false
+fund=false
+audit=false
+EOF
+	$SUDO chown "$SVC:$SVC" "$OD_DIR/npmrc"
+
+		# Ai - Odysseus's own compose file, turned into Podman services: its
+		#      memory (ChromaDB) and its alerts (ntfy) beside it, its own copy
+		#      of search left out
+		#      it reaches llama.cpp, search and its memory on this PC through
+		#      pasta's -T, and nothing else of this PC's own ports
+		#      it counts as started once it answers, so the doorbell holds
+		#      your first visit until the page is there
+	$SUDO tee "$QD/odysseus.container" > /dev/null << EOF
+# rebuild, 70-docker: Odysseus, rootless, under $SVC
+# started by odysseus-proxy.socket on the first visit, stopped when unused
+
+[Unit]
+Description=Odysseus, the AI workspace
+StopWhenUnneeded=true
+Wants=llama-server.service odysseus-chroma.service odysseus-ntfy.service
+After=llama-server.service odysseus-chroma.service odysseus-ntfy.service
+
+[Container]
+ContainerName=odysseus
+Image=$ODYSSEUS_IMAGE
+Network=pasta:-T,18089,-T,8080,-T,8100
+PublishPort=127.0.0.1:7001:7000
+Volume=$OD_DIR/data:/app/data
+Volume=$OD_DIR/logs:/app/logs
+Volume=$OD_DIR/data/ssh:/app/.ssh
+Volume=$OD_DIR/data/huggingface:/app/.cache/huggingface
+Volume=$OD_DIR/data/local:/app/.local
+Environment=AUTH_ENABLED=true
+Environment=LLM_HOST=127.0.0.1
+Environment=LLM_HOSTS=127.0.0.1
+Environment=LM_STUDIO_URL=http://127.0.0.1:18089
+Environment=SEARXNG_INSTANCE=http://127.0.0.1:8080
+Environment=CHROMADB_HOST=127.0.0.1
+Environment=CHROMADB_PORT=8100
+Volume=$OD_DIR/npmrc:/etc/npmrc:ro
+Environment=npm_config_cache=/app/.local/npm-cache
+Environment=ODYSSEUS_BROWSER_MCP_REQUIRE_CACHE=1
+HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7000/', timeout=5)"
+HealthStartupCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7000/', timeout=5)"
+HealthStartupInterval=2s
+HealthStartupRetries=150
+HealthInterval=5m
+Notify=healthy
+
+[Service]
+TimeoutStartSec=6min
+EOF
+
+	$SUDO tee "$QD/odysseus-chroma.container" > /dev/null << EOF
+# rebuild, 70-docker: Odysseus's memory, started and stopped with it
+
+[Unit]
+Description=Odysseus's memory (ChromaDB)
+StopWhenUnneeded=true
+
+[Container]
+ContainerName=odysseus-chroma
+Image=$ODYSSEUS_CHROMA_IMAGE
+PublishPort=127.0.0.1:8100:8000
+Volume=$OD_DIR/chroma:/data
+Environment=ANONYMIZED_TELEMETRY=FALSE
+NoNewPrivileges=true
+EOF
+
+	$SUDO tee "$QD/odysseus-ntfy.container" > /dev/null << EOF
+# rebuild, 70-docker: Odysseus's alerts, started and stopped with it
+
+[Unit]
+Description=Odysseus's alerts (ntfy)
+StopWhenUnneeded=true
+
+[Container]
+ContainerName=odysseus-ntfy
+Image=$ODYSSEUS_NTFY_IMAGE
+Exec=serve
+PublishPort=127.0.0.1:8091:80
+Volume=$OD_DIR/ntfy:/var/cache/ntfy
+Environment=NTFY_BASE_URL=http://localhost:8091
+NoNewPrivileges=true
+EOF
+
+	$SUDO tee "$UD/odysseus-proxy.socket" > /dev/null << 'EOF'
+# rebuild, 70-docker: the doorbell, the first visit starts Odysseus
+
+[Unit]
+Description=Odysseus's doorbell
+
+[Socket]
+ListenStream=127.0.0.1:7000
+
+[Install]
+WantedBy=sockets.target
+EOF
+
+	$SUDO tee "$UD/odysseus-proxy.service" > /dev/null << 'EOF'
+# rebuild, 70-docker: passes visits on to Odysseus; after 15 minutes without
+# one it exits, and Odysseus, its helpers and llama.cpp stop with it
+
+[Unit]
+Description=Odysseus's doorbell, passing visits on
+Wants=odysseus.service
+After=odysseus.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=15min 127.0.0.1:7001
+EOF
+
+	$SUDO chown "$SVC:$SVC" "$QD/odysseus.container" "$QD/odysseus-chroma.container" \
+		"$QD/odysseus-ntfy.container" "$UD/odysseus-proxy.socket" "$UD/odysseus-proxy.service"
+
+		# Ai - pinned images carry no name of their own, and the daily clean up
+		#      would take a nameless image for an old one; the name keeps them
+	for img in "$ODYSSEUS_IMAGE" "$ODYSSEUS_CHROMA_IMAGE" "$ODYSSEUS_NTFY_IMAGE"; do
+		soft "download ${img%%@*}" limited pull odysseus "${SVC_RUN[@]}" podman pull "$img"
+		soft "name ${img%%@*}" as_svc podman tag "$img" "${img%%@*}"
+	done
+
+		# Ai - the browser tool, fetched once and checked against npm's
+		#      fingerprint: as Odysseus's own user, 1000 with home /app, the way
+		#      its start script runs it, into its saved .local folder
+		#      (slice 4, step 5; your call 12 December: keep it, pinned)
+	if od_browser_pinned; then
+		note "browser tool $ODYSSEUS_BROWSER_MCP already in place"
+	else
+		soft "odysseus's folder for its own user" as_svc podman unshare chown 1000:1000 "$OD_DIR/data/local"
+		soft "download the browser tool $ODYSSEUS_BROWSER_MCP" limited pull odysseus "${SVC_RUN[@]}" \
+			podman run --rm -v "$OD_DIR/data/local:/app/.local" --entrypoint gosu "${ODYSSEUS_IMAGE%%@*}" \
+			1000:1000 env -i HOME=/app PATH=/usr/local/bin:/usr/bin:/bin \
+			npm_config_cache=/app/.local/npm-cache npm_config_before="$ODYSSEUS_BROWSER_MCP_BEFORE" \
+			npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false \
+			npx -y "@playwright/mcp@$ODYSSEUS_BROWSER_MCP" --version
+		od_browser_pinned || flag "the browser tool in the cache does not match npm's fingerprint for $ODYSSEUS_BROWSER_MCP"
+	fi
+
+	run "load Odysseus's services" svc_ctl daemon-reload
+	soft "clear old failures" svc_ctl reset-failed
+	soft "restart Odysseus if it runs, for new settings" svc_ctl try-restart odysseus.service
+	run "Odysseus's doorbell on" svc_ctl enable odysseus-proxy.socket
+	run "restart Odysseus's doorbell" svc_ctl restart odysseus-proxy.socket
+
+
+## Command
+
+		# Ai - odysseus opens it, odysseus stop empties the graphics card at
+		#      once, odysseus password shows the first login's password
+	$SUDO tee /usr/local/bin/odysseus > /dev/null << EOF
+#!/usr/bin/env bash
+# rebuild, 70-docker: open, empty or check Odysseus
+#   odysseus           open it; it starts if it is not running
+#   odysseus stop      empty the graphics card now; Odysseus stops by itself
+#                      15 minutes after you last use it
+#   odysseus status    what is running and which model is loaded
+#   odysseus password  the first login's password, asks the admin password
+
+set -euo pipefail
+
+URL=http://127.0.0.1:7000
+LLAMA=http://127.0.0.1:18089
+
+loaded() {
+	curl -fsS --max-time 5 "\$LLAMA/models" 2> /dev/null \\
+		| python3 -c 'import json,sys; [print(m["id"]) for m in json.load(sys.stdin)["data"] if (m.get("status") or {}).get("value") == "loaded"]' \\
+		2> /dev/null || true
+}
+
+case "\${1:-open}" in
+	open|launch|start)
+		echo "Odysseus    opening, the first start takes up to a minute..."
+		if curl -fsS -o /dev/null --max-time 300 "\$URL/"; then
+			echo "Odysseus    ready at \$URL"
+			xdg-open "\$URL" > /dev/null 2>&1 &
+		else
+			echo "Odysseus    did not answer; see: sudo journalctl _UID=\$(id -u $SVC) -n 50" >&2
+			exit 1
+		fi
+		;;
+	stop)
+		for m in \$(loaded); do
+			curl -fsS -o /dev/null --max-time 30 -H 'Content-Type: application/json' \\
+				-d "{\"model\": \"\$m\"}" "\$LLAMA/models/unload" || true
+			echo "llama.cpp   \$m unloading"
+		done
+		# unloading finishes a few seconds after llama.cpp says yes
+		for _ in \$(seq 1 30); do
+			[[ -z "\$(loaded)" ]] && break
+			sleep 1
+		done
+		if [[ -n "\$(loaded)" ]]; then
+			echo "llama.cpp   still holds \$(loaded | tr '\n' ' '); try again in a minute" >&2
+			exit 1
+		fi
+		echo "llama.cpp   graphics card free"
+		echo "Odysseus    stops by itself 15 minutes after you last used it"
+		;;
+	status)
+		if curl -fsS -o /dev/null --max-time 2 "\$LLAMA/models" 2> /dev/null; then
+			echo "Odysseus    running at \$URL"
+			M="\$(loaded | tr '\n' ' ')"
+			echo "llama.cpp   \${M:-no model loaded, graphics card free}"
+		else
+			echo "Odysseus    asleep, opens at \$URL or with: odysseus"
+		fi
+		;;
+	password)
+		grep -m1 'Temporary password' < <(sudo journalctl _UID="\$(id -u $SVC)" --no-pager -o cat 2> /dev/null) \\
+			|| echo "no first password found; it shows once, at Odysseus's very first start"
+		;;
+	*)
+		echo "usage: odysseus [open | stop | status | password]" >&2
+		exit 2
+		;;
+esac
+EOF
+	$SUDO chmod 755 /usr/local/bin/odysseus
+
+	note "Odysseus at http://127.0.0.1:7000, it starts when you open it"
+	note "drop models (.gguf files) in $MODELS"
+fi
+
+
+
 #    Ollama
 
 
@@ -344,6 +748,19 @@ shared_checks() {
 		check "search opens"       sx_opens
 		check "daily update on"    svc_ctl is-enabled --quiet selfhost-update.timer
 	fi
+
+	if contains "$WANT" "odysseus"; then
+		check "llama.cpp installed"  test -x /usr/bin/llama-server
+		check "models folder"        test -d "$MODELS"
+		check "odysseus downloaded"  as_svc podman image exists "${ODYSSEUS_IMAGE%%@*}"
+		check "search gives json"    sx_gives_json
+		check "odysseus doorbell"    od_listening
+		check "browser tool pinned"  od_browser_pinned
+		OD_SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+		check "odysseus opens"       od_opens
+		warn  "browser tool started" od_browser_started
+		check "odysseus command"     test -x /usr/local/bin/odysseus
+	fi
 }
 
 shared_end() {
@@ -355,6 +772,13 @@ shared_end() {
 		printf '  It starts when you open it, and stops 15 minutes after you last\n'
 		printf '  use it. Once a day it updates, and goes back to the old version\n'
 		printf '  if a new one will not start.\n\n'
+	fi
+
+	if contains "$WANT" "odysseus"; then
+		printf '  Odysseus:  http://127.0.0.1:7000, or type: odysseus\n'
+		printf '  It starts when you open it, and stops 15 minutes after you last\n'
+		printf '  use it. Drop models (.gguf files) in %s.\n' "$MODELS"
+		printf '  First login: user admin, password from: odysseus password\n\n'
 	fi
 }
 
