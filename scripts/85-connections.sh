@@ -38,13 +38,10 @@ pac opensnitch
 
 ## Answer
 
-	# Ai - what happens when nobody answers the question in time, or the
-	#      window is not open at all
-	#      allow, on purpose: this starts as something to watch and learn
-	#      from, and a watcher that blocks by default breaks updates, the VPN
-	#      and games the first evening
-	#      once the rules look right, change it in the OpenSnitch window:
-	#      Preferences, Pop-ups, Default action, deny
+	# Ai - what the service does when its window is not open at all, before
+	#      you log in for example: allow, so updates, the VPN and the clock
+	#      work from the start; once you are logged in, the window's own
+	#      answer counts instead (Window, below), and that one is deny
 OSCONF=/etc/opensnitchd/default-config.json
 
 if $SUDO test -f "$OSCONF"; then
@@ -147,23 +144,25 @@ else
 fi
 
 	# Ai - the window has its own answer for a question left unanswered, and
-	#      it wins over the service's, out of the box it is deny after 30 s
-	#      that would deny name lookups and updates left waiting, so the window
-	#      is set to allow too, the same learning setting as the service
+	#      it wins over the service's: deny after 30 s (your call,
+	#      12 December, after watching it allow); the system's helpers have
+	#      rules (Known helpers) and never ask, so they are not caught by it
+	#      to stop a program you trust from asking, answer its question with
+	#      forever and from this executable
 	#      in its settings 0 is deny and 1 is allow
 OSUI="$HOME/.config/opensnitch/settings.conf"
 mkdir -p "$(dirname "$OSUI")"
 
 if [[ ! -f "$OSUI" ]]; then
-	printf '[global]\ndefault_action=1\n' > "$OSUI"
+	printf '[global]\ndefault_action=0\n' > "$OSUI"
 elif grep -q '^default_action=' "$OSUI"; then
-	sed -i 's/^default_action=.*/default_action=1/' "$OSUI"
+	sed -i 's/^default_action=.*/default_action=0/' "$OSUI"
 elif grep -q '^\[global\]' "$OSUI"; then
-	sed -i '/^\[global\]/a default_action=1' "$OSUI"
+	sed -i '/^\[global\]/a default_action=0' "$OSUI"
 else
-	printf '\n[global]\ndefault_action=1\n' >> "$OSUI"
+	printf '\n[global]\ndefault_action=0\n' >> "$OSUI"
 fi
-note "unanswered questions in the window are allowed, the learning setting"
+note "questions left unanswered in the window are denied"
 
 
 
@@ -190,7 +189,7 @@ check "watcher starts at boot" systemctl is-enabled --quiet opensnitchd
 check "firewall window"        pacman -Qq gufw
 
 warn  "watcher window at login" test -f "$HOME/.config/autostart/opensnitch_ui.desktop"
-check "unanswered allowed"     grep -qx 'default_action=1' "$HOME/.config/opensnitch/settings.conf"
+check "unanswered denied"      grep -qx 'default_action=0' "$HOME/.config/opensnitch/settings.conf"
 check "helpers allowed"        os_helpers_ok
 
 	# Ai - the watcher must not have cut the network it watches

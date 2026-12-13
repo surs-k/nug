@@ -14,6 +14,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- OpenSnitch denies a question left unanswered, your call after watching it allow everything; before you log in, when its window is not open, it still allows, so updates, the VPN and the clock work from the start. To stop a program you trust from asking, answer it with forever and from this executable.
 - Dolphin, the file explorer, opens tiled like every other window; HyDE floated it. Its copy and progress windows still float.
 - The terminal opens tiled beside your other windows instead of maximized over them; it asked to open maximized, which is now ignored, as for Mullvad Browser.
 - The window you are using is fully solid instead of HyDE's 90%; the others keep HyDE's 75%. It sits in your own `hyprland.lua`, which HyDE's updates leave alone.
