@@ -1121,29 +1121,66 @@ fi
 
 ## Shutdown
 
-	# Ai - HyDE's session starts through uwsm, which keeps a small waiter in
-	#      the login session that ignores the stop signal until Hyprland ends;
-	#      at shutdown the login session stops before the part that runs
-	#      Hyprland, so each waited on the other until systemd's 90 s limit,
-	#      seen in the VM 12 December (92 s, 7 s before uwsm)
-	#      5 s here, then the waiter is stopped hard; your apps run in the
-	#      other part and still close normally, it only waits on this one
-	#      a drop-in for every session-*.scope (systemd.unit(5), prefix
-	#      drop-ins), proven to reach the login session in the VM
+	# Ai - at shutdown your login closes only once every app in it has quit:
+	#      uwsm's small waiter in the login session asks the desktop to close,
+	#      then waits for Hyprland, which ends after your apps
+	#      an app that ignores the request held it, seen in the VM 12 December:
+	#      1Password 90 s, the limit for apps you open, and Mullvad's app 5 s,
+	#      the limit systemd gives autostarted apps (TimeoutStopSec=5s in the
+	#      units its xdg-autostart generator writes)
+	#      SDDM is stopped at the same moment and gives its helper, which
+	#      holds your login, 5 s to finish, then kills it (Auth.cpp,
+	#      Auth::stop); so every app, opened or autostarted, now gets 3 s,
+	#      then it is closed hard, and the login is closed within those 5 s
+	#      (3.4 s with two hung stand-in apps in the VM)
+	#      not by stopping SDDM after the login: SDDM then sees you log out
+	#      and starts the login screen, which the shutdown cuts half way
+	#      and no hang-up signal: logind's login sessions send it right after
+	#      the stop signal (SendSIGHUP, systemd.kill(5)); SDDM's helper ends
+	#      your login properly on the stop signal, but the hang-up, which it
+	#      does not handle, killed it first, at every shutdown, VM and PC,
+	#      logged as "crashed (exit code 1)" (sddm 0.21.0, HelperApp.cpp and
+	#      SignalHandler.cpp handle SIGTERM only); a shell in a terminal or
+	#      SSH login gets the stop signal, then the hard stop at the limit
+	#      the login session keeps the 5 s limit from before, for what is
+	#      left in it once SDDM's helper is gone
+	#      prefix drop-ins reach every session-*.scope, and every app-*.scope
+	#      and app-*.service, the units apps run in, opened or autostarted
+	#      (systemd.unit(5)), the user ones for every user's own manager
 STOP_DROPIN=/etc/systemd/system/session-.scope.d/50-rebuild-stop.conf
-if ! grep -qx 'TimeoutStopSec=5s' "$STOP_DROPIN" 2> /dev/null; then
-	$SUDO mkdir -p "${STOP_DROPIN%/*}"
-	$SUDO tee "$STOP_DROPIN" > /dev/null << 'SEOF'
-# rebuild, 60-uprefs: a login session gets 5 s to stop at shutdown, not 90 s
+APP_DROPIN=/etc/systemd/user/app-.scope.d/50-rebuild-stop.conf
+APP_SVC_DROPIN=/etc/systemd/user/app-.service.d/50-rebuild-stop.conf
+STOP_WANT="# rebuild, 60-uprefs: a login gets 5 s to close at shutdown, not 90 s, and
+# no hang-up signal, which SDDM's helper does not handle
 [Scope]
 TimeoutStopSec=5s
-SEOF
-	soft "reload systemd for the shutdown limit" $SUDO systemctl daemon-reload
-	note "shutdown no longer waits 90 s on the login session"
-else
-	note "shutdown limit already in place"
-fi
+SendSIGHUP=no"
+APP_WANT="# rebuild, 60-uprefs: an app gets 3 s to quit at logout or shutdown, then
+# it is closed hard, so your login closes within SDDM's 5 s
+[Scope]
+TimeoutStopSec=3s"
+APP_SVC_WANT="# rebuild, 60-uprefs: an app gets 3 s to quit at logout or shutdown, then
+# it is closed hard, so your login closes within SDDM's 5 s
+[Service]
+TimeoutStopSec=3s"
 
+put_dropin() {   # file, content: written when it differs, true if written
+	[[ "$($SUDO cat "$1" 2> /dev/null)" == "$2" ]] && return 1
+	$SUDO mkdir -p "${1%/*}"
+	printf '%s\n' "$2" | $SUDO tee "$1" > /dev/null
+}
+
+STOP_NEW=no
+put_dropin "$STOP_DROPIN" "$STOP_WANT" && STOP_NEW=yes
+put_dropin "$APP_DROPIN" "$APP_WANT" && STOP_NEW=yes
+put_dropin "$APP_SVC_DROPIN" "$APP_SVC_WANT" && STOP_NEW=yes
+if [[ "$STOP_NEW" == yes ]]; then
+	soft "reload systemd for the shutdown order" $SUDO systemctl daemon-reload
+	soft "reload your apps' manager" systemctl --user daemon-reload
+	note "at shutdown apps get 3 s, then your login closes properly"
+else
+	note "shutdown order already in place"
+fi
 
 
 #    Defaults
@@ -1223,6 +1260,9 @@ if [[ "$ONE_PIN" == yes ]]; then
 fi
 check "keyring present"    command -v gnome-keyring-daemon
 check "quick shutdown"     grep -qx 'TimeoutStopSec=5s' /etc/systemd/system/session-.scope.d/50-rebuild-stop.conf
+check "login ends properly" grep -qx 'SendSIGHUP=no' /etc/systemd/system/session-.scope.d/50-rebuild-stop.conf
+check "apps quit in 3 s"    grep -qx 'TimeoutStopSec=3s' /etc/systemd/user/app-.scope.d/50-rebuild-stop.conf
+check "autostarted too"     grep -qx 'TimeoutStopSec=3s' /etc/systemd/user/app-.service.d/50-rebuild-stop.conf
 check "binds block"        grep -q 'rebuild binds start' "$LUA"
 check "block closed"       grep -q 'rebuild binds end' "$LUA"
 check "block written once" sh -c "test \"\$(grep -c 'rebuild binds start' '$LUA')\" = 1"

@@ -22,7 +22,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 ### Fixed
 
 - Logging in by itself started plain Hyprland instead of HyDE's own session, so from 10 December nothing in the autostart folders started: OpenSnitch's question window, Mullvad's app, the chip question and the boot menu's alarms. It starts HyDE's session again, and Hyprland no longer starts Mullvad's app a second way.
-- Shutting down took about 90 s in HyDE's session: a small waiter it keeps in the login session waited for Hyprland, while Hyprland waited for the login session to stop. A login session now gets 5 s to stop.
+- Shutting down took about 90 s in HyDE's session: your login closes only once every app has quit, and 1Password ignored the request for the full 90 s systemd gives an app you open. Every app now gets 3 s, opened or autostarted, then it is closed hard, and a login session gets 5 s.
+- SDDM logged its helper as crashed at every shutdown, on the PC too: systemd sends login sessions a hang-up signal right after the stop request, and SDDM's helper, which handles only the stop request, died of it before it could end your login. Login sessions get no hang-up signal now, and with the 3 s for apps the login always ends properly within SDDM's own 5 s, also with an app that hangs.
 
 
 ## slice-3, 11 December 2026
