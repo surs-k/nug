@@ -83,6 +83,14 @@ as_svc()  { "${SVC_RUN[@]}" "$@"; }
 PULL=(podman pull --retry 0)
 svc_ctl() { as_svc systemctl --user "$@"; }
 
+	# Ai - a doorbell restarts only with nobody inside: while a service is
+	#      in use, its proxy holds the doorbell and systemd refuses ("Socket
+	#      service searxng-proxy.service already active, refusing", the VM's
+	#      rebuild on 15 December, with Odysseus using search); the proxy is
+	#      stopped first, which only drops that one link, the service itself
+	#      keeps running
+door_again() { svc_ctl stop "$1-proxy.service" && svc_ctl restart "$1-proxy.socket"; }
+
 	# Ai - is the doorbell up, without ringing it
 sx_listening() { contains "$(capture ss -Hltn 'sport = :8080')" '127.0.0.1:8080'; }
 
@@ -270,7 +278,7 @@ EOF
 	soft "clear old failures" svc_ctl reset-failed
 	run "doorbell and daily update on" svc_ctl enable selfhost-update.timer searxng-proxy.socket
 		# Ai - a rerun picks up a changed doorbell or timer
-	run "restart the doorbell" svc_ctl restart searxng-proxy.socket
+	run "restart the doorbell" door_again searxng
 	run "restart the daily update" svc_ctl restart selfhost-update.timer
 
 	if ip link show tailscale0 &> /dev/null; then
@@ -598,7 +606,7 @@ EOF
 	soft "clear old failures" svc_ctl reset-failed
 	soft "restart Odysseus if it runs, for new settings" svc_ctl try-restart odysseus.service
 	run "Odysseus's doorbell on" svc_ctl enable odysseus-proxy.socket
-	run "restart Odysseus's doorbell" svc_ctl restart odysseus-proxy.socket
+	run "restart Odysseus's doorbell" door_again odysseus
 
 
 ## Command
