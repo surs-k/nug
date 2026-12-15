@@ -217,6 +217,21 @@ run "allow outgoing"  $SUDO ufw default allow outgoing
 run "enable ufw"      $SUDO ufw --force enable
 run "enable at boot"  $SUDO systemctl enable ufw
 
+	# Ai - every door starts closed and is opened in Gufw when it's needed
+	#      older installs opened sunshine's for good on the tailnet, those rules go
+	#      here, not in 80-remote, so they go even when sunshine is turned off
+
+old_door() {
+	contains "$(capture $SUDO ufw show added)" "ufw allow in on tailscale0 to any port $1 proto $2"
+}
+
+for door in "47984,47989,48010 tcp" "47998:48000 udp" "47990 tcp"; do
+	read -r port proto <<< "$door"
+	if old_door "$port" "$proto"; then
+		soft "close old door $port" $SUDO ufw delete allow in on tailscale0 to any port "$port" proto "$proto"
+	fi
+done
+
 
 
 #    Chip
@@ -299,6 +314,7 @@ else
 fi
 check "lan sharing on"    sh -c 'sudo mullvad lan get > /tmp/_lan; grep -qi allow /tmp/_lan'
 check "ufw active"        sh -c 'sudo ufw status > /tmp/_ufw; grep -q "Status: active" /tmp/_ufw'
+check "no door open for good" sh -c 'sudo ufw show added > /tmp/_ufw; ! grep -qF "tailscale0 to any port 47984" /tmp/_ufw'
 check "chip check"        test -x /usr/local/bin/chip-check
 check "chip check at start" systemctl is-enabled --quiet chip-check.service
 check "chip question"     test -f "$HOME/.config/autostart/chip-question.desktop"

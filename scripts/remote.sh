@@ -64,7 +64,8 @@ case "${1:-status}" in
 		U="$(unit)" || { printf 'Sunshine is not installed, run: rebuild --only 80-remote\n' >&2; exit 1; }
 		screen_up || hyprctl output create headless "$SCREEN" > /dev/null
 		systemctl --user start "$U"
-		printf 'Sunshine is on, connect from the laptop with Moonlight\n' ;;
+		printf 'Sunshine is on, connect from the laptop with Moonlight\n'
+		printf 'Its door opens in Gufw if it is closed: Rules, +, Preconfigured, Sunshine\n' ;;
 
 	off|down|stop)
 		U="$(unit)" || { printf 'Sunshine is not installed\n'; exit 0; }

@@ -238,6 +238,70 @@ section "Firewall"
 	#      rule, and it changes the same rules ufw does, not a second set
 pac gufw
 
+	# Ai - each door is opened from its list: Rules, +, Preconfigured
+	#      the list already knows file sharing (syncthing, samba, kde connect)
+	#      but not sunshine, so sunshine's door is added, closed like the rest
+	#      only the streaming ports, its settings page (47990) stays on this pc
+	#      the numbers come from sunshine's own settings page:
+	#      base 47989, 5 below it, 21 above it, and 9 to 11 above it
+
+os_put /etc/gufw/app_profiles/sunshine.gufw '[sunshine]
+title=Sunshine
+description=Stream this PC to Moonlight on your laptop or phone
+ports=47984,47989,48010/tcp|47998:48000/udp
+categories=Network;Remote Access;' 644 || true
+
+	# Ai - Gufw's own launcher hands its window to root through pkexec, which
+	#      keeps only the X11 screen address, and Hyprland's X11 bridge turns
+	#      root away ("Authorization required"), so after the admin password
+	#      no window came, seen in the VM 13 December
+	#      root can draw on your Wayland screen if it is told where it is:
+	#      /usr/local/bin/gufw comes before /usr/bin/gufw in PATH, so the app
+	#      launcher's Firewall Configuration entry runs it; it passes the
+	#      screen along, and the root helper only takes a screen of the user
+	#      who typed the password
+GUFW_OPEN=/usr/local/bin/gufw
+GUFW_ROOT=/usr/local/libexec/rebuild-gufw
+GUFW_ACTION=/usr/share/polkit-1/actions/org.rebuild.gufw.policy
+# shellcheck disable=SC2016  # the launcher's own text: its $ are for when it runs
+os_put "$GUFW_OPEN" '#!/usr/bin/env bash
+# rebuild, 85-connections: opens Gufw on this Wayland screen
+# Gufw'"'"'s own launcher (/usr/bin/gufw) can'"'"'t, see '"$GUFW_ROOT"'
+exec pkexec '"$GUFW_ROOT"' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${WAYLAND_DISPLAY:-wayland-0}"' 755 || true
+# shellcheck disable=SC2016  # the helper's own text: its $ are for when it runs
+os_put "$GUFW_ROOT" '#!/usr/bin/env bash
+# rebuild, 85-connections: runs Gufw as root on the Wayland screen it is given
+# pkexec drops the screen address and Hyprland'"'"'s X11 bridge turns root away,
+# so the screen comes as the one argument, and only a screen of the user who
+# typed the admin password is taken
+set -eu
+uid=${PKEXEC_UID:-}
+[[ "$uid" =~ ^[0-9]+$ ]] || { echo "run through pkexec" >&2; exit 1; }
+user=$(id -nu "$uid")
+screen=${1:-}
+[[ "$screen" =~ ^/run/user/$uid/wayland-[0-9]+$ ]] || { echo "not a screen of $user: $screen" >&2; exit 1; }
+[[ -S "$screen" && "$(stat -c %u "$screen")" == "$uid" ]] || { echo "no screen at $screen" >&2; exit 1; }
+exec env -i WAYLAND_DISPLAY="$screen" GDK_BACKEND=wayland HOME=/root \
+	PATH=/usr/local/sbin:/usr/local/bin:/usr/bin LANG="${LANG:-C.UTF-8}" \
+	/usr/bin/gufw-pkexec "$user"' 755 || true
+os_put "$GUFW_ACTION" '<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- rebuild, 85-connections: the admin password for the firewall window -->
+<policyconfig>
+  <action id="org.rebuild.gufw">
+    <description>Open the firewall window</description>
+    <message>The firewall window (Gufw) needs your admin password</message>
+    <icon_name>gufw</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">'"$GUFW_ROOT"'</annotate>
+  </action>
+</policyconfig>' 644 || true
+
 
 
 #    Verify
@@ -249,6 +313,9 @@ check "opensnitch installed"   pacman -Qq opensnitch
 check "watcher running"        systemctl is-active --quiet opensnitchd
 check "watcher starts at boot" systemctl is-enabled --quiet opensnitchd
 check "firewall window"        pacman -Qq gufw
+check "sunshine door"          test -f /etc/gufw/app_profiles/sunshine.gufw
+check "firewall window opener" sh -c 'command -v gufw > /tmp/_gw; grep -qx /usr/local/bin/gufw /tmp/_gw'
+check "its admin prompt"       test -f /usr/share/polkit-1/actions/org.rebuild.gufw.policy
 check "quick stop"            test -x /usr/local/libexec/rebuild-opensnitchd-stop
 check "quick stop in use"     grep -q '^ExecStop=/usr/local/libexec/rebuild-opensnitchd-stop' /etc/systemd/system/opensnitchd.service.d/50-rebuild-stop.conf
 

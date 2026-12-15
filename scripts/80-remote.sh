@@ -173,20 +173,10 @@ done
 
 section "Firewall"
 
-	# Ai - only on the tailnet, never on the open lan
-	#      sunshine speaks on 47984 47989 48010 tcp and 47998 to 48000 udp
-	#      47990 is the web interface
+	# Ai - sunshine's door stays closed until you open it in gufw
+	#      85-connections puts the door in gufw's list
 
-if ip link show tailscale0 &> /dev/null; then
-	soft "stream tcp"  $SUDO ufw allow in on tailscale0 to any port 47984,47989,48010 proto tcp
-	soft "stream udp"  $SUDO ufw allow in on tailscale0 to any port 47998:48000 proto udp
-	soft "web ui"      $SUDO ufw allow in on tailscale0 to any port 47990 proto tcp
-else
-		# Ai - one line for one situation, this used to print four
-	note "no tailnet yet, so the stream ports stay closed"
-	note "when you want remote access: rebuild --only 35-tailnet"
-	note "then: rebuild --only 80-remote"
-fi
+note "sunshine's door is closed; to stream, open it in Gufw: Rules, +, Preconfigured, Sunshine"
 
 
 
@@ -208,10 +198,6 @@ sun_off_at_login() {
 
 check "off at login"       sun_off_at_login
 
-	# Ai - only when there is a tailnet, the ports stay shut on purpose otherwise
-if ip link show tailscale0 &> /dev/null; then
-	warn  "tailnet rules"   sh -c 'sudo ufw status > /tmp/_uf; grep -q 47984 /tmp/_uf'
-fi
 
 verify_done
 
