@@ -38,6 +38,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - Firewall Configuration (Gufw) opens from the app launcher. After the admin password no window came, because Hyprland's X11 bridge turns root away; it now opens as a Wayland window, and only on the screen of whoever typed the password.
 - The services you host can go online with OpenSnitch on: Podman's downloads and daily updates, and search's own traffic through Podman's network helper, were asked about, and a question left unanswered is a no, so a rebuild of 70-docker failed every download, about 30 s a try, and a nightly update would have failed with nobody there to answer. Two rules in 85-connections let them through: Podman held to the selfhost account and to https, so Podman from your own account still asks, and the network helper by name, since OpenSnitch did not always see its account and a question about it could never say which container asks.
 - Rerunning 70-docker while search or Odysseus was in use failed at its doorbell: systemd refuses to restart a doorbell while its link is open. The link is closed first now; the service keeps running.
+- An update with a new kernel could end in a "Failed: limine-header-fix with exit code: 3" notification while the boot menu was fine: the snapshot watcher ran the boot menu tool in the same second as pacman's own run. Mid update, the watcher's run now waits in the background until pacman is done, then takes its turn on the boot partition.
 
 
 ## slice-3, 11 December 2026

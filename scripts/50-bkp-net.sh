@@ -292,8 +292,40 @@ fi
 	#      from limine-entry-tool, which is not installed here
 	#      KERNEL_CMDLINE is copied from /etc/kernel/cmdline so the two cannot
 	#      disagree, only limine-entry-tool reads it
+	#      COMMANDS_AFTER_SAVE runs the boot menu tool through a helper
+	#      the sync runs it while holding the boot partition lock (its wrapper,
+	#      /usr/bin/limine-snapper-sync), so the menu tool runs at once and in
+	#      turn with pacman's and mkinitcpio's seal hooks (seal.sh)
+	#      mid pacman a snapshot can start a sync while the kernel files are
+	#      half written: on 15 December in the VM, during an LTS kernel update,
+	#      the menu tool found nothing vouching for the new kernel, a "Failed
+	#      ... exit code: 3" notification, while pacman's own run at the end
+	#      wrote the menu right; so mid pacman the helper leaves a background
+	#      job that waits for pacman to finish, 30 minutes at most, then runs
+	#      the menu tool in its turn
+	#      a first helper that took the lock itself waited on the sync holding
+	#      it for 5 minutes, then failed with exit code 1
+
+MENU_AFTER=/usr/local/libexec/rebuild-menu-after-save
 
 if [[ "$SNAPBOOT" == yes ]]; then
+
+	$SUDO install -d -m 755 "${MENU_AFTER%/*}"
+	$SUDO tee "$MENU_AFTER" > /dev/null << 'EOF'
+#!/bin/sh
+# rebuild, 50-bkp-net: limine-snapper-sync runs this after it saves the boot
+# menu, holding the boot partition lock. Mid pacman the kernel files are half
+# written, so the menu tool waits for pacman in the background instead.
+if [ -e /var/lib/pacman/db.lck ]; then
+	/usr/bin/systemd-run --quiet --no-block --collect \
+		--unit=rebuild-menu-after-pacman --description='Boot menu, after pacman' \
+		/bin/sh -c 'n=0; while [ -e /var/lib/pacman/db.lck ] && [ $n -lt 900 ]; do sleep 2; n=$((n + 1)); done; exec /usr/bin/flock -w 300 /run/lock/boot-partition.lock /usr/local/bin/limine-header-fix --quiet' \
+		2> /dev/null || true
+	exit 0
+fi
+exec /usr/local/bin/limine-header-fix
+EOF
+	$SUDO chmod 755 "$MENU_AFTER"
 
 	CMDLINE_NOW="$(tr -s '[:space:]' ' ' < /etc/kernel/cmdline)"
 	CMDLINE_NOW="${CMDLINE_NOW% }"
@@ -307,7 +339,7 @@ MAX_SNAPSHOT_ENTRIES=10
 LIMIT_USAGE_PERCENT=80
 KERNEL_CMDLINE[default]="$CMDLINE_NOW"
 COMMANDS_BEFORE_SAVE=""
-COMMANDS_AFTER_SAVE="/usr/local/bin/limine-header-fix"
+COMMANDS_AFTER_SAVE="$MENU_AFTER"
 EOF
 fi
 
@@ -892,6 +924,9 @@ check "rewind window"      test -f /usr/share/applications/btrfs-assistant.deskt
 check "data root mounted"  mountpoint -q /mnt/data-root
 check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
 check "menu starts alone"  $SUDO /usr/local/bin/limine-header-fix --check
+if [[ "$SNAPBOOT" == yes ]]; then
+	check "menu waits its turn" grep -qx "COMMANDS_AFTER_SAVE=\"$MENU_AFTER\"" /etc/default/limine
+fi
 check "no stray conf"      sh -c '! test -f /boot/EFI/limine/limine.conf'
 check "fstab / by name"    fstab_root_named /etc/fstab
 check "fstab all by name"  fstab_all_named /etc/fstab
