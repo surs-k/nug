@@ -1288,6 +1288,55 @@ ENVEOF
 note "screenshots go to ~/Screenshots and recordings to ~/Recordings from your next login"
 
 
+## Notifications
+
+	# Ai - a notification about an error stays until you click it away;
+	#      HyDE's dunst shows the rest for 5 s, and an error gone that fast
+	#      cannot be read (your call 15 December)
+	#      an error here is one whose title or text says error, fail, deny or
+	#      denied, like OpenSnitch's "deny action applied"; urgent ones
+	#      already stay (HyDE's urgency_critical, timeout 0)
+	#      dunst reads drop-ins from dunstrc.d after the dunstrc HyDE makes,
+	#      and they win (dunst(1), FILES); override_dbus_timeout also beats
+	#      a time the program asked for itself, OpenSnitch asks for 30 s
+	#      (dunst(5), rules); HyDE's dunstrc turns on regular expressions,
+	#      enable_posix_regex (seen in the VM 15 December)
+	#      wider, with parts on lines of their own (your call 15 December):
+	#      HyDE's 300 px left a column of about 150 px beside a 128 px icon;
+	#      the title is bold on its own line, the text below it, and the age
+	#      dunst adds once a notification is a minute old, "(2m 18s old)",
+	#      lands on a line of its own: dunst puts it right after the text and
+	#      trims a new line at the end, so an empty tag follows the new line
+	#      to keep it; until the age shows, that last line is empty
+	#      (measured in the VM 15 December: a 7-line test grew one line with
+	#      the tag and not without it, and did not grow again once aged)
+DUNST_DROP="$HOME/.config/dunst/dunstrc.d/50-rebuild-notifications.conf"
+mkdir -p "${DUNST_DROP%/*}"
+rm -f "${DUNST_DROP%/*}/50-rebuild-errors.conf"
+cat > "$DUNST_DROP" << 'DUNSTEOF'
+# rebuild, 60-uprefs: wider notifications, each part on its own line, and
+# a notification about an error stays until you click it
+
+[global]
+    width = 500
+    format = "<b>%s</b>\n%b\n<span></span>"
+
+[rebuild-error-title]
+    summary = "[Ee]rror|[Ff]ail|[Dd]en(y|ied)"
+    timeout = 0
+    override_dbus_timeout = 0
+
+[rebuild-error-text]
+    body = "[Ee]rror|[Ff]ail|[Dd]en(y|ied)"
+    timeout = 0
+    override_dbus_timeout = 0
+DUNSTEOF
+if pgrep -u "$(id -u)" -x dunst > /dev/null; then
+	soft "dunst reads it" dunstctl reload
+fi
+note "notifications are wider, and about an error they stay until you click them"
+
+
 
 #    Configs
 
@@ -1400,6 +1449,7 @@ warn  "warehouse"          flatpak info io.github.flattool.Warehouse
 warn  "places installed"   test -f "$HOME/.local/share/user-places.xbel"
 warn  "home folders off"   home_off_ok
 warn  "shots follow"       grep -q XDG_PICTURES_DIR "$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
+warn  "errors stay"        grep -q override_dbus_timeout "$HOME/.config/dunst/dunstrc.d/50-rebuild-notifications.conf"
 warn  "greeter rotate"     test -x /etc/sddm/Xsetup-rebuild
 
 verify_done
