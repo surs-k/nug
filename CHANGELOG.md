@@ -13,6 +13,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - Screen zoom from a round menu: Super+Shift+Z opens Kando, and Fit makes the window you are using fill the screen with its outline out of view, so a browser looks fullscreen while its window, and so its fingerprint, stays the same size; it cuts up to 10% of the window to fill the screen edge to edge, and a window shaped too unlike the screen is shown whole. Crop lets you draw a box with the mouse, and that box fills the screen. In and Out step closer or back, and Off goes back to normal. While zoomed the view stays put and the pointer moves inside it. How much one step zooms, how much Fit may cut, and the default zoom for `screen-zoom default` live in `~/.config/screen-zoom.conf`, or type `screen-zoom step 1.5` or `screen-zoom default 2`. Kando comes from Flathub, where its own website is verified for it, and runs only while its menu is open, so it takes no memory in between; it opens in about a second and a half. It no longer looks online for new versions and shows no tray icon.
 - A second everyday VM beside the first: `DREAM_VM_NAME=dream-os-2 dream-vm.sh install`, then `virt`. Each has its own folder, disks, firmware settings, chip and copy watcher, so deleting either one in virt-manager leaves the other as it is.
 - Sunshine's door in Gufw's list, its streaming ports only, closed until you open it there: Rules, +, Preconfigured, Sunshine. The list already had file sharing's doors (Syncthing, Samba, KDE Connect).
+- Odysseus in the app launcher, with its own icon, and on Super+O: it opens in a window of its own, and Ctrl+C there, or closing the window, empties the graphics card. Only when Odysseus is one of the services.
 
 ### Changed
 
@@ -22,6 +23,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - The window you are using is fully solid instead of HyDE's 90%; the others keep HyDE's 75%. It sits in your own `hyprland.lua`, which HyDE's updates leave alone.
 - Desktop, Documents, Music, Pictures, Public, Templates and Videos are no longer made in your home folder, your call; Downloads stays. Each is pointed at your home folder, the way xdg-user-dirs turns one off, and removed while empty. HyDE's screenshots go to `~/Screenshots` and screen recordings to `~/Recordings`, each made when first used.
 - Sunshine's ports are no longer open for good once a tailnet exists; its door is closed until you open it in Gufw, and a rerun of `rebuild --only 30-security` removes the old rules.
+- `odysseus` opens Odysseus in LibreWolf, the second browser for local services, instead of the default browser, Mullvad Browser; without LibreWolf it uses the default as before.
+- `odysseus` stays in its window after opening Odysseus, and Ctrl+C there, or closing the window, empties the graphics card; a second `odysseus` only opens the browser. `odysseus start` opens it and returns, as `odysseus` did.
 
 ### Fixed
 

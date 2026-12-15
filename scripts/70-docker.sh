@@ -601,7 +601,9 @@ EOF
 	$SUDO tee /usr/local/bin/odysseus > /dev/null << EOF
 #!/usr/bin/env bash
 # rebuild, 70-docker: open, empty or check Odysseus
-#   odysseus           open it; it starts if it is not running
+#   odysseus           open it in LibreWolf and stay; Ctrl+C here, or closing
+#                      this window, empties the graphics card
+#   odysseus start     open it and return
 #   odysseus stop      empty the graphics card now; Odysseus stops by itself
 #                      15 minutes after you last use it
 #   odysseus status    what is running and which model is loaded
@@ -618,34 +620,73 @@ loaded() {
 		2> /dev/null || true
 }
 
-case "\${1:-open}" in
+open_browser() {
+	# local services open in LibreWolf, Mullvad Browser stays for the web;
+	# its own session, so Ctrl+C or closing this window leaves it open
+	setsid -f "\$(command -v librewolf || echo xdg-open)" "\$URL" > /dev/null 2>&1
+}
+
+free_card() {
+	for m in \$(loaded); do
+		curl -fsS -o /dev/null --max-time 30 -H 'Content-Type: application/json' \\
+			-d "{\"model\": \"\$m\"}" "\$LLAMA/models/unload" || true
+		echo "llama.cpp   \$m unloading"
+	done
+	# unloading finishes a few seconds after llama.cpp says yes
+	for _ in \$(seq 1 30); do
+		[[ -z "\$(loaded)" ]] && break
+		sleep 1
+	done
+	if [[ -n "\$(loaded)" ]]; then
+		echo "llama.cpp   still holds \$(loaded | tr '\n' ' '); try again in a minute" >&2
+		return 1
+	fi
+	echo "llama.cpp   graphics card free"
+	echo "Odysseus    stops by itself 15 minutes after you last used it"
+}
+
+CMD="\${1:-open}"
+# the window that waits; a second odysseus only opens the browser
+PIDFILE="\${XDG_RUNTIME_DIR:-/tmp}/odysseus-open.pid"
+
+case "\$CMD" in
 	open|launch|start)
+		if [[ "\$CMD" != start && -s "\$PIDFILE" ]] \\
+			&& grep -qa odysseus "/proc/\$(< "\$PIDFILE")/cmdline" 2> /dev/null; then
+			open_browser
+			echo "Odysseus    already open in another window; Ctrl+C there empties the graphics card"
+			exit 0
+		fi
 		echo "Odysseus    opening, the first start takes up to a minute..."
-		if curl -fsS -o /dev/null --max-time 300 "\$URL/"; then
-			echo "Odysseus    ready at \$URL"
-			xdg-open "\$URL" > /dev/null 2>&1 &
-		else
+		if ! curl -fsS -o /dev/null --max-time 300 "\$URL/"; then
 			echo "Odysseus    did not answer; see: sudo journalctl _UID=\$(id -u $SVC) -n 50" >&2
 			exit 1
 		fi
+		echo "Odysseus    ready at \$URL"
+		open_browser
+		[[ "\$CMD" == start ]] && exit 0
+
+		echo "\$\$" > "\$PIDFILE"
+		NAP=
+		trap 'rm -f "\$PIDFILE"; [[ -z "\$NAP" ]] || kill "\$NAP" 2> /dev/null || true' EXIT
+		on_close() {
+			# a closed window has no screen left to write to, so nothing here
+			# may stop the rest; a second Ctrl+C waits for this one
+			set +e
+			trap '' INT TERM HUP
+			echo
+			free_card
+			exit 0
+		}
+		trap on_close INT TERM HUP
+		echo
+		echo "Ctrl+C here, or closing this window, empties the graphics card."
+		sleep infinity &
+		NAP=\$!
+		wait "\$NAP"
 		;;
 	stop)
-		for m in \$(loaded); do
-			curl -fsS -o /dev/null --max-time 30 -H 'Content-Type: application/json' \\
-				-d "{\"model\": \"\$m\"}" "\$LLAMA/models/unload" || true
-			echo "llama.cpp   \$m unloading"
-		done
-		# unloading finishes a few seconds after llama.cpp says yes
-		for _ in \$(seq 1 30); do
-			[[ -z "\$(loaded)" ]] && break
-			sleep 1
-		done
-		if [[ -n "\$(loaded)" ]]; then
-			echo "llama.cpp   still holds \$(loaded | tr '\n' ' '); try again in a minute" >&2
-			exit 1
-		fi
-		echo "llama.cpp   graphics card free"
-		echo "Odysseus    stops by itself 15 minutes after you last used it"
+		free_card
 		;;
 	status)
 		if curl -fsS -o /dev/null --max-time 2 "\$LLAMA/models" 2> /dev/null; then
@@ -667,6 +708,38 @@ case "\${1:-open}" in
 esac
 EOF
 	$SUDO chmod 755 /usr/local/bin/odysseus
+
+		# Ai - the launcher entry opens a window that runs odysseus, so Ctrl+C
+		#      there, or closing it, empties the graphics card; Super+O
+		#      (60-uprefs) opens the same; if Odysseus does not answer, the
+		#      window stays until Enter so the reason can be read
+		#      (your call 15 December)
+	$SUDO tee /usr/share/applications/rebuild-odysseus.desktop > /dev/null << 'APPEOF'
+[Desktop Entry]
+Type=Application
+Name=Odysseus
+GenericName=Local AI
+Comment=Opens Odysseus in LibreWolf; Ctrl+C in its window empties the graphics card
+Exec=kitty --title Odysseus bash -c "odysseus open || read -r -p 'Press Enter to close ' _"
+Icon=/usr/local/share/icons/rebuild-odysseus.png
+Terminal=false
+Categories=Utility;
+Keywords=AI;chat;llama;
+StartupNotify=false
+APPEOF
+
+		# Ai - its own icon, from its own image, so nothing of Odysseus is
+		#      kept in this repo
+	od_icon() {
+		local tmp rc=0
+		tmp="$(mktemp)"
+		as_svc podman run --rm --network none --entrypoint cat "${ODYSSEUS_IMAGE%%@*}" \
+			/app/static/icons/icon-512.png > "$tmp" || rc=$?
+		[[ $rc == 0 && -s "$tmp" ]] && $SUDO install -Dm644 "$tmp" /usr/local/share/icons/rebuild-odysseus.png || rc=1
+		rm -f "$tmp"
+		return "$rc"
+	}
+	soft "odysseus's icon" od_icon
 
 	note "Odysseus at http://127.0.0.1:7000, it starts when you open it"
 	note "drop models (.gguf files) in $MODELS"
@@ -760,6 +833,8 @@ shared_checks() {
 		check "odysseus opens"       od_opens
 		warn  "browser tool started" od_browser_started
 		check "odysseus command"     test -x /usr/local/bin/odysseus
+		check "odysseus launcher"    test -f /usr/share/applications/rebuild-odysseus.desktop
+		warn  "odysseus icon"        test -s /usr/local/share/icons/rebuild-odysseus.png
 	fi
 }
 

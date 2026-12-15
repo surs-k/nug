@@ -724,6 +724,7 @@ sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
 sed -i '/^-- rebuild opacity start$/,/^-- rebuild opacity end$/d' "$LUA"
 sed -i '/^-- rebuild files start$/,/^-- rebuild files end$/d' "$LUA"
 sed -i '/^-- rebuild zoom start$/,/^-- rebuild zoom end$/d' "$LUA"
+sed -i '/^-- rebuild ai start$/,/^-- rebuild ai end$/d' "$LUA"
 
 
 ## Write
@@ -868,6 +869,25 @@ hl.bind("SUPER + SHIFT + Z", hl.dsp.exec_cmd("screen-zoom menu"), { description 
 
 -- rebuild zoom end
 LUAEOF
+
+
+## Ai keys
+
+	# Ai - Super+O opens Odysseus's window, the same as its launcher entry
+	#      (70-docker), only when Odysseus is one of the services; HyDE leaves
+	#      Super+O free (your call 15 December)
+od_wanted() { contains "${WANT_STACKS:-searxng}" odysseus || contains "${WANT_STACKS:-}" all; }
+
+if od_wanted; then
+	cat >> "$LUA" << 'LUAEOF'
+-- rebuild ai start
+
+-- Super+O: Odysseus in a window of its own; Ctrl+C there empties the graphics card
+hl.bind("SUPER + O", hl.dsp.exec_cmd("gtk-launch rebuild-odysseus"), { description = "[Rebuild] odysseus" })
+
+-- rebuild ai end
+LUAEOF
+fi
 
 
 ## Reload
@@ -1340,6 +1360,10 @@ check "files once"         sh -c "test \"\$(grep -c 'rebuild files start' '$LUA'
 	# Ai - the file being right proves nothing, this asks hyprland itself
 check "zoom block"         grep -q 'rebuild zoom end' "$LUA"
 check "zoom once"          sh -c "test \"\$(grep -c 'rebuild zoom start' '$LUA')\" = 1"
+if od_wanted; then
+	check "odysseus key"       grep -q 'rebuild ai end' "$LUA"
+	check "odysseus key once"  sh -c "test \"\$(grep -c 'rebuild ai start' '$LUA')\" = 1"
+fi
 check "box for crop"       command -v slurp
 check "zoom command"       test -x /usr/local/bin/screen-zoom
 check "zoom settings"      test -f "$ZOOM_CONF"
