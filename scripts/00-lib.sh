@@ -1316,13 +1316,28 @@ KEEPALIVE_PID=""
 
 sudo_keepalive() {
 	[[ -n "$SUDO" ]] || return 0
-		# Ai - the VM test has a no password rule, written by iso.sh in hands off mode
-	if auto; then
-		sudo -n true || { printf 'Hands off mode needs sudo without a password\n' >&2; exit 1; }
-		return 0
+		# Ai - asked only when sudo really needs it, so the block never asks
+		#      for a password that is not then read
+		#      the VM test has a no password rule, written by iso.sh in hands
+		#      off mode; an everyday VM installed that way keeps hands off mode
+		#      but not the rule, so there it asks like any other run, once, at
+		#      the start, and the loop below keeps it for the whole run
+	if ! sudo -n true 2> /dev/null; then
+		if auto && ! { : < /dev/tty; } 2> /dev/null; then
+			printf 'Hands off mode needs sudo without a password\n' >&2
+			exit 1
+		fi
+		action "Type your admin password, the long one. Asked once, here, for the whole run."
+			# Ai - the prompt carries the block marker, so it reads as part of the block
+			#      sudo asks for root's password here, the admin one, so the
+			#      prompt names no account
+		if ! sudo -v -p "$(act_prompt 'Admin password: ')"; then
+			act_close
+			printf 'No admin password, so the run stops here.\n' >&2
+			exit 1
+		fi
+		act_close
 	fi
-		# Ai - the prompt carries the block marker, so it reads as part of the block
-	sudo -v -p "$(act_prompt 'Password for %p: ')"
 	(
 		while true; do
 			sudo -n true 2>/dev/null || true

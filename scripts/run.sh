@@ -255,8 +255,6 @@ fi
 
 ## Sudo
 
-action "Type your password. It unlocks sudo for the whole run."
-
 sudo_keepalive
 
 

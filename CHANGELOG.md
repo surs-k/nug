@@ -27,6 +27,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - `odysseus` stays in its window after opening Odysseus, and Ctrl+C there, or closing the window, empties the graphics card; a second `odysseus` only opens the browser. `odysseus start` opens it and returns, as `odysseus` did.
 - Notifications are wider, 500 px instead of HyDE's 300, with the title in bold on its own line, the text below, and how old it is on a line of its own. One about an error stays until you click it away; HyDE showed it for 5 s. An error is one whose title or text says error, fail, deny or denied; urgent ones already stayed.
 - A download or build stops trying at once when trying again cannot help: the firewall said no, the name or address is gone, a login is wanted, or a download limit was hit; the reason is on screen. Anything else keeps its three tries. Podman tries once inside each of them, so an image gets 3 tries instead of 9.
+- `rebuild` asks for the admin password only when sudo needs it, once, at the start, and keeps it for the whole run. A VM installed hands off and later given an admin password asked nothing and stopped, or asked mid-run once sudo's 5 minutes ran out.
 
 ### Fixed
 
