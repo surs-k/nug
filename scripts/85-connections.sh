@@ -80,7 +80,9 @@ op_path()  { jq -nc --arg d "$1" '{type:"simple", operand:"process.path",       
 op_paths() { jq -nc --arg d "$1" '{type:"regexp", operand:"process.path",        sensitive:false, data:$d}'; }
 op_under() { jq -nc --arg d "$1" '{type:"simple", operand:"process.parent.path", sensitive:false, data:$d}'; }
 op_port()  { jq -nc --arg d "$1" '{type:"simple", operand:"dest.port",           sensitive:false, data:$d}'; }
+op_user()  { jq -nc --arg d "$1" '{type:"simple", operand:"user.id",             sensitive:false, data:$d}'; }
 op_both()  { jq -nc --argjson a "$1" --argjson b "$2" '{type:"list", operand:"list", sensitive:false, data:"", list:[$a, $b]}'; }
+op_all()   { jq -nc '{type:"list", operand:"list", sensitive:false, data:"", list:$ARGS.positional}' --jsonargs "$@"; }
 
 os_allow() {   # rule name, what it is in plain words, what it matches
 	local name=$1 what=$2 op=$3 tmp
@@ -116,6 +118,38 @@ os_allow rebuild-vpn "VPN: Mullvad reaches its servers" \
 OSHELPERS=(rebuild-name-lookups rebuild-clock rebuild-network rebuild-updates
 	rebuild-aur rebuild-aur-downloads rebuild-flatpak rebuild-vpn)
 note "the system's own helpers go online without asking: name lookups, clock, network, updates, AUR, Flatpak, VPN"
+
+	# Ai - the services you host run as selfhost (70-docker): Podman fetches
+	#      their images, at install and in the daily update, and their own
+	#      traffic, search asking the search engines, leaves through Podman's
+	#      network helper, pasta, which runs as passt.avx2 on most machines
+	#      nobody is there to answer for a nightly update, and a question left
+	#      unanswered is a no: on 15 December every download in the VM's
+	#      rebuild waited 30 s on one, then failed
+	#      Podman's rule holds to the selfhost account and to https; Podman
+	#      from your own account still asks; user.id is the account's number,
+	#      as OpenSnitch's own window writes it
+	#      the network helper's rule names the program only: held to selfhost
+	#      too, one of its connections still came to a question in the VM
+	#      (15 December, during the browser tool's download), so OpenSnitch
+	#      does not always see the account behind it; and a question about it
+	#      could never say which container is asking, all of them look like
+	#      pasta from outside; only rootless Podman uses it, and the services
+	#      here are its only containers
+HOSTED_RULES=(rebuild-hosted-images rebuild-hosted-traffic)
+
+if SH_UID="$(id -u selfhost 2> /dev/null)"; then
+	os_allow rebuild-hosted-images "Hosted services: Podman fetches their images and updates, only as selfhost and only over https" \
+		"$(op_all "$(op_path /usr/bin/podman)" "$(op_user "$SH_UID")" "$(op_port 443)")"
+	os_allow rebuild-hosted-traffic "Hosted services: search and Odysseus go online through Podman's network helper, pasta" \
+		"$(op_paths '^/usr/bin/pas(st|ta)(\.avx2)?$')"
+	OSHELPERS+=("${HOSTED_RULES[@]}")
+	note "the services you host go online without asking"
+else
+	for n in "${HOSTED_RULES[@]}"; do
+		$SUDO rm -f "$OSRULES/$n.json"
+	done
+fi
 
 os_helpers_ok() {
 	local n
