@@ -706,10 +706,52 @@ EOF
 	#      usage: limited download|pull|build name command...
 LIMIT_WAITS=(30 120)
 
+	# Ai - an answer that trying again cannot change ends the tries at once,
+	#      with its reason on screen: the firewall said no, the name or address
+	#      is gone, a login is wanted, or a download limit was reached
+	#      anything else, a timeout, a dropped line, a busy server, keeps its
+	#      three tries: that is the chance a real hiccup gets
+	#      only what was written during this try is read: the command's own
+	#      words land in the stage log when run or soft started it
+	#      OpenSnitch writes its no into its own log, which anyone may read,
+	#      while the program only sees silence until it gives up waiting
+	#      (15 December: 30 s a try in the VM, an unanswered question)
+	#      usage: dead_end log-size firewall-log-size, both from before the try
+OSLOG=${OSLOG:-/var/log/opensnitchd.log}
+
+log_size() { stat -c %s "$1" 2> /dev/null || echo 0; }
+
+dead_end() {
+	local said denied
+	said="$(tail -c +"$(( $1 + 1 ))" "${LOG:-/dev/null}" 2> /dev/null || true)"
+
+	if [[ -r "$OSLOG" ]]; then
+		denied="$(tail -c +"$(( $2 + 1 ))" "$OSLOG" 2> /dev/null | sed 's/\x1b\[[0-9;]*m//g' \
+			| grep -aoE "Added new rule: deny if process\.path is '[^']+'" | tail -n 1 \
+			| sed -E "s/.* is '([^']+)'$/\1/" || true)"
+		if [[ -n "$denied" ]]; then
+			printf 'was refused by the firewall (OpenSnitch said no to %s)' "$denied"
+			return 0
+		fi
+	fi
+
+	if contains "$said" "toomanyrequests"; then
+		printf 'hit the download limit'
+	elif contains "$said" "manifest unknown" || contains "$said" "not found: manifest" \
+		|| contains "$said" "returned error: 404"; then
+		printf 'asked for a name or address that does not exist'
+	elif contains "$said" "unauthorized" || contains "$said" "denied: requested access" \
+		|| contains "$said" "returned error: 401" || contains "$said" "returned error: 403"; then
+		printf 'was refused: it needs a login, or it is not public'
+	else
+		return 1
+	fi
+}
+
 limited() {
 	local kind=$1 what=$2; shift 2
 	local tries=${LIMIT_TRIES:-3}
-	local ceiling n rc pid why stopped old_int
+	local ceiling n rc pid why stopped old_int from osfrom dead
 
 	case "$kind" in
 		download) ceiling=10m ;;
@@ -731,6 +773,8 @@ limited() {
 	for (( n = 1; n <= tries; n++ )); do
 		rc=0
 		stopped=0
+		from="$(log_size "${LOG:-}")"
+		osfrom="$(log_size "$OSLOG")"
 		timeout --kill-after=30s "$ceiling" "$@" &
 		pid=$!
 		trap 'stopped=1; kill -TERM "$pid" 2>/dev/null' INT
@@ -755,7 +799,15 @@ limited() {
 			124|137) why="ran past its $ceiling limit" ;;
 			*)       why="stopped with exit $rc" ;;
 		esac
+		dead="$(dead_end "$from" "$osfrom" || true)"
+		[[ -z "$dead" ]] || why="$dead"
 		printf 'LIMITED %s %s, try %s of %s: %s\n' "$what" "$why" "$n" "$tries" "$*" >&3
+
+		if [[ -n "$dead" ]]; then
+			printf '\r  %s[info]%s %s %s, trying again would not change that\n' \
+				"$C_DIM" "$C_OFF" "$what" "$why" >&4
+			return "$rc"
+		fi
 
 		(( n == tries )) && break
 

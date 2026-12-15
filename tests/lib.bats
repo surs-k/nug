@@ -23,6 +23,7 @@ setup() {
 	export HOME="$BATS_TEST_TMPDIR/home"
 	export LOGDIR="$BATS_TEST_TMPDIR/logs"
 	export NO_COLOR=1
+	export OSLOG="$BATS_TEST_TMPDIR/opensnitchd.log"
 	export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
 	unset REBUILD_AUTO REBUILD_VERBOSE REBUILD_RUN STAGE
 	mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin"
@@ -288,6 +289,55 @@ stopped_sleeping() {
 	logged 'LIMITED thing ran past its 10m limit, try 1 of 1'
 	logged 'LIMITED thing ran past its 20m limit, try 1 of 1'
 	logged 'LIMITED thing ran past its 30m limit, try 1 of 1'
+}
+
+@test "time limit: an answer trying again cannot change ends the tries at once" {
+	cat > bin/gone <<'EOF'
+#!/usr/bin/env bash
+echo $(( $(cat tries 2>/dev/null || echo 0) + 1 )) > tries
+echo 'Error: reading manifest latest in ghcr.io/x/y: manifest unknown' >&2
+exit 125
+EOF
+	chmod +x bin/gone
+	run -0 stage 'soft "download y" limited pull y gone; echo "carried on"'
+	shows 'y asked for a name or address that does not exist, trying again would not change that'
+	hides 'again in'
+	hides 'gave up'
+	shows 'carried on'
+	logged 'LIMITED y asked for a name or address that does not exist, try 1 of 3: gone'
+	tried 1
+}
+
+@test "time limit: the firewall's no ends the tries at once, naming the program" {
+	echo '[2026-12-15 06:30:00]  IMP  Added new rule: deny if process.path is '"'"'/usr/bin/old'"'" > "$OSLOG"
+	cat > bin/blocked <<'EOF'
+#!/usr/bin/env bash
+echo $(( $(cat tries 2>/dev/null || echo 0) + 1 )) > tries
+printf '[2026-12-15 06:37:38]  \033[1mIMP\033[0m  Added new rule: \033[31mdeny\033[0m if process.path is '"'"'/usr/bin/podman'"'"'\n' >> "$OSLOG"
+echo 'dial tcp: i/o timeout' >&2
+exit 125
+EOF
+	chmod +x bin/blocked
+	run -0 stage 'soft "download y" limited pull y blocked'
+	shows 'y was refused by the firewall (OpenSnitch said no to /usr/bin/podman), trying again would not change that'
+	hides 'again in'
+	tried 1
+}
+
+@test "time limit: an old no in the firewall's log does not count" {
+	echo '[2026-12-15 06:30:00]  IMP  Added new rule: deny if process.path is '"'"'/usr/bin/podman'"'" > "$OSLOG"
+	cat > bin/timesout <<'EOF'
+#!/usr/bin/env bash
+echo $(( $(cat tries 2>/dev/null || echo 0) + 1 )) > tries
+echo 'dial tcp: i/o timeout' >&2
+exit 125
+EOF
+	chmod +x bin/timesout
+	run -0 stage 'soft "download y" limited pull y timesout'
+	shows 'y stopped with exit 125, try 2 of 3, again in 0s'
+	shows 'y stopped with exit 125, gave up after 3 tries'
+	hides 'firewall'
+	tried 3
 }
 
 @test "time limit: an unknown kind is refused and nothing runs" {

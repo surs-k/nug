@@ -25,6 +25,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - Sunshine's ports are no longer open for good once a tailnet exists; its door is closed until you open it in Gufw, and a rerun of `rebuild --only 30-security` removes the old rules.
 - `odysseus` opens Odysseus in LibreWolf, the second browser for local services, instead of the default browser, Mullvad Browser; without LibreWolf it uses the default as before.
 - `odysseus` stays in its window after opening Odysseus, and Ctrl+C there, or closing the window, empties the graphics card; a second `odysseus` only opens the browser. `odysseus start` opens it and returns, as `odysseus` did.
+- A download or build stops trying at once when trying again cannot help: the firewall said no, the name or address is gone, a login is wanted, or a download limit was hit; the reason is on screen. Anything else keeps its three tries. Podman tries once inside each of them, so an image gets 3 tries instead of 9.
 
 ### Fixed
 

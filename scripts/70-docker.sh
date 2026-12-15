@@ -74,6 +74,13 @@ SX_IMAGE=ghcr.io/searxng/searxng:latest
 	#      run it too; it is filled in once the account exists
 SVC_RUN=()
 as_svc()  { "${SVC_RUN[@]}" "$@"; }
+
+	# Ai - a download, tried once by Podman itself: Podman's own 3 tries
+	#      inside the time limit's 3 made 9 for each image, about 30 s each
+	#      when nothing answers; the time limit's tries, with their waits,
+	#      are the chance a real hiccup gets, and Podman keeps the layers it
+	#      already has for the next try
+PULL=(podman pull --retry 0)
 svc_ctl() { as_svc systemctl --user "$@"; }
 
 	# Ai - is the doorbell up, without ringing it
@@ -256,7 +263,7 @@ EOF
 	$SUDO chown "$SVC:$SVC" "$QD/searxng.container" "$UD/searxng-proxy.socket" \
 		"$UD/searxng-proxy.service" "$UD/selfhost-update.service" "$UD/selfhost-update.timer"
 
-	soft "download search" limited pull search "${SVC_RUN[@]}" podman pull "$SX_IMAGE"
+	soft "download search" limited pull search "${SVC_RUN[@]}" "${PULL[@]}" "$SX_IMAGE"
 
 	run "load selfhost's services" svc_ctl daemon-reload
 		# Ai - a doorbell that gave up on an earlier failure listens again
@@ -566,7 +573,7 @@ EOF
 		# Ai - pinned images carry no name of their own, and the daily clean up
 		#      would take a nameless image for an old one; the name keeps them
 	for img in "$ODYSSEUS_IMAGE" "$ODYSSEUS_CHROMA_IMAGE" "$ODYSSEUS_NTFY_IMAGE"; do
-		soft "download ${img%%@*}" limited pull odysseus "${SVC_RUN[@]}" podman pull "$img"
+		soft "download ${img%%@*}" limited pull odysseus "${SVC_RUN[@]}" "${PULL[@]}" "$img"
 		soft "name ${img%%@*}" as_svc podman tag "$img" "${img%%@*}"
 	done
 
