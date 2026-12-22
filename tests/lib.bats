@@ -340,6 +340,17 @@ EOF
 	tried 3
 }
 
+	# Ai - makepkg's own sudo -k would ask for a password nobody can type
+	#      there; your own choice in ~/.makepkg.conf still counts
+@test "builds: makepkg installs with the password the run already has" {
+	local with='bash -c '\''source "$MAKEPKG_CONF"; echo "with: ${PACMAN_AUTH[*]}"'\'
+	run -0 stage "$with"
+	shows 'with: sudo'
+	echo 'PACMAN_AUTH=(doas)' > "$HOME/.makepkg.conf"
+	run -0 stage "$with"
+	shows 'with: doas'
+}
+
 @test "time limit: an unknown kind is refused and nothing runs" {
 	run -0 stage 'limited fetch thing flaky 0 || echo "gave back $?"'
 	shows 'limited: unknown kind fetch'

@@ -724,6 +724,11 @@ CURL_LIMITS=(--connect-timeout 30 --speed-limit "$STALL_BYTES" --speed-time "$ST
 	#      one loads them itself, then swaps only the web download lines
 	#      curl's own retries are left out, limited below does the retrying
 	#      yay and HyDE's installer call makepkg too, and they pass this on
+	#      makepkg 7.1 installs with sudo -k, which asks for the admin password
+	#      again though the run already has it, and under limited's timeout
+	#      nothing reaches the keyboard, so the laptop's install hung there on
+	#      22 December; plain sudo uses the password given at the start
+	#      the test VMs never ask for a password, so they never showed it
 MAKEPKG_CONF="$(cd "$LOGDIR" && pwd)/makepkg.conf"
 export MAKEPKG_CONF
 cat > "$MAKEPKG_CONF" <<EOF
@@ -747,6 +752,7 @@ for _d in "\${DLAGENTS[@]}"; do
 done
 DLAGENTS=("\${_a[@]}")
 unset _a _c _d
+if (( ! \${#PACMAN_AUTH[@]} )); then PACMAN_AUTH=(sudo); fi
 EOF
 
 

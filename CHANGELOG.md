@@ -52,6 +52,9 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- The install hung at "build limine-snapper-sync" on a machine that asks for the admin password, as the laptop did on 22 December: makepkg 7.1 asks for it again, and under the build's time limit no key reaches the question. Builds now use the password given at the start. The test VMs never ask for one, so they never showed it.
+- A VM that streams to the laptop sent its answers into Mullvad's tunnel, so Moonlight heard nothing. `80-remote` gives such a VM a route that keeps answers to home networks numbered 192.168 out of the tunnel; everything else stays in it, and a real PC gets no such route.
+- The stick's Wi-Fi step could not use a password with a backslash or a space in front. It now also says that the password stays hidden as you type.
 - The Mullvad account number went to Mullvad's login as an argument, so sudo wrote it into the system log and any program could read it while the login ran. It now goes in on the login's input.
 - The installer could be told to erase the USB stick it runs from; it now refuses that disk.
 - The PC asked for and answered names on the home network, by LLMNR and multicast DNS, the systemd defaults: that tells every device there its name, and an LLMNR answer can be faked to catch a login. Both are off; the tailnet has its own names. The report says which.

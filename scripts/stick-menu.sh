@@ -46,8 +46,18 @@ psk_file() {
 
 	# Ai - the password goes into iwd's own file, never onto a command line,
 	#      where any program could read it
+	#      iwd reads a backslash there as the start of a code, \s for a space,
+	#      and drops spaces at the front, so both are written as codes
+	#      (ell's settings.c, unescape_value); before, a password with a
+	#      backslash was never accepted
 write_psk() {
-	local dir=$1 ssid=$2 pass=$3 f
+	local dir=$1 ssid=$2 pass=$3 f lead=""
+	pass=${pass//\\/\\\\}
+	while [[ "$pass" == " "* ]]; do
+		lead+='\s'
+		pass=${pass# }
+	done
+	pass=$lead$pass
 	f="$dir/$(psk_file "$ssid")"
 	install -d -m 700 "$dir"
 	( umask 077; printf '[Security]\nPassphrase=%s\n' "$pass" > "$f" )
@@ -70,7 +80,7 @@ wifi() {
 	read -rp "  Which network, 1-${#names[@]}: " pick
 	[[ "$pick" =~ ^[0-9]+$ ]] && (( pick >= 1 && pick <= ${#names[@]} )) || return 1
 	ssid="${names[$(( pick - 1 ))]}"
-	read -rsp "  Password for $ssid (empty for an open one): " pass
+	read -rsp "  Password for $ssid, hidden as you type (empty for an open one): " pass
 	printf '\n'
 	[[ -n "$pass" ]] && write_psk /var/lib/iwd "$ssid" "$pass"
 	pass=""

@@ -179,6 +179,34 @@ section "Firewall"
 note "sunshine's door is closed; to stream, open it in Gufw: Rules, +, Preconfigured, Sunshine"
 
 
+## In a VM
+
+	# Ai - a VM that streams (dream-vm.sh stream on) gets the laptop's packets
+	#      from QEMU with the laptop's own address on them, and Mullvad sends
+	#      every answer without a nearer route into its tunnel, so Sunshine
+	#      listened and the laptop heard nothing (22 December)
+	#      this route sends answers to home networks numbered 192.168, as most
+	#      are, back through QEMU; everything else stays in the tunnel
+	#      10.0.2.2 is QEMU's own gateway, so a real PC never gets this; it
+	#      sits on the home network itself and needs no route
+vm_home_route() {
+	local dev con net=192.168.0.0/16 gw=10.0.2.2
+	systemd-detect-virt --quiet --vm || return 0
+	dev="$(ip -4 route show default via "$gw" 2> /dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)"
+	[[ -n "$dev" ]] || return 0
+	con="$(nmcli -g GENERAL.CONNECTION device show "$dev" 2> /dev/null || true)"
+	[[ -n "$con" ]] || { flag "no network connection found to add the home route to, a laptop can't stream this VM"; return 0; }
+	if contains "$(capture nmcli -g ipv4.routes connection show "$con")" "$net"; then
+		note "answers to the home network already stay out of the VPN"
+		return 0
+	fi
+	run "home network answers stay out of the VPN" \
+		$SUDO nmcli connection modify "$con" +ipv4.routes "$net $gw"
+	soft "use the route now" $SUDO nmcli device reapply "$dev"
+}
+vm_home_route
+
+
 
 #    Verify
 

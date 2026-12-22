@@ -82,3 +82,8 @@ setup() {
 	[ "$(sed -n 2p "$f" | cut -d= -f1)" = Passphrase ]
 	[ "$(sed -n '2s/^[^=]*=//p' "$f")" = 'one two=3' ]
 }
+
+@test "a password with a backslash or spaces in front is written as iwd reads it" {
+	write_psk "$BATS_TEST_TMPDIR/iwd" net '  a\b c\d'
+	[ "$(sed -n '2s/^[^=]*=//p' "$BATS_TEST_TMPDIR/iwd/net.psk")" = '\s\sa\\b c\\d' ]
+}
