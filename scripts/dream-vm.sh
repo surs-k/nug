@@ -21,6 +21,10 @@
 	#                              it, see Copy
 	#      dream-vm.sh inside CMD  run CMD inside the VM while it runs from
 	#                              virt-manager, and show what it says
+	#      dream-vm.sh stream on   let Moonlight on the laptop reach Sunshine
+	#                              in the running VM, through this PC, from
+	#                              virt-manager or a window; stream off takes
+	#                              it away again
 	#      any other vm-test.sh command works the same way, on this VM
 	#
 	#      never run it from both at once: the disks refuse a second user
@@ -31,6 +35,10 @@
 	#      it lives in ~/vms/dream-os-2 with its own disks, firmware settings
 	#      and chip, so deleting either VM in virt-manager leaves the other
 	#      as it is; every command here takes the same name the same way
+	#
+	#      the laptop as a VM, one SSD on USB and nothing hosted:
+	#        DREAM_VM_NAME=dream-laptop dream-vm.sh install --laptop
+	#        DREAM_VM_NAME=dream-laptop dream-vm.sh virt
 	#
 	#      a change you want to keep goes into the scripts; the VM takes a fresh
 	#      copy of them at every start, from here or from virt-manager, then
@@ -44,6 +52,9 @@ else
 	export REBUILD_VM_DIR="${DREAM_VM_DIR:-$HOME/vms/$VM_NAME}"
 fi
 HERE="$(dirname "$(readlink -f "$0")")"
+	# Ai - vm-test.sh stream reaches the VM through libvirt by this name while
+	#      virt-manager runs it
+export REBUILD_VIRSH_NAME="$VM_NAME"
 
 ## Virt
 
@@ -115,6 +126,21 @@ virt() {
 		#      by the same name and refuses it
 	uuid="$(virsh -c qemu:///session domuuid "$VM_NAME" 2>/dev/null | head -n1)"
 
+		# Ai - the PC's three disks, or the laptop's one SSD on USB, whichever
+		#      this VM was installed as
+	local disks="" d
+	local -a parts=(system:vda:virtio data:vdb:virtio backup:vdc:virtio)
+	[[ "$(cat "$dir/machine" 2> /dev/null)" == laptop ]] && parts=(system:sda:usb)
+	for d in "${parts[@]}"; do
+		IFS=: read -r c s dev <<< "$d"
+		disks+="    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' discard='unmap'/>
+      <source file='$dir/$c.qcow2'/>
+      <target dev='$s' bus='$dev'/>
+    </disk>
+"
+	done
+
 	xml="$dir/$VM_NAME.xml"
 	local title="Dream OS, your everyday VM"
 	[[ "$VM_NAME" == dream-os ]] || title="Dream OS, $VM_NAME"
@@ -135,21 +161,7 @@ virt() {
   <cpu mode='host-passthrough'/>
   <clock offset='utc'/>
   <devices>
-    <disk type='file' device='disk'>
-      <driver name='qemu' type='qcow2' discard='unmap'/>
-      <source file='$dir/system.qcow2'/>
-      <target dev='vda' bus='virtio'/>
-    </disk>
-    <disk type='file' device='disk'>
-      <driver name='qemu' type='qcow2' discard='unmap'/>
-      <source file='$dir/data.qcow2'/>
-      <target dev='vdb' bus='virtio'/>
-    </disk>
-    <disk type='file' device='disk'>
-      <driver name='qemu' type='qcow2' discard='unmap'/>
-      <source file='$dir/backup.qcow2'/>
-      <target dev='vdc' bus='virtio'/>
-    </disk>
+$disks
     <interface type='user'>
       <model type='virtio'/>
     </interface>

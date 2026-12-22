@@ -29,7 +29,7 @@ repos:
         language: system
         pass_filenames: false
         # Only when the library or the tests change; they take about 10 s.
-        files: '^(scripts/00-lib\.sh|tests/)'
+        files: '^(scripts/(00-lib|stick|stick-menu|backup-check)\.sh|tests/)'
 
       - id: gitleaks
         name: gitleaks, secrets in this commit

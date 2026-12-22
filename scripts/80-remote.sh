@@ -186,10 +186,10 @@ note "sunshine's door is closed; to stream, open it in Gufw: Rules, +, Preconfig
 section "Verify"
 
 check "sunshine present"  command -v sunshine
-check "unit exists"       sh -c 'systemctl --user list-unit-files > /tmp/_su; grep -qi sunshine /tmp/_su' 
+check "unit exists"       says '[Ss]unshine' systemctl --user list-unit-files
 check "capture pinned"    grep -q '^capture = wlr' "$SUN_CONF"
 check "uinput rule"       test -f /etc/udev/rules.d/60-sunshine.rules
-check "user in input"     sh -c "id -nG $USERNAME > /tmp/_ig; grep -qw input /tmp/_ig"
+check "user in input"     says '(^| )input( |$)' id -nG "$USERNAME"
 check "remote command"    test -x /usr/local/bin/remote
 
 sun_off_at_login() {

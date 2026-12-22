@@ -29,6 +29,9 @@ if [[ "${WANT_TAILSCALE:-no}" != yes ]]; then
 	exit 0
 fi
 
+	# Ai - OpenSnitch lets it out without asking, see 85-connections
+if [[ -d "$OSRULES" ]] && command -v jq > /dev/null; then os_allow_tailnet; os_settle; fi
+
 resolves_now() { getent ahostsv4 archlinux.org &> /dev/null; }
 
 if ! resolves_now; then
@@ -167,7 +170,14 @@ fi
 
 section "Firewall"
 
-if ip link show tailscale0 &> /dev/null; then
+	# Ai - the laptop takes no SSH logins, so it opens no door for them, and
+	#      one left from before is closed
+if laptop; then
+	if contains "$(capture $SUDO ufw show added)" "ufw allow in on tailscale0 to any port 22 proto tcp"; then
+		soft "close the ssh door" $SUDO ufw delete allow in on tailscale0 to any port 22 proto tcp
+	fi
+	note "no SSH door on the laptop"
+elif ip link show tailscale0 &> /dev/null; then
 	soft "allow ssh on tailnet" $SUDO ufw allow in on tailscale0 to any port 22 proto tcp
 else
 	flag "tailscale0 absent, ssh rule not added"
@@ -183,7 +193,7 @@ section "Verify"
 check "tailscaled active"  systemctl is-active --quiet tailscaled
 check "tailnet up"         tailnet_up
 
-warn  "tailscale excluded" sh -c 'systemctl show tailscaled -p ExecStart > /tmp/_ts; grep -q mullvad-exclude /tmp/_ts'
+warn  "tailscale excluded" sh -c 'systemctl show tailscaled -p ExecStart | grep -q mullvad-exclude'
 warn  "dns still working"  resolves_now
 
 verify_done
@@ -197,9 +207,13 @@ stage_done
 
 section "End"
 
-	# Ai - this stage runs last, so the services were set up before a tailnet
-	#      address existed and are still bound to this PC only
-printf '  Tailnet up. SSH is reachable over it now.\n\n'
-printf '  To open your services to the tailnet as well, run both:\n\n'
-printf '    rebuild --only 70-docker\n'
-printf '    rebuild --only 80-remote\n\n'
+if laptop; then
+	printf '  Tailnet up. This laptop can reach your PC over it now.\n\n'
+else
+		# Ai - this stage runs last, so the services were set up before a
+		#      tailnet address existed and are still bound to this PC only
+	printf '  Tailnet up. SSH is reachable over it now.\n\n'
+	printf '  To open your services to the tailnet as well, run both:\n\n'
+	printf '    rebuild --only 70-docker\n'
+	printf '    rebuild --only 80-remote\n\n'
+fi

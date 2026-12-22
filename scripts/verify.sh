@@ -24,6 +24,17 @@ fi
 
 N_OK=0 N_LOOK=0 N_BAD=0 N_GAP=0
 
+	# Ai - run with sudo, the settings it reads are still the owner's
+if [[ $EUID -eq 0 && -n "${SUDO_USER:-}" ]]; then
+	HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+	export HOME
+fi
+
+	# Ai - which machine this is, from the install's answers: the laptop has
+	#      no HDD inside, so no copy is asked for there
+MACHINE="$(sed -n 's/^MACHINE=//p' "$HOME/.install-config" 2> /dev/null | tail -n1)"
+[[ "$MACHINE" == laptop ]] || MACHINE=pc
+
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
@@ -156,7 +167,20 @@ esac
 SEAL=off
 grep -qs '^BOOT_SEAL=on$' /etc/rebuild-boot.conf && SEAL=on
 if [[ "$SEAL" == on ]]; then
-	if [[ -x /usr/local/bin/limine-header-fix ]] && /usr/local/bin/limine-header-fix --check > /dev/null 2>&1; then
+		# Ai - every new snapshot rewrites the menu, then its seal, half a
+		#      second in which the two don't match; a report made at noon sharp
+		#      met the hourly snapshot and called a good seal bad (seen in the
+		#      VM, 21 December 2026), so it looks again before it says so
+	menu_sealed() {
+		[[ -x /usr/local/bin/limine-header-fix ]] || return 1
+		local n
+		for n in 1 2 3 4; do
+			/usr/local/bin/limine-header-fix --check > /dev/null 2>&1 && return 0
+			(( n == 4 )) || sleep 4
+		done
+		return 1
+	}
+	if menu_sealed; then
 		if [[ "$SB" == on ]]; then
 			line ok "The boot seal is on" \
 				"Limine is signed with your key and carries the menu's fingerprint, and every boot file in the menu carries its own, so a file changed while the PC was off is refused" \
@@ -193,7 +217,7 @@ case "$TPM_UNLOCK" in
 			"safe, but the plan wants the chip and a PIN, so the spare passphrase stays on paper" \
 			"sudo cryptsetup luksDump <system partition>" ;;
 	*)
-		line look "Could not read how the system disk unlocks (needs root)" "" "sudo rebuild verify" ;;
+		line look "Could not read how the system disk unlocks (needs root)" "" "rebuild verify" ;;
 esac
 
 [[ "$SLOTS" =~ ^[0-9]+$ ]] && line info "The system disk has $SLOTS way(s) to unlock it (passphrase, TPM, key files)" \
@@ -339,7 +363,7 @@ fi
 	#      rule is never seen, and that used to read as a wrong setting
 if ! (( ROOT_OK )) && have pkexec; then
 	line look "Could not read how pop up admin windows ask (needs root)" "" \
-		"sudo rebuild verify"
+		"rebuild verify"
 elif root test -f /etc/polkit-1/rules.d/49-admin-is-root.rules; then
 	line ok "Pop up admin windows ask for the admin password" \
 		"the same rule as sudo, for programs with windows" \
@@ -481,6 +505,18 @@ if have resolvectl; then
 			"resolvectl dns"
 	fi
 fi
+	# Ai - LLMNR and multicast DNS, by their on or off marks only
+if have resolvectl && RSTAT="$(timeout 8 resolvectl status 2> /dev/null)"; then
+	if grep -qE '\+LLMNR|\+mDNS' <<< "$RSTAT"; then
+		line look "This PC asks for and answers names on the home network" \
+			"LLMNR and multicast DNS tell every device there this PC's name, and an LLMNR answer can be faked" \
+			"resolvectl status | grep Protocols"
+	else
+		line ok "No names asked for or answered on the home network" \
+			"LLMNR and multicast DNS are off; the tailnet has its own names" \
+			"resolvectl status | grep Protocols"
+	fi
+fi
 
 
 ## Watcher
@@ -492,7 +528,7 @@ if pacman -Qq opensnitch > /dev/null 2>&1; then
 			"systemctl status opensnitchd"
 		if (( ROOT_OK )); then
 			RULES_ALL="$(root sh -c 'ls /etc/opensnitchd/rules/*.json 2>/dev/null | wc -l')"
-			RULES_HELP="$(root sh -c 'ls /etc/opensnitchd/rules/rebuild-*.json 2>/dev/null | wc -l')"
+			RULES_HELP="$(root sh -c 'ls /etc/opensnitchd/rules/rebuild-*.json /etc/opensnitchd/rules/0[0-9][0-9]-rebuild-*.json 2>/dev/null | wc -l')"
 			if (( RULES_HELP > 0 )); then
 				line ok "The system's own helpers go online without asking ($RULES_HELP rules)" \
 					"name lookups, clock, network, updates, AUR, Flatpak and the VPN; only your own programs ask" \
@@ -503,12 +539,22 @@ if pacman -Qq opensnitch > /dev/null 2>&1; then
 					"ls /etc/opensnitchd/rules"
 			fi
 			line info "The watcher has $(( RULES_ALL - RULES_HELP )) rule(s) from your own answers" "each says this program may, or may not, connect there" "OpenSnitch window, Rules tab"
-			if root grep -q '"DefaultAction": *"allow"' /etc/opensnitchd/default-config.json 2>/dev/null; then
-				line look "Connections nobody answers for are allowed" \
-					"the learning setting: nothing breaks while you watch; switch to deny in OpenSnitch, Preferences, once your rules look right" \
-					"sudo grep DefaultAction /etc/opensnitchd/default-config.json"
+			# Ai - two settings: the question window's answer when you don't
+			#      answer, a no since 12 December, and the watcher's own for
+			#      when no window is open, before you log in, which allows,
+			#      so updates, the VPN and the clock work from the start
+			if ! grep -qx 'default_action=0' "$HOME/.config/opensnitch/settings.conf" 2>/dev/null; then
+				line look "Questions you leave unanswered are allowed" \
+					"a program you never answered for gets out; set the default action to deny in OpenSnitch, Preferences" \
+					"grep default_action ~/.config/opensnitch/settings.conf"
+			elif root grep -q '"DefaultAction": *"allow"' /etc/opensnitchd/default-config.json 2>/dev/null; then
+				line ok "Questions you leave unanswered are refused" \
+					"before you log in, with no window to ask in, connections are allowed, so updates, the VPN and the clock work" \
+					"grep default_action ~/.config/opensnitch/settings.conf"
 			else
-				line ok "Connections nobody answers for are refused" "" "sudo grep DefaultAction /etc/opensnitchd/default-config.json"
+				line ok "Connections nobody answers for are refused" \
+					"before you log in too, so a program without a rule waits until you answer" \
+					"sudo grep DefaultAction /etc/opensnitchd/default-config.json"
 			fi
 		fi
 	else
@@ -566,7 +612,7 @@ if systemctl is-active --quiet geoclue 2>/dev/null; then
 fi
 
 if systemctl is-active --quiet tailscaled 2>/dev/null; then
-	line info "Tailscale is running" "your devices reach this PC through Tailscale's network; chosen at install" "tailscale status"
+	line info "Tailscale is running" "your devices reach each other through Tailscale's network; chosen at install" "tailscale status"
 fi
 
 if systemctl --user is-active --quiet syncthing 2>/dev/null; then
@@ -704,7 +750,22 @@ fi
 
 ## Home snapshots
 
-if have btrbk; then
+	# Ai - the laptop has no btrbk: Snapper takes its home rewind point a day
+	#      its config file is root's alone, so Snapper is asked; it answers
+	#      the wheel group, as home's config allows
+if [[ "$MACHINE" == laptop ]]; then
+	HOME_TL="$(snapper -c home get-config 2> /dev/null | awk '$1 == "TIMELINE_CREATE" { print $NF }')"
+	if [[ "$HOME_TL" == yes ]] \
+		&& systemctl is-enabled --quiet snapper-timeline.timer 2> /dev/null \
+		&& [[ "$(systemctl show -p Persistent --value snapper-timeline.timer 2> /dev/null)" == yes ]]; then
+		line ok "Home rewind points are taken by themselves, one a day" \
+			"14 days and 8 weeks are kept; Btrfs Assistant brings a file back" "snapper -c home list"
+	else
+		line look "Home rewind points are not taken by themselves each day" \
+			"a deleted or broken file in your home may have no way back; rebuild --only 50-bkp-net sets it up" \
+			"snapper -c home get-config"
+	fi
+elif have btrbk; then
 	if systemctl is-enabled --quiet btrbk.timer 2>/dev/null; then
 		line ok "Home snapshots run on a schedule" "" "systemctl list-timers btrbk.timer"
 	else
@@ -820,7 +881,10 @@ copy_line() {
 	fi
 }
 
-if ! have flatpak || ! flatpak info "$PIKA" > /dev/null 2>&1; then
+if [[ "$MACHINE" == laptop ]]; then
+	line ok "No copies are made on the laptop: your files live on the PC" \
+		"the laptop is for reaching the PC; keep what matters there, where the copies are made" ""
+elif ! have flatpak || ! flatpak info "$PIKA" > /dev/null 2>&1; then
 	line look "Pika Backup is not installed, so nothing copies your files to other drives" \
 		"the plan has it make both copies: to the HDD inside and to the external drive" \
 		"flatpak info $PIKA"

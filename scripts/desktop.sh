@@ -35,7 +35,7 @@ dream|Dream (unfinished)|-|your own shell on Hyprland, a first draft, not polish
 # shellcheck disable=SC2016  # $SRC is filled in later, when a setup runs
 SETUPS='
 end4|illogical-impulse|https://github.com/end-4/dots-hyprland|git clone --depth 1 https://github.com/end-4/dots-hyprland "$SRC" && cd "$SRC" && ./setup install|by end-4: Quickshell widgets, colours taken from the wallpaper, an overview of all windows
-ml4w|ML4W|https://github.com/mylinuxforwork/dotfiles|bash <(curl -s https://ml4w.com/os/stable)|full desktop with its own settings apps, colours taken from the wallpaper
+ml4w|ML4W|https://github.com/mylinuxforwork/dotfiles|bash <(curl -fsSL --connect-timeout 30 --max-time 600 https://ml4w.com/os/stable)|full desktop with its own settings apps, colours taken from the wallpaper
 caelestia|Caelestia|https://github.com/caelestia-dots/caelestia|yay -S --needed caelestia-cli && caelestia install|Quickshell shell with a dashboard and launcher, has no login screen of its own
 jakoolit|JaKooLit Hyprland|https://github.com/JaKooLit/Arch-Hyprland|git clone --depth 1 https://github.com/JaKooLit/Arch-Hyprland "$SRC" && cd "$SRC" && ./install.sh|Waybar and Rofi based, many ready layouts and themes, guided installer
 '
@@ -397,15 +397,17 @@ cmd_back() {
 		# Ai - only what differs is copied, and anything new is removed
 		#      the rules read: skip the keep list, take every top level entry
 		#      whose name starts with a dot and all inside it, skip the rest
+		# Ai - its notes go to a fresh file of our own, never a fixed name in /tmp
+	RSYNC_LOG="$(mktemp --suffix=-desktop-back.log)"
 	rsync -aHAX --delete "${ex[@]}" --include='/.*' --include='/.*/**' --exclude='/*' \
-		"$SNAP/$rel/" "$HOME/" 2> /tmp/desktop-back-rsync.log
+		"$SNAP/$rel/" "$HOME/" 2> "$RSYNC_LOG"
 	rc=$?
 	if (( rc != 0 && rc != 23 && rc != 24 )); then
 		printf '  Copying settings back failed (rsync exit %s). The snapshot is kept, run desktop back again.\n' "$rc" >&2
-		tail -n 5 /tmp/desktop-back-rsync.log >&2
+		tail -n 5 "$RSYNC_LOG" >&2
 		return 1
 	fi
-	(( rc != 0 )) && printf '  a few files could not be copied, see /tmp/desktop-back-rsync.log\n'
+	(( rc != 0 )) && printf '  a few files could not be copied, see %s\n' "$RSYNC_LOG"
 
 	rm -rf "$SRC"
 
@@ -441,10 +443,13 @@ cmd_back() {
 	if [[ -f "$TRIAL/snapper" ]]; then
 		printf '  system settings files ...\n'
 		num="$(cat "$TRIAL/snapper")"
-		etc_to_undo "$num" > /tmp/desktop-back-etc.list
-		if [[ -s /tmp/desktop-back-etc.list ]]; then
-			$SUDO snapper -c root undochange --input /tmp/desktop-back-etc.list "$num..0" > /dev/null \
-				|| printf '  some system files could not be put back, list: /tmp/desktop-back-etc.list\n' >&2
+			# Ai - the list goes to admin's snapper, so it is a fresh file of ours,
+			#      never a fixed name in /tmp that anyone could make first
+		ETC_LIST="$(mktemp --suffix=-desktop-back-etc.list)"
+		etc_to_undo "$num" > "$ETC_LIST"
+		if [[ -s "$ETC_LIST" ]]; then
+			$SUDO snapper -c root undochange --input "$ETC_LIST" "$num..0" > /dev/null \
+				|| printf '  some system files could not be put back, list: %s\n' "$ETC_LIST" >&2
 			$SUDO systemctl daemon-reload
 		fi
 	fi

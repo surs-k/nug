@@ -2,7 +2,7 @@
 
 	# Ai - stack
 	#      starts and stops the self hosted services by name
-	#      nothing starts by itself any more, see Guides/Selfhost.md
+	#      nothing starts by itself any more
 	#      installed by 70-docker as /usr/local/bin/stack
 
 set -euo pipefail

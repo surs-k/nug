@@ -16,6 +16,40 @@ require_stage 10-base
 
 
 
+#    Firewall
+
+
+section "Firewall"
+
+	# Ai - first, so a Mullvad problem that stops this stage never leaves the
+	#      machine without its firewall
+	#      mullvad already drops everything that is not in the tunnel, so ufw
+	#      is here for inbound only, outbound filtering would be duplicate work
+
+pac ufw
+
+run "deny incoming"   $SUDO ufw default deny incoming
+run "allow outgoing"  $SUDO ufw default allow outgoing
+run "enable ufw"      $SUDO ufw --force enable
+run "enable at boot"  $SUDO systemctl enable ufw
+
+	# Ai - every door starts closed and is opened in Gufw when it's needed
+	#      older installs opened sunshine's for good on the tailnet, those rules go
+	#      here, not in 80-remote, so they go even when sunshine is turned off
+
+old_door() {
+	contains "$(capture $SUDO ufw show added)" "ufw allow in on tailscale0 to any port $1 proto $2"
+}
+
+for door in "47984,47989,48010 tcp" "47998:48000 udp" "47990 tcp"; do
+	read -r port proto <<< "$door"
+	if old_door "$port" "$proto"; then
+		soft "close old door $port" $SUDO ufw delete allow in on tailscale0 to any port "$port" proto "$proto"
+	fi
+done
+
+
+
 #    Mullvad
 
 
@@ -41,35 +75,43 @@ wait_for 60 $SUDO mullvad status
 
 ## Login
 
-logged_in() {
-	local state
-	state="$(capture $SUDO mullvad account get)"
-	! contains "$state" "Not logged in"
+	# Ai - the number goes in on the command's input, which it reads when no
+	#      number is given ("Enter an account number:"), never as an argument:
+	#      sudo writes every command line it runs into the system log, and
+	#      any program on the machine can read a running command's arguments
+	#      its answer names the full number, so only its errors are shown
+mullvad_login() {
+	printf '%s\n' "$1" | $SUDO mullvad account login > /dev/null
 }
 
-if logged_in; then
+if mullvad_logged_in; then
 	note "already logged in"
 else
+	if contains "$(capture $SUDO mullvad account get)" "has been revoked"; then
+		note "this device was removed on Mullvad's website, logging in again"
+		soft "forget the removed device" $SUDO mullvad account logout
+	fi
+
 		# Ai - run.sh asks up front and passes it in memory, used once here
 	if [[ -n "${MULLVAD_ACCT:-}" ]]; then
-		$SUDO mullvad account login "$MULLVAD_ACCT" >&3 2>&1 \
+		mullvad_login "$MULLVAD_ACCT" >&3 2>&1 \
 			|| printf '  the number from the start was rejected, asking again\n' >&2
 	fi
 	unset MULLVAD_ACCT
 
 		# Ai - the VM test has no account, so it carries on without a login
 		#      and the verify report shows the VPN as not connected
-	auto && ! logged_in && { flag "VM test, Mullvad login skipped"; SKIP_LOGIN=1; }
+	auto && ! mullvad_logged_in && { flag "VM test, Mullvad login skipped"; SKIP_LOGIN=1; }
 
 	attempt=1
-	until logged_in || [[ "${SKIP_LOGIN:-0}" == 1 ]]; do
+	until mullvad_logged_in || [[ "${SKIP_LOGIN:-0}" == 1 ]]; do
 		if (( attempt > RETRY_LIMIT )); then
 			printf 'Login failed %s times\n' "$RETRY_LIMIT" >&2
 			exit 1
 		fi
 		action "Mullvad needs your account number."
 		ACCT="$(secret 'Mullvad account number')"
-		$SUDO mullvad account login "$ACCT" || printf '  rejected, try again\n' >&2
+		mullvad_login "$ACCT" || printf '  rejected, try again\n' >&2
 		unset ACCT
 		attempt=$(( attempt + 1 ))
 	done
@@ -202,38 +244,6 @@ fi
 
 
 
-#    Firewall
-
-
-section "Firewall"
-
-	# Ai - mullvad already drops everything that is not in the tunnel, so ufw
-	#      is here for inbound only, outbound filtering would be duplicate work
-
-pac ufw
-
-run "deny incoming"   $SUDO ufw default deny incoming
-run "allow outgoing"  $SUDO ufw default allow outgoing
-run "enable ufw"      $SUDO ufw --force enable
-run "enable at boot"  $SUDO systemctl enable ufw
-
-	# Ai - every door starts closed and is opened in Gufw when it's needed
-	#      older installs opened sunshine's for good on the tailnet, those rules go
-	#      here, not in 80-remote, so they go even when sunshine is turned off
-
-old_door() {
-	contains "$(capture $SUDO ufw show added)" "ufw allow in on tailscale0 to any port $1 proto $2"
-}
-
-for door in "47984,47989,48010 tcp" "47998:48000 udp" "47990 tcp"; do
-	read -r port proto <<< "$door"
-	if old_door "$port" "$proto"; then
-		soft "close old door $port" $SUDO ufw delete allow in on tailscale0 to any port "$port" proto "$proto"
-	fi
-done
-
-
-
 #    Chip
 
 
@@ -306,23 +316,23 @@ section "Verify"
 
 check "mullvad daemon"    systemctl is-active --quiet mullvad-daemon
 if [[ "${SKIP_LOGIN:-0}" == 1 ]]; then
-	warn  "mullvad logged in" logged_in
+	warn  "mullvad logged in" mullvad_logged_in
 	warn  "mullvad connected" connected
 else
-	check "mullvad logged in" logged_in
+	check "mullvad logged in" mullvad_logged_in
 	check "mullvad connected" connected
 fi
-check "lan sharing on"    sh -c 'sudo mullvad lan get > /tmp/_lan; grep -qi allow /tmp/_lan'
-check "ufw active"        sh -c 'sudo ufw status > /tmp/_ufw; grep -q "Status: active" /tmp/_ufw'
-check "no door open for good" sh -c 'sudo ufw show added > /tmp/_ufw; ! grep -qF "tailscale0 to any port 47984" /tmp/_ufw'
+check "lan sharing on"    says '[Aa]llow' $SUDO mullvad lan get
+check "ufw active"        says 'Status: active' $SUDO ufw status
+check "no door open for good" lacks 'tailscale0 to any port 47984' $SUDO ufw show added
 check "chip check"        test -x /usr/local/bin/chip-check
 check "chip check at start" systemctl is-enabled --quiet chip-check.service
 check "chip question"     test -f "$HOME/.config/autostart/chip-question.desktop"
 check "question window"   command -v zenity
 warn  "chip opened this start" test ! -f /run/chip-check/shut
 
-warn  "dns blocking"      sh -c 'sudo mullvad dns get > /tmp/_dns; grep -qi "block" /tmp/_dns'
-warn  "auto connect"      sh -c 'sudo mullvad auto-connect get > /tmp/_ac; grep -qi on /tmp/_ac'
+warn  "dns blocking"      says '[Bb]lock' $SUDO mullvad dns get
+warn  "auto connect"      says '(^|[^a-zA-Z])on[[:space:]]*$' $SUDO mullvad auto-connect get
 warn  "app autostart"     sh -c 'ls ~/.config/autostart/mullvad* >/dev/null 2>&1'
 
 verify_done

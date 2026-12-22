@@ -441,3 +441,264 @@ aur_setup() {
 	shows 'refused'
 	[[ ! -e yay-ran ]]
 }
+
+
+#    Laptop
+
+
+@test "laptop split: a quarter of the disk for the system, 64 to 160 GiB" {
+	run -0 stage 'for g in 128 256 400 465 640 931 1863; do printf "%s=%s " "$g" "$(sys_part_gib "$g")"; done'
+	shows '128=64 256=64 400=100 465=116 640=160 931=160 1863=160'
+}
+
+@test "laptop split: the smallest SSD the laptop takes leaves its files 60 GiB" {
+	run -0 stage 'echo "$(( LAPTOP_MIN_GIB - 4 - $(sys_part_gib "$LAPTOP_MIN_GIB") ))"'
+	shows '60'
+}
+
+@test "machine: pc unless the answers say laptop" {
+	run -0 stage 'laptop && echo laptop || echo pc'
+	shows 'pc'
+	printf 'MACHINE=laptop\n' > "$HOME/.install-config"
+	run -0 stage 'laptop && echo laptop || echo pc'
+	shows 'laptop'
+}
+
+@test "machine: an answer other than pc or laptop stops at once" {
+	printf 'MACHINE=desk\n' > "$HOME/.install-config"
+	run -1 stage 'echo carried on'
+	shows 'has to be pc or laptop'
+	hides 'carried on'
+}
+
+@test "disk pick: with no installer stick, nothing counts as the stick" {
+	run -0 stage 'echo "[$(boot_medium)]"'
+	shows '[]'
+}
+
+
+#    Stops, stages and logins
+
+
+@test "stop_with: prints why, lists it and ends the script" {
+	run stage 'stop_with "the SSD is too small"; echo AFTER'
+	exited 1
+	shows "the SSD is too small"
+	hides AFTER
+	grep -q "the SSD is too small" "$FAILLOG"
+}
+
+	# Ai - a stand-in Mullvad: it says what the file mullvad.txt holds, and
+	#      sudo just runs what it is given
+mullvad_says() {
+	printf '%s\n' "$1" > mullvad.txt
+	printf '#!/usr/bin/env bash\ncat "%s/mullvad.txt"\n' "$PWD" > bin/mullvad
+	printf '#!/usr/bin/env bash\n[[ "$1" == -n ]] && shift\nexec "$@"\n' > bin/sudo
+	chmod +x bin/mullvad bin/sudo
+}
+
+@test "Mullvad: an account on a device that still counts is logged in" {
+	mullvad_says 'Mullvad account:    hidden'
+	run stage 'mullvad_logged_in && echo YES || echo NO'
+	shows YES
+}
+
+@test "Mullvad: a removed device is not logged in, though it names the account" {
+	mullvad_says $'The current device has been revoked\nMullvad account:    hidden'
+	run stage 'mullvad_logged_in && echo YES || echo NO'
+	shows NO
+}
+
+@test "Mullvad: an answer that names no account is not logged in" {
+	mullvad_says 'Error: Management RPC server or client error'
+	run stage 'mullvad_logged_in && echo YES || echo NO'
+	shows NO
+}
+
+@test "says and lacks: a command that fails is never a yes" {
+	run stage 'says one echo one && echo A1; says two echo one || echo B2
+		lacks two echo one && echo C3; lacks two false || echo D4; says "" false || echo E5'
+	shows A1; shows B2; shows C3; shows D4; shows E5
+}
+
+@test "problem list: only the stages about to run move to the history" {
+	mkdir -p "$LOGDIR"
+	printf 'soft\t10-base      old\nsoft\t20-desktop   keep\nsoft\tstash        old\npiece of an old line\n' > "$FAILLOG"
+	run stage 'roll_failures 10-base 30-security'
+	exited 0
+	grep -q keep "$FAILLOG"
+	run ! grep -qE 'old|piece' "$FAILLOG"
+	grep -q old "$LOGDIR"/*hist*
+}
+
+@test "firewall rule: the run's own rule goes first and names web ports only" {
+	command -v jq > /dev/null || skip "no jq"
+	run stage 'op_both "$(op_env REBUILD_NET word)" "$(op_ports "^(80|443)$")"'
+	shows '"operand":"process.env.REBUILD_NET"'
+	shows '"operand":"dest.port"'
+}
+
+	# Ai - stand-ins for the parts of OpenSnitch the check uses: systemctl
+	#      says it runs and notes a restart; the rule itself is not written
+watcher() {
+	printf '#!/usr/bin/env bash\n[[ "$1" == -n ]] && shift\nexec "$@"\n' > bin/sudo
+	printf '#!/usr/bin/env bash\necho "$*" >> systemctl.txt\n' > bin/systemctl
+	chmod +x bin/sudo bin/systemctl
+	: > systemctl.txt
+	: > "$OSLOG"
+}
+
+@test "firewall rules: one the watcher took is left at that" {
+	watcher
+	echo "Ruleset changed due to new.json, reloading ..." >> "$OSLOG"
+	run stage 'SUDO=sudo; OS_LAST=new; os_settle'
+	exited 0
+	run ! grep -q restart systemctl.txt
+}
+
+@test "firewall rules: one the watcher missed makes it start again" {
+	watcher
+	echo "Ruleset changed due to other.json, reloading ..." >> "$OSLOG"
+	run stage 'SUDO=sudo; OS_LAST=new; os_settle'
+	exited 0
+	grep -q 'restart opensnitchd' systemctl.txt
+}
+
+@test "problem list: a problem told over several lines takes one" {
+	run stage $'record_fail "one\ntwo\nthree"'
+	exited 0
+	[ "$(wc -l < "$FAILLOG")" -eq 1 ]
+	grep -q 'one two three' "$FAILLOG"
+}
+
+
+#    Long installers
+
+
+@test "capped: a command that ends in time keeps its own exit code" {
+	run stage 'SUDO=; rc=0; capped 20 bash -c "exit 7" || rc=$?; echo "code $rc"'
+	shows "code 7"
+	hides FAIL
+	[ ! -s "$FAILLOG" ]
+}
+
+@test "capped: past the limit the command and all it started are stopped" {
+	cat > bin/installer <<'IN'
+#!/usr/bin/env bash
+sleeping &
+wait
+IN
+	chmod +x bin/installer
+	run stage 'SUDO=; rc=0; capped 2 installer || rc=$?; echo "code $rc"'
+	shows "code 124"
+	hides FAIL
+	[ ! -s "$FAILLOG" ]
+	[ -s sleeping.pid ]
+	run ! grep -q '^State:[[:space:]]*[^Z[:space:]]' "/proc/$(<sleeping.pid)/status"
+}
+
+
+#    End of a run
+
+
+@test "end of a run: the rules go, and a watcher that missed it starts again" {
+	watcher
+	mkdir rules; touch rules/000-rebuild-run.json rules/000-rebuild-run-docker.json rules/mine.json
+	OSRULES="$PWD/rules" run bash "$BATS_TEST_DIRNAME/../scripts/run-end.sh"
+	exited 0
+	[ "$(ls rules)" = mine.json ]
+	grep -q 'try-restart opensnitchd' systemctl.txt
+}
+
+@test "end of a run: with no rule there, nothing is touched" {
+	watcher
+	mkdir rules; touch rules/mine.json
+	OSRULES="$PWD/rules" run bash "$BATS_TEST_DIRNAME/../scripts/run-end.sh"
+	exited 0
+	run ! grep -q restart systemctl.txt
+}
+
+
+#    Your Hyprland files around HyDE's installer
+
+	# Ai - put_back gives back what you had the minute before, and nothing
+	#      older; hyde below stands in for the installer
+
+@test "hypr: what HyDE overwrites or deletes goes back, what it adds stays" {
+	mkdir -p "$HOME/.config/hypr/lock"
+	echo mine > "$HOME/.config/hypr/hyprland.lua"
+	echo mine > "$HOME/.config/hypr/lock/own layout.conf"
+	run stage 'hypr_keep
+		echo hyde > "$HYPR/hyprland.lua"; rm "$HYPR/lock/own layout.conf"; echo hyde > "$HYPR/new.lua"
+		hypr_put_back'
+	[ "$status" -eq 0 ]
+	shows "changed 2 of your Hyprland files"
+	[ "$(<"$HOME/.config/hypr/hyprland.lua")" = mine ]
+	[ "$(<"$HOME/.config/hypr/lock/own layout.conf")" = mine ]
+	[ "$(<"$HOME/.config/hypr/new.lua")" = hyde ]
+	[ ! -e "$HOME/.rebuild/hypr-before" ]
+	hides FAIL
+}
+
+@test "hypr: a first install has nothing to keep, and nothing goes wrong" {
+	run stage 'hypr_keep; mkdir -p "$HYPR"; echo hyde > "$HYPR/a"; hypr_put_back; echo "end $?"'
+	shows "end 0"
+	hides "your versions were put back"
+	[ "$(<"$HOME/.config/hypr/a")" = hyde ]
+	[ ! -s "$FAILLOG" ]
+}
+
+@test "hypr: HyDE's own file, never touched by you, takes HyDE's newer one" {
+	run stage 'hypr_keep; mkdir -p "$HYPR"; echo hyde-1 > "$HYPR/shader"; echo hyde-1 > "$HYPR/b"; hypr_put_back
+		echo edited > "$HYPR/b"
+		hypr_keep; hypr_put_back
+		hypr_keep; echo hyde-2 > "$HYPR/shader"; echo hyde-2 > "$HYPR/b"; hypr_put_back'
+	shows "changed 1 of your Hyprland files"
+	[ "$(<"$HOME/.config/hypr/shader")" = hyde-2 ]
+	[ "$(<"$HOME/.config/hypr/b")" = edited ]
+	hides FAIL
+}
+
+@test "hypr: stopped half way, your files go back on the way out" {
+	mkdir -p "$HOME/.config/hypr"
+	echo mine > "$HOME/.config/hypr/a"
+	ctrl_c 'hypr_keep; echo hyde > "$HYPR/a"; sleeping'
+	[ "$status" -eq 130 ]
+	[ "$(<"$HOME/.config/hypr/a")" = mine ]
+	[ ! -e "$HOME/.rebuild/hypr-before" ]
+}
+
+@test "hypr: after a power cut your files go back, and later edits are kept beside" {
+	mkdir -p "$HOME/.config/hypr"
+	echo mine > "$HOME/.config/hypr/a"
+	run stage 'hypr_keep; echo hyde > "$HYPR/a"; kill -KILL $$'
+	echo later > "$HOME/.config/hypr/b"
+	run stage 'hypr_keep; echo hyde > "$HYPR/a"; hypr_put_back'
+	[ "$(<"$HOME/.config/hypr/a")" = mine ]
+	[ "$(cat "$HOME"/.rebuild/hypr-2*/b)" = later ]
+}
+
+@test "hypr: a power cut in a first install leaves HyDE's files HyDE's" {
+	run stage 'hypr_keep; mkdir -p "$HYPR"; echo half > "$HYPR/a"; echo hyde-1 > "$HYPR/b"; kill -KILL $$'
+	run stage 'hypr_keep; echo whole > "$HYPR/a"; hypr_put_back
+		hypr_keep; echo hyde-2 > "$HYPR/b"; hypr_put_back'
+	hides "your versions were put back"
+	[ "$(<"$HOME/.config/hypr/a")" = whole ]
+	[ "$(<"$HOME/.config/hypr/b")" = hyde-2 ]
+}
+
+@test "end of run.sh: what it listed itself is not listed again" {
+	run stage 'STAGE=run; record_fail "85 skipped"; LISTED=1; STOP_RECORDED=1; exit 1'
+	hides "85 skipped"
+	run stage 'STAGE=run; record_fail "85 skipped"; STOP_RECORDED=1; exit 1'
+	shows "85 skipped"
+}
+
+@test "stash marks: a part waits until it is back, and only when it is there" {
+	run stage 'SUDO=; mkdir -p "$STASH/libvirt"
+		waiting libvirt && echo waits; waiting other || echo "no other"
+		put_back libvirt; waiting libvirt || echo "back now"'
+	shows waits
+	shows "no other"
+	shows "back now"
+}

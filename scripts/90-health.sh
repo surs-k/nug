@@ -63,6 +63,8 @@ aside() { NOTES+=("$1: $2"); }
 NO_RULE=0
 ROOT_OUT=""
 
+has() { [[ "$1" == *"$2"* ]]; }
+
 asroot() {
 	local rc=0
 	ROOT_OUT="$(sudo -n "$@" 2>&1)" || rc=$?
@@ -77,15 +79,15 @@ asroot() {
 	# Ai - a service you stopped on purpose is not a fault
 off()  { IDLE+=("$1: $2"); }
 
-	# Ai - every container that is running right now
+	# Ai - every container that is running right now; without Docker, none
 RUNNING=""
-asroot docker ps --format '{{.Names}}' && RUNNING="$ROOT_OUT"
+if command -v docker > /dev/null; then
+	asroot docker ps --format '{{.Names}}' && RUNNING="$ROOT_OUT"
+fi
 
 is_up() { [[ $'\n'"$RUNNING"$'\n' == *$'\n'"$1"$'\n'* ]]; }
 
 capture() { "$@" 2>&1 || true; }
-
-has() { [[ "$1" == *"$2"* ]]; }
 
 	# Ai - the answers from the install, read, never sourced
 answer() { sed -n "s/^$1=//p" "$HOME/.install-config" 2>/dev/null | tail -n 1; }
@@ -110,14 +112,18 @@ fi
 	# Ai - tailnet
 	#      only a failure when it was chosen, Tailscale is off unless asked for
 
+	#      and not before its stage is done, which comes after this one
+
 if ! command -v tailscale > /dev/null && [[ "$WANT_TS" != yes ]]; then
+	:
+elif [[ "$WANT_TS" == yes && ! -f "$HOME/.install-state/35-tailnet" ]]; then
 	:
 elif ! command -v tailscale > /dev/null; then
 	fail "Tailscale" "the command is gone, the package was removed"
 else
 	S="$(capture tailscale status)"
 	if has "$S" "Logged out" || has "$S" "stopped" || [[ -z "${S//[[:space:]]/}" ]]; then
-		fail "Tailscale" "down, the laptop cannot reach this machine"
+		fail "Tailscale" "down, your devices cannot reach each other"
 	else
 		pass "Tailscale"
 	fi
@@ -197,8 +203,20 @@ fi
 
 
 	# Ai - backups actually ran
+	#      the laptop makes no copies; its home rewind points are Snapper's,
+	#      one a day, so the newest of those is what it checks
 
-if [[ -f /var/log/btrbk.log ]]; then
+if [[ "$(answer MACHINE)" == laptop ]]; then
+	NEWEST="$(capture snapper -c home --csvout --no-headers list --columns date | awk -F, '$1 ~ /^[0-9]/ { d = $1 } END { print d }')"
+	NEWEST_S="$(date -d "$NEWEST" +%s 2> /dev/null || true)"
+	if [[ -z "$NEWEST" || -z "$NEWEST_S" ]]; then
+		fail "Home rewind" "no rewind point of your home yet"
+	else
+		AGE=$(( ( $(date +%s) - NEWEST_S ) / 86400 ))
+		if (( AGE <= 2 )); then pass "Home rewind"
+		else fail "Home rewind" "the newest rewind point of your home is $AGE days old"; fi
+	fi
+elif [[ -f /var/log/btrbk.log ]]; then
 	AGE=$(( ( $(date +%s) - $(stat -c %Y /var/log/btrbk.log) ) / 86400 ))
 	if (( AGE <= 2 )); then pass "Backups"
 	else fail "Backups" "btrbk has not run in $AGE days"; fi

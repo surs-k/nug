@@ -26,6 +26,11 @@ The installed system opens in a window. At start it asks the PIN, then you log i
 | `vm-test.sh run --until 20-desktop` | Same, but stop after that stage |
 | `vm-test.sh run --first-boot` | Install, then test only the first boot: chip and PIN (one wrong PIN first), spare kernel, PIN login, admin password |
 | `vm-test.sh run --desktops plasma,gnome` | Same, with those extra desktops |
+| `REBUILD_VM_DIR=~/vms/laptop vm-test.sh run --laptop` | The laptop install: one disk on USB, as the external SSD is, and no self hosting. Give it its own folder |
+| `VM_HEADLESS_GL=1 vm-test.sh probe FILE` | The VM gets the 3D card virt-manager gives the everyday VMs, with no window; Sunshine needs it to see the screen |
+| `vm-test.sh stream on` | Passes Sunshine's streaming ports from this PC's address at home into the running test VM; `stream off` takes them away, `stream status` says which. `STREAM_ADDR=127.0.0.1` passes them on this PC only, for a second test VM |
+| `vm-test.sh run --stick ~/vms/stick/dream-os-DATE.iso` | Starts from the install stick `stick.sh build` made, through the VM's firmware as a USB disk, and pulls it out once it has copied itself in. Also with `--laptop` and `reinstall`. |
+| `vm-test.sh reinstall` | Installs once more over the last run's disks, keeping the files. With `--wrong-pass` it has to refuse, with nothing erased |
 | `vm-test.sh open` | Start the installed VM in a window |
 | `vm-test.sh report` | Show the last report again |
 | `vm-test.sh log` | Follow what the VM prints |
@@ -116,7 +121,7 @@ All four are in the app launcher.
 | Flatseal | What each sandboxed app may touch: files, network, devices | Switch any permission off |
 | Warehouse | Every sandboxed app and the data it keeps | Remove an app with all its data |
 
-OpenSnitch starts in learning mode: a connection nobody answers for is allowed, so nothing breaks while you watch. Once your rules look right, switch it in OpenSnitch, Preferences, to deny.
+OpenSnitch asks the first time one of your programs reaches out. A question left unanswered for 30 seconds is a no (your call, 12 December). The system's own helpers, and the services you host, have rules and never ask. Before you log in, while its window is closed, an unanswered connection is allowed, so updates, the VPN and the clock work from the start.
 
 ## Adding and removing apps
 
@@ -149,6 +154,41 @@ A change you want to keep goes into the scripts. The VM takes a fresh copy of th
 Run one VM at a time: they share the test server and your memory. The hands-off differences below apply to it too.
 
 A black window is usually the VM's screen asleep: move the mouse over it or press a key. `--no-gl` draws without the graphics card's help and works too, but admin pop-ups cannot draw there, so anything that asks the admin password waits for a window you never see.
+
+### Stream it to the laptop
+
+Until the PC's own install day, the real laptop can stream a PC VM, dream-os-2 for example, the way it will stream the PC later. Nothing outside your PC reaches a VM by itself, so one command asks QEMU, the program that runs the VM, to pass Sunshine's six streaming ports from the PC's address at home into it. Start the VM in virt-manager first, then:
+
+```bash
+DREAM_VM_NAME=dream-os-2 bash ~/rebuild/scripts/dream-vm.sh stream on
+```
+
+It prints the PC's address for Moonlight. While the PC still runs its old system, it also prints two `sudo ufw` lines that open the same ports to the home network only; after the PC's day it is Sunshine's door in Gufw.
+
+The everyday VMs were installed hands-off with Sunshine turned down, and a hands-off install asks nothing, so the first time only, inside the VM:
+
+```bash
+sed -i 's/^WANT_SUNSHINE=.*/WANT_SUNSHINE=yes/' ~/.install-config
+```
+
+```bash
+rebuild --from 80-remote
+```
+
+Then in the VM: `remote on`, and Sunshine's door in Gufw (Rules, +, Preconfigured, Sunshine). Pair once: Moonlight on the laptop, +, the address. It shows four digits; type them into Sunshine's page in the VM, `https://localhost:47990`, which asks for a username and password the first time. If pairing stalls, remove the PC in Moonlight and add it again.
+
+`stream off` with the same name takes the ports away and prints the two lines that close the PC's firewall again; switching the VM off ends it too. If the PC's own Sunshine is on, `stream on` says so: the ports are the same, so `remote off` on the PC first. The VM's Sunshine has no graphics card to encode with and uses the processor instead, so expect a softer picture and more delay than from the real PC.
+
+Proven between two test VMs on 21 December 2026: Moonlight in the laptop VM paired with Sunshine in the PC VM and showed its screen, through this PC.
+
+## Bringing something back
+
+| What went wrong | What to do |
+|---|---|
+| The system won't start, or an update broke it | Restart, pick Snapshots in the start menu, choose one from before. If it works, `limine-snapper-restore` makes it the system again |
+| A file or folder in your home is gone | Btrfs Assistant, Snapper tab, home; on the PC also copy it out of `/mnt/data-root/.btrbk` |
+| One part of the system is broken | `rebuild --only STAGE` puts that part back, your files stay |
+| You are about to reinstall | `rebuild stash` first, VMs shut down; then answer yes to keeping your files |
 
 ## What only the VM test changes
 

@@ -185,9 +185,9 @@ case "$MODE" in
 
 	only)
 		valid_stage "$TARGET" || { printf 'Not a stage: %s\n' "$TARGET" >&2; exit 1; }
-		for st in "${STAGES[@]}"; do
-			[[ "$st" == "$TARGET" ]] || touch "$MARKERS/$st"
-		done
+			# Ai - the other stages keep their marks as they are; the run
+			#      loop passes over them, so one that never ran still shows as
+			#      pending and the next plain rebuild does it
 		clear_marker "$TARGET"
 		note "running only $TARGET" ;;
 
@@ -222,8 +222,15 @@ section "Answers"
 
 ## Fresh
 
-	# Ai - only this run's problems, the rest move to the history file
-roll_failures
+	# Ai - only the problems of the stages about to run again make way, the
+	#      ones from stages already done stay on the list
+ABOUT_TO_RUN=()
+for st in "${STAGES[@]}"; do
+	[[ "$MODE" == only && "$st" != "$TARGET" ]] && continue
+	stage_is_done "$st" || ABOUT_TO_RUN+=("$st")
+	[[ -n "$UNTIL" && "$st" == "$UNTIL" ]] && break
+done
+roll_failures "${ABOUT_TO_RUN[@]}"
 
 roll_todos
 
@@ -334,6 +341,51 @@ gap() {
 	NEXT_GAP=small
 }
 
+## Laptop
+
+	# Ai - the laptop hosts nothing, your call 20 December 2026: no self
+	#      hosted services, no local AI, no Sunshine and no second browser for
+	#      local services; it reaches the PC's over the tailnet instead
+	#      set on every run, so an answer edited to yes can't turn one on
+if laptop; then
+	for k in WANT_DOCKER WANT_OLLAMA WANT_SUNSHINE WANT_LIBREWOLF; do
+		[[ "${!k:-}" == no ]] || save_cfg "$k" no
+	done
+	[[ "${WANT_STACKS:-}" == none ]] || save_cfg WANT_STACKS none
+	# shellcheck disable=SC2034  # read by need below, by name
+	WANT_DOCKER=no WANT_OLLAMA=no WANT_SUNSHINE=no WANT_LIBREWOLF=no WANT_STACKS=none
+fi
+
+TAILNET_DEFAULT=n
+	# Ai - the laptop's default was yes; Tailscale gets past Gufw and breaks
+	#      Mullvad's DNS until slice 4 step 4's fix is proven, so for now it
+	#      waits on both machines, Claude's default, taken 21 December 2026
+	#      bash ~/rebuild/scripts/run.sh --only 35-tailnet turns it on later
+
+	# Ai - turned down at install and asked for by name now: ask again, or the
+	#      stage would only repeat that it is off
+	#      a VM installed hands-off asks nothing, so it says how instead
+if [[ "$MODE" == only && "$TARGET" == 35-tailnet && "${WANT_TAILSCALE:-}" == no ]]; then
+	if auto; then
+		note "Tailscale was turned down at install. To have it:  sed -i 's/^WANT_TAILSCALE=.*/WANT_TAILSCALE=yes/' ~/.install-config  then this again"
+	else
+		WANT_TAILSCALE=""
+		TAILNET_DEFAULT=y
+	fi
+fi
+
+	# Ai - Sunshine the same way: a PC VM installed with it turned down gets it
+	#      by  rebuild --from 80-remote, which also puts its door in Gufw's
+	#      list (85-connections, so not --only); never on the laptop, which
+	#      set it no above
+if [[ "$MODE" == from && "$TARGET" == 80-remote && "${WANT_SUNSHINE:-}" == no ]] && ! laptop; then
+	if auto; then
+		note "Sunshine was turned down at install. To have it:  sed -i 's/^WANT_SUNSHINE=.*/WANT_SUNSHINE=yes/' ~/.install-config  then this again"
+	else
+		WANT_SUNSHINE=""
+	fi
+fi
+
 if need WANT_CHAOTIC_REMOVE || need WANT_DESKTOPS || need WANT_DOCKER || need WANT_STACKS \
 	|| need WANT_TAILSCALE || need WANT_OLLAMA \
 	|| need WANT_SUNSHINE || need WANT_LIBREWOLF || need WANT_WATCH; then
@@ -392,10 +444,10 @@ Nothing installs until you are through them."
 
 	## Tailnet
 
-		# Ai - the reasons Tailscale is off by default live in the README
+		# Ai - why Tailscale is off by default: top of 35-tailnet.sh
 	if need WANT_TAILSCALE; then
 		gap
-		if yesno "Set up Tailscale remote access now" n; then
+		if yesno "Set up Tailscale remote access now" "$TAILNET_DEFAULT"; then
 			save_cfg WANT_TAILSCALE yes
 		else
 			save_cfg WANT_TAILSCALE no
@@ -469,20 +521,16 @@ fi
 
 	# Ai - asked at the start of the run after the desktop reboot, with the
 	#      sudo password, so 30-security never stops the run to ask
-	#      held in memory only and handed to 30-security, never written anywhere
+	#      held in memory only and handed to 30-security alone, never written
+	#      anywhere; the other stages build AUR packages, whose scripts could
+	#      read it from their environment
 	#      not asked before the reboot, the reboot would wipe it from memory
-mullvad_logged_in() {
-	command -v mullvad > /dev/null || return 1
-	! contains "$(capture $SUDO mullvad account get)" "Not logged in"
-}
-
 	# Ai - a stash carries the login over, so there is nothing to ask
-if ! auto && stage_is_done 20-desktop && ! stage_is_done 30-security && ! mullvad_logged_in \
+if ! auto && stage_is_done 20-desktop && [[ " ${ABOUT_TO_RUN[*]} " == *" 30-security "* ]] && ! mullvad_logged_in \
 	&& ! stashed mullvad/device.json; then
 	action "Mullvad needs your account number. It is kept in memory only."
 	MULLVAD_ACCT="$(secret 'Mullvad account number')"
 	act_close
-	export MULLVAD_ACCT
 fi
 
 
@@ -492,6 +540,8 @@ fi
 
 
 section "Running"
+
+run_guard
 
 DID=0
 
@@ -535,6 +585,8 @@ for s in "${STAGES[@]}"; do
 	fi
 	PREV=$s
 
+	[[ "$MODE" == only && "$s" != "$TARGET" ]] && continue
+
 	if stage_is_done "$s"; then
 		printf '  %s[ok]%s   %s already done\n' "$C_OK" "$C_OFF" "$s"
 		continue
@@ -557,9 +609,23 @@ for s in "${STAGES[@]}"; do
 		# Ai - the big banner, so each stage start can be found while scrolling
 	stage_banner "$s" "${ABOUT[$s]:-}" "stage $(stage_number "$s") of ${#STAGES[@]}   $(date +%H:%M)"
 
-	if bash "$SH"; then
+	RC=0
+	if [[ "$s" == 30-security ]]; then
+		MULLVAD_ACCT="${MULLVAD_ACCT:-}" bash "$SH" || RC=$?
+		unset MULLVAD_ACCT
+	else
+		bash "$SH" || RC=$?
+	fi
+
+		# Ai - Ctrl+C in a stage means stop, not carry on with the next one
+	if (( RC == 130 )); then
+		printf '\n  Stopped in %s. Carry on with:   rebuild\n\n' "$s"
+		STOP_RECORDED=1
+		exit 130
+	fi
+
+	if (( RC == 0 )); then
 		DID=$(( DID + 1 ))
-		[[ "$s" == 30-security ]] && unset MULLVAD_ACCT
 	else
 			# Ai - carry on with anything that does not depend on this
 		BROKEN="$BROKEN $s"
@@ -573,6 +639,8 @@ for s in "${STAGES[@]}"; do
 	fi
 
 	if [[ -n "${REBOOT[$s]:-}" ]]; then
+		show_failures all
+		LISTED=1
 		show_todos
 			# Ai - the VM test restarts itself, its service carries on after
 		if auto; then
@@ -621,6 +689,7 @@ fi
 
 	# Ai - the last thing on screen is what still needs attention
 show_failures all
+LISTED=1
 
 RETRY="$(grep -v '^aside' "$FAILLOG" 2>/dev/null | cut -f2 | awk '{print $1}' | sort -u | tr '\n' ' ' || true)"
 
@@ -641,3 +710,11 @@ fi
 
 	# Ai - the very last thing, after the problems, so it is what you see
 show_todos
+
+	# Ai - a stage that did not finish makes the whole run a failed one, for
+	#      whatever started it; it used to end as if all was well, and a VM
+	#      test with a stopped stage said exit 0 (21 December 2026)
+if [[ -n "${BROKEN//[[:space:]]/}" ]]; then
+	STOP_RECORDED=1
+	exit 1
+fi

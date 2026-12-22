@@ -83,6 +83,26 @@ fi
 export USERNAME
 
 
+## Machine
+
+	# Ai - pc or laptop, see MACHINE in 00-lib; the VM test names it in its
+	#      answers, a real install asks, guessing laptop when there is a battery
+if ! auto; then
+	guess=n
+	compgen -G '/sys/class/power_supply/BAT*' > /dev/null && guess=y
+	act_next
+	act_text "A laptop install puts everything on one disk, the external SSD
+on yours, and leaves self hosting out."
+	act_line ""
+	if yesno "Is this the laptop" "$guess"; then
+		MACHINE=laptop
+	else
+		MACHINE=pc
+	fi
+fi
+save_cfg MACHINE "$MACHINE"
+
+
 ## Disks
 
 	# Ai - the listing goes inside the block, so the thing you need and the
@@ -96,17 +116,102 @@ export USERNAME
 	#      games carry over, and only the system disk is rebuilt
 	#      rebuild stash, run on the old install, saved what lives on the
 	#      system disk into your home, and the stages put it back
+	# Ai - Enter keeps the files when an earlier install's are here, so a
+	#      tired Enter never erases them; your call, 21 December 2026
+KEEP_DEFAULT=n
+has_kept_files && KEEP_DEFAULT=y
+
 act_next big
-act_line "Keep the data disk from your last install?"
-act_line "Yes keeps your files and settings. No erases both disks."
+if laptop; then
+	act_line "Keep your files from your last install on this SSD?"
+	act_line "Yes erases only its system part. No erases the whole SSD."
+else
+	act_line "Keep the data disk from your last install?"
+	act_line "Yes keeps your files and settings. No erases both disks."
+fi
+[[ "$KEEP_DEFAULT" == y ]] && act_line "Files from an earlier install are here, so Enter keeps them."
 act_line ""
-if yesno "Keep the data disk" n; then
+	# Ai - the VM test answers with AUTO_KEEP, so it can prove a reinstall
+	#      that keeps your files too (vm-test.sh reinstall)
+if auto; then
+	KEEP_DATA="${AUTO_KEEP:-no}"
+elif yesno "Keep the data disk" "$KEEP_DEFAULT"; then
 	KEEP_DATA=yes
 else
 	KEEP_DATA=no
 fi
 
-while true; do
+our_ssd() {
+	local name2
+	cryptsetup isLuks "$(partname "$1" 3)" 2> /dev/null || return 1
+	[[ "$(lsblk -dno PARTLABEL "$(partname "$1" 3)" 2> /dev/null)" == cryptdata ]] || return 1
+	name2="$(lsblk -dno PARTLABEL "$(partname "$1" 2)" 2> /dev/null || true)"
+	[[ -z "$name2" || "$name2" == cryptsystem ]]
+}
+
+	# Ai - the laptop's one SSD: its first part is the start area, the
+	#      second the system, the third your files, see Split in 00-lib
+while laptop; do
+	act_next big
+	if [[ "$KEEP_DATA" == yes ]]; then
+		act_line "Pick the SSD. ONLY ITS SYSTEM PART IS ERASED."
+	else
+		act_line "Pick the SSD. IT IS COMPLETELY ERASED."
+	fi
+	act_line ""
+	lsblk -o NAME,SIZE,MODEL,TRAN,PARTLABEL,TYPE,MOUNTPOINTS | act_feed
+	act_line ""
+
+	SYSTEM_DISK="$(pick_disk 'Disk: ')"
+	DATA_DISK="$SYSTEM_DISK"
+
+	if holds_backup "$SYSTEM_DISK"; then
+		auto && stop_with "the test picked the backup drive"
+		act_line ""
+		act_line "$SYSTEM_DISK holds your backups (a part named backup). It is never erased here."
+		continue
+	fi
+	DISK_GIB=$(( $(blockdev --getsize64 "$SYSTEM_DISK") / 1073741824 ))
+
+	if (( DISK_GIB < LAPTOP_MIN_GIB )); then
+		auto && stop_with "the test disk is too small for the laptop install"
+		act_line ""
+		act_line "$SYSTEM_DISK holds $DISK_GIB GiB; the laptop needs $LAPTOP_MIN_GIB GiB or more."
+		continue
+	fi
+
+		# Ai - a kept SSD has to be one of ours already: the names this
+		#      installer gives its parts, and files in part 3; many other
+		#      Linux installs have a locked part 3 as well, and theirs would
+		#      lose parts 1 and 2
+		#      part 2 may be missing, after a reinstall that was cut short
+	if [[ "$KEEP_DATA" == yes ]] && ! our_ssd "$SYSTEM_DISK"; then
+		auto && stop_with "the test disk holds no earlier laptop install"
+		act_line ""
+		act_line "$SYSTEM_DISK was not made by this installer's laptop install, it is not your old SSD."
+		continue
+	fi
+
+	SYS_GIB="$(sys_part_gib "$DISK_GIB")"
+
+	act_next
+	act_line "Check this, then type YES."
+	act_line ""
+	if [[ "$KEEP_DATA" == yes ]]; then
+		act_line "SSD  $SYSTEM_DISK  $(lsblk -dno SIZE "$SYSTEM_DISK")  system part WILL BE WIPED, your files kept"
+	else
+		act_line "SSD  $SYSTEM_DISK  $(lsblk -dno SIZE "$SYSTEM_DISK")  WILL BE WIPED"
+		act_line "     system $SYS_GIB GiB, your files the rest"
+	fi
+	act_line ""
+
+	confirmed "Type YES to go ahead, anything else to pick again" && break
+
+	act_line ""
+	act_line "Nothing erased."
+done
+
+while ! laptop; do
 	act_next big
 	if [[ "$KEEP_DATA" == yes ]]; then
 		act_line "Pick the two disks. ONLY THE SYSTEM DISK IS ERASED."
@@ -114,7 +219,7 @@ while true; do
 		act_line "Pick the two disks. BOTH ARE COMPLETELY ERASED."
 	fi
 	act_line ""
-	lsblk -o NAME,SIZE,MODEL,TYPE,MOUNTPOINTS | act_feed
+	lsblk -o NAME,SIZE,MODEL,TRAN,PARTLABEL,TYPE,MOUNTPOINTS | act_feed
 	act_line ""
 
 	SYSTEM_DISK="$(pick_disk 'System disk: ')"
@@ -126,21 +231,38 @@ while true; do
 		continue
 	fi
 
-		# Ai - a kept disk has to already be one of ours, or it is the wrong disk
-	if [[ "$KEEP_DATA" == yes ]] && ! cryptsetup isLuks "$(partname "$DATA_DISK" 1)" 2>/dev/null; then
+	if holds_backup "$SYSTEM_DISK" || holds_backup "$DATA_DISK"; then
+		auto && stop_with "the test picked the backup drive"
 		act_line ""
-		act_line "$DATA_DISK has no encrypted data partition, it is not your old data disk."
+		holds_backup "$SYSTEM_DISK" && act_line "$SYSTEM_DISK holds your backups (a part named backup). It is never erased here."
+		holds_backup "$DATA_DISK" && act_line "$DATA_DISK holds your backups (a part named backup). It is never erased here."
 		continue
 	fi
+
+		# Ai - a kept disk has to already be one of ours, or it is the wrong disk:
+		#      locked, and its part named cryptdata as this installer names it;
+		#      the backup drive is locked too, so locked alone proves nothing
+	if [[ "$KEEP_DATA" == yes ]] && { ! cryptsetup isLuks "$(partname "$DATA_DISK" 1)" 2>/dev/null \
+		|| [[ "$(lsblk -dno PARTLABEL "$(partname "$DATA_DISK" 1)" 2>/dev/null)" != cryptdata ]]; }; then
+		act_line ""
+		auto && stop_with "the test's data disk holds no earlier install"
+		act_line "$DATA_DISK has no part named cryptdata, it is not your old data disk."
+		continue
+	fi
+
+		# Ai - each disk's part names beside its size: the PC's data disk and
+		#      its backup drive are both 1.8 TB
+	SYSLBL="$(disk_labels "$SYSTEM_DISK")"
+	DATLBL="$(disk_labels "$DATA_DISK")"
 
 	act_next
 	act_line "Check this, then type YES."
 	act_line ""
-	act_line "system disk  $SYSTEM_DISK  $(lsblk -dno SIZE "$SYSTEM_DISK")  WILL BE WIPED"
+	act_line "system disk  $SYSTEM_DISK  $(lsblk -dno SIZE "$SYSTEM_DISK")  ${SYSLBL:-no parts}  WILL BE WIPED"
 	if [[ "$KEEP_DATA" == yes ]]; then
-		act_line "data disk    $DATA_DISK  $(lsblk -dno SIZE "$DATA_DISK")  kept as it is"
+		act_line "data disk    $DATA_DISK  $(lsblk -dno SIZE "$DATA_DISK")  ${DATLBL:-no parts}  kept as it is"
 	else
-		act_line "data disk    $DATA_DISK  $(lsblk -dno SIZE "$DATA_DISK")  WILL BE WIPED"
+		act_line "data disk    $DATA_DISK  $(lsblk -dno SIZE "$DATA_DISK")  ${DATLBL:-no parts}  WILL BE WIPED"
 	fi
 	act_line ""
 
@@ -180,11 +302,22 @@ admin_ok() {
 }
 
 act_next big
-if [[ "$KEEP_DATA" == yes ]]; then
+if [[ "$KEEP_DATA" == yes ]] && laptop; then
+	act_text "Set three secrets, each typed twice.
+
+First the spare passphrase. It must be the one your files' part
+of the SSD already has. Keep it on paper."
+elif [[ "$KEEP_DATA" == yes ]]; then
 	act_text "Set three secrets, each typed twice.
 
 First the spare passphrase. It must be the one your data disk
 already has. Keep it on paper."
+elif laptop; then
+	act_text "Set three secrets, each typed twice.
+
+First the spare passphrase. It opens both locked parts of the SSD
+if the chip ever refuses. Six random words is a good one. Keep it
+on paper."
 else
 	act_text "Set three secrets, each typed twice.
 
@@ -193,7 +326,31 @@ refuses. Six random words is a good one. Keep it on paper."
 fi
 act_line ""
 
-LUKS_PASS="$(secret_twice 'Spare passphrase, both disks')"
+if laptop; then
+	LUKS_PASS="$(secret_twice 'Spare passphrase, both parts')"
+else
+	LUKS_PASS="$(secret_twice 'Spare passphrase, both disks')"
+fi
+
+	# Ai - a kept disk's passphrase is proven here, before anything is erased:
+	#      the system part about to go holds the only other key to your files
+	#      a slip, or another keyboard layout than last time, only asks again
+if [[ "$KEEP_DATA" == yes ]]; then
+	if laptop; then
+		KEPT_PART="$(partname "$SYSTEM_DISK" 3)"
+	else
+		KEPT_PART="$(partname "$DATA_DISK" 1)"
+	fi
+	until printf '%s' "$LUKS_PASS" | cryptsetup open --test-passphrase --key-file - "$KEPT_PART" 2> /dev/null; do
+		auto && stop_with "the passphrase does not open the kept files, nothing was erased"
+		act_line ""
+		act_line "That does not open your files. Nothing is erased yet."
+		act_line "Type the old spare passphrase again, or press Ctrl+C to stop."
+		act_line ""
+		LUKS_PASS="$(secret_twice 'Spare passphrase, the old one')"
+	done
+	note "the passphrase opens your files"
+fi
 
 act_next
 act_text "Your PIN, 8 characters or more.
@@ -239,16 +396,52 @@ note "Hands off from here."
 section "Partitions"
 
 
+## Laptop
+
+	# Ai - one SSD, three parts; a kept SSD loses only parts 1 and 2, which
+	#      are made again in the space before part 3, sector for sector
+	#      empty for a part that is not there
+part_sector() { sgdisk -i "$2" "$1" 2> /dev/null | sed -n "s/^$3 sector: \([0-9]*\).*/\1/p" || true; }
+
+	# Ai - one sgdisk call, so it is all saved or nothing is: cut short half
+	#      way, or when it does not fit, the old table stays as it was
+	#      the starts are fixed, sgdisk's own choice is the largest free space,
+	#      which can lie after your files
+if laptop && [[ "$KEEP_DATA" == yes ]]; then
+	DATA_START="$(part_sector "$SYSTEM_DISK" 3 First)"
+	[[ "$DATA_START" =~ ^[0-9]+$ ]] || stop_with "could not read where your files start on the SSD"
+	SECT="$(blockdev --getss "$SYSTEM_DISK")"
+	ESP_FIRST=$(( 1048576 / SECT ))
+	SYS_FIRST=$(( ESP_FIRST + 4294967296 / SECT ))
+	ROOM_GIB=$(( (DATA_START - SYS_FIRST) * SECT / 1073741824 ))
+	(( ROOM_GIB >= 32 )) || stop_with "only $ROOM_GIB GiB before your files on the SSD, too little for the system; nothing was erased"
+	OLD=()
+	for n in 1 2; do
+		[[ -z "$(part_sector "$SYSTEM_DISK" "$n" First)" ]] || OLD+=(-d "$n")
+	done
+	run "remake the system parts" sgdisk "${OLD[@]}" \
+		-n1:"$ESP_FIRST":$(( SYS_FIRST - 1 )) -t1:EF00 -c1:"EFI" \
+		-n2:"$SYS_FIRST":$(( DATA_START - 1 )) -t2:8300 -c2:"cryptsystem" "$SYSTEM_DISK"
+elif laptop; then
+	run "wipe ssd"          sgdisk --zap-all "$SYSTEM_DISK"
+	run "efi partition"     sgdisk -n1:0:+4G -t1:EF00 -c1:"EFI"         "$SYSTEM_DISK"
+	run "root partition"    sgdisk -n2:0:+"${SYS_GIB}"G -t2:8300 -c2:"cryptsystem" "$SYSTEM_DISK"
+	run "data partition"    sgdisk -n3:0:0   -t3:8300 -c3:"cryptdata"   "$SYSTEM_DISK"
+fi
+
+
 ## System
 
-run "wipe system disk"  sgdisk --zap-all "$SYSTEM_DISK"
-run "efi partition"     sgdisk -n1:0:+4G -t1:EF00 -c1:"EFI"         "$SYSTEM_DISK"
-run "root partition"    sgdisk -n2:0:0   -t2:8300 -c2:"cryptsystem" "$SYSTEM_DISK"
+if ! laptop; then
+	run "wipe system disk"  sgdisk --zap-all "$SYSTEM_DISK"
+	run "efi partition"     sgdisk -n1:0:+4G -t1:EF00 -c1:"EFI"         "$SYSTEM_DISK"
+	run "root partition"    sgdisk -n2:0:0   -t2:8300 -c2:"cryptsystem" "$SYSTEM_DISK"
+fi
 
 
 ## Data
 
-if [[ "$KEEP_DATA" == no ]]; then
+if ! laptop && [[ "$KEEP_DATA" == no ]]; then
 	run "wipe data disk"    sgdisk --zap-all "$DATA_DISK"
 	run "data partition"    sgdisk -n1:0:0   -t1:8300 -c1:"cryptdata"   "$DATA_DISK"
 fi
@@ -260,7 +453,11 @@ run "reread tables"     partprobe "$SYSTEM_DISK" "$DATA_DISK"
 
 SYS_ESP="$(partname "$SYSTEM_DISK" 1)"
 SYS_ROOT="$(partname "$SYSTEM_DISK" 2)"
-DATA_PART="$(partname "$DATA_DISK" 1)"
+if laptop; then
+	DATA_PART="$(partname "$SYSTEM_DISK" 3)"
+else
+	DATA_PART="$(partname "$DATA_DISK" 1)"
+fi
 
 udevadm settle
 
@@ -351,14 +548,14 @@ encrypt_disk() {
 encrypt_disk "$SYS_ROOT"  cryptsystem
 
 if [[ "$KEEP_DATA" == yes ]]; then
-		# Ai - a wrong passphrase stops here, before anything is written
+		# Ai - the passphrase was proven under Passwords, before the erase
 		#      only a LUKS2 header can keep the trim choice, an older LUKS1
 		#      disk opens without it rather than stopping the install
 	keyguard
 	keep_trim=()
 	cryptsetup isLuks --type luks2 "$DATA_PART" 2> /dev/null && keep_trim=("${TRIM[@]}")
 	run "open kept data disk" cryptsetup open --batch-mode "${keep_trim[@]}" --key-file "$KEYTMP" "$DATA_PART" cryptdata \
-		|| { WHY="the passphrase does not open the data disk, it has to be the old one"; exit 1; }
+		|| stop_with "your files' part did not open, though the passphrase was right a moment ago"
 else
 	encrypt_disk "$DATA_PART" cryptdata
 fi
@@ -395,14 +592,18 @@ run "unmount system top" umount /mnt
 	#      modding is its own subvolume inside @games, so btrbk backs up the
 	#      mods while the games themselves are left to Steam
 run "mount data top"     mount /dev/mapper/cryptdata /mnt
-for sv in @home @games @vms @docker @ai; do
+	#      the laptop plays no games, runs no VMs and hosts nothing (your calls,
+	#      20 and 21 December 2026), so there your home is the only area
+AREAS=(@home @games @vms @docker @ai)
+laptop && AREAS=(@home)
+for sv in "${AREAS[@]}"; do
 	if [[ -d "/mnt/$sv" ]]; then
 		note "$sv kept"
 	else
 		run "create $sv" btrfs subvolume create "/mnt/$sv"
 	fi
 done
-[[ -d /mnt/@games/modding ]] || run "create modding" btrfs subvolume create /mnt/@games/modding
+laptop || [[ -d /mnt/@games/modding ]] || run "create modding" btrfs subvolume create /mnt/@games/modding
 run "unmount data top"   umount /mnt
 
 
@@ -417,18 +618,21 @@ mount --mkdir -o "$OPTS,subvol=@snapshots" /dev/mapper/cryptsystem /mnt/.snapsho
 mount --mkdir "$SYS_ESP" /mnt/boot
 
 mount --mkdir -o "$OPTS,subvol=@home"  /dev/mapper/cryptdata /mnt/home
-mount --mkdir -o "$OPTS,subvol=@games" /dev/mapper/cryptdata /mnt/games
 
-	# Ai - vm images get no copy on write and no compression
-mkdir -p /mnt/var/lib/libvirt/images
-mount -o noatime,subvol=@vms /dev/mapper/cryptdata /mnt/var/lib/libvirt/images
-chattr +C /mnt/var/lib/libvirt/images
+if ! laptop; then
+	mount --mkdir -o "$OPTS,subvol=@games" /dev/mapper/cryptdata /mnt/games
 
-mkdir -p /mnt/var/lib/docker
-mount -o "$OPTS,subvol=@docker" /dev/mapper/cryptdata /mnt/var/lib/docker
+		# Ai - vm images get no copy on write and no compression
+	mkdir -p /mnt/var/lib/libvirt/images
+	mount -o noatime,subvol=@vms /dev/mapper/cryptdata /mnt/var/lib/libvirt/images
+	chattr +C /mnt/var/lib/libvirt/images
 
-mkdir -p /mnt/home/ai
-mount -o "$OPTS,subvol=@ai" /dev/mapper/cryptdata /mnt/home/ai
+	mkdir -p /mnt/var/lib/docker
+	mount -o "$OPTS,subvol=@docker" /dev/mapper/cryptdata /mnt/var/lib/docker
+
+	mkdir -p /mnt/home/ai
+	mount -o "$OPTS,subvol=@ai" /dev/mapper/cryptdata /mnt/home/ai
+fi
 
 	# Ai - the whole data disk gets an fstab entry in 50-bkp-net so btrbk can
 	#      snapshot @home, it is deliberately not mounted here because genfstab
@@ -500,7 +704,31 @@ pacstrap_retry() {
 
 	# Ai - linux-lts is the spare kernel, its own entry in the start menu
 	#      an update that breaks the standard kernel rarely breaks both
-pacstrap_retry base linux linux-lts linux-firmware intel-ucode
+	# Ai - the processor's own fixes, loaded before the kernel; the maker's
+	#      package, read from the processor; the laptop's SSD gets both, as
+	#      the Arch Wiki advises for an install on a removable disk
+UCODE=()
+grep -q GenuineIntel /proc/cpuinfo && UCODE+=(intel-ucode)
+grep -q AuthenticAMD /proc/cpuinfo && UCODE+=(amd-ucode)
+if laptop || (( ${#UCODE[@]} == 0 )); then
+	UCODE=(intel-ucode amd-ucode)
+fi
+
+pacstrap_retry base linux linux-lts linux-firmware "${UCODE[@]}"
+
+	# Ai - the laptop is any laptop: many Intel ones since about 2019 need
+	#      Sound Open Firmware for any sound, Marvell's Wi-Fi firmware is not
+	#      in Arch's linux-firmware set, and a Broadcom card the live system
+	#      runs on wl gets wl, built for both kernels
+if laptop; then
+	pacstrap_retry sof-firmware linux-firmware-marvell
+	mapfile -t WIFI_MODS < <(live_wifi_modules)
+	mapfile -t WIFI_PKGS < <(wifi_extra_pkgs "${WIFI_MODS[@]}")
+	if (( ${#WIFI_PKGS[@]} )); then
+		pacstrap_retry "${WIFI_PKGS[@]}"
+		note "Wi-Fi: added ${WIFI_PKGS[*]}"
+	fi
+fi
 
 pacstrap_retry btrfs-progs cryptsetup networkmanager sudo polkit base-devel git
 
@@ -562,9 +790,15 @@ EOF
 
 ## Hooks
 
-arch-chroot /mnt sed -i \
-	's/^HOOKS=.*/HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)/' \
-	/etc/mkinitcpio.conf
+	# Ai - autodetect keeps only the drivers this machine uses at that moment
+	#      the laptop's SSD is on USB, and another port, hub or dock may need
+	#      another driver to reach it, so on the laptop the disk and keyboard
+	#      drivers go in whole, before autodetect, as the Arch Wiki advises
+	#      for an install on a removable disk
+HOOKS="base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
+laptop && HOOKS="base systemd keyboard block autodetect microcode modconf kms sd-vconsole sd-encrypt filesystems fsck"
+
+arch-chroot /mnt sed -i "s/^HOOKS=.*/HOOKS=($HOOKS)/" /etc/mkinitcpio.conf
 
 run "build initramfs" arch-chroot /mnt mkinitcpio -P
 
@@ -800,9 +1034,20 @@ HOOKEOF
 rm -f /boot/EFI/limine/limine.conf /boot/EFI/BOOT/limine.conf
 
 
+	# Ai - a reinstall made one more start entry each time; the ones whose
+	#      start area is gone are removed, and another disk's stays, such as
+	#      the PC's own when the laptop's SSD is installed while plugged in there
+efibootmgr | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} Arch Linux Limine Boot Loader.*HD(1,GPT,\([0-9A-Fa-f-]*\).*/\1 \2/p' \
+	| while read -r b id; do
+		[[ -e "/dev/disk/by-partuuid/\${id,,}" ]] || efibootmgr -q -b "\$b" -B || true
+	done
+
+	# Ai - some laptops refuse new start entries; then the fallback copy in
+	#      EFI/BOOT starts it, and the install goes on
 efibootmgr --create --disk $SYSTEM_DISK --part 1 \\
 	--label "Arch Linux Limine Boot Loader" \\
-	--loader '\\EFI\\limine\\limine_x64.efi' --unicode
+	--loader '\\EFI\\limine\\limine_x64.efi' --unicode \\
+	|| echo "no start entry made: the firmware refused it; the fallback copy starts this disk"
 
 LUKS_UUID=\$(blkid -s UUID -o value $SYS_ROOT)
 
@@ -897,7 +1142,14 @@ section "Handover"
 install -d -o 1000 -g 1000 "/mnt/home/$USERNAME/rebuild"
 
 	# Ai - a kept home has the old copy, replaced whole so no stale file stays
-[[ "$KEEP_DATA" == yes ]] && rm -rf "/mnt/home/$USERNAME/rebuild" && install -d -o 1000 -g 1000 "/mnt/home/$USERNAME/rebuild"
+	#      it is moved aside, not deleted: it can hold edits and commits that
+	#      never left this machine, and files git leaves out
+if [[ "$KEEP_DATA" == yes && -n "$(ls -A "/mnt/home/$USERNAME/rebuild")" ]]; then
+	OLD_REPO="rebuild.before-$(date +%F-%H%M)"
+	mv "/mnt/home/$USERNAME/rebuild" "/mnt/home/$USERNAME/$OLD_REPO"
+	install -d -o 1000 -g 1000 "/mnt/home/$USERNAME/rebuild"
+	note "your old copy of the scripts is kept in ~/$OLD_REPO"
+fi
 
 cp -R "$REPO/." "/mnt/home/$USERNAME/rebuild/"
 
@@ -917,15 +1169,24 @@ fi
 ## Config
 
 	# Ai - a kept home already holds every answer from last time, so only the
-	#      two asked here are written into it, and the progress markers are
+	#      three asked here are written into it, and the progress markers are
 	#      cleared, or every stage would say it was already done
 KEPT_CFG="/mnt/home/$USERNAME/.install-config"
 
+	# Ai - this system disk is new and has no VMs yet, so the stash's go back
+	#      again, also when an earlier reinstall already took them
+if [[ "$KEEP_DATA" == yes ]]; then
+	rm -f "/mnt/home/$USERNAME/.rebuild/stash/.back-libvirt"
+fi
+
 if [[ "$KEEP_DATA" == yes && -f "$KEPT_CFG" ]]; then
-	sed -i '/^HOSTNAME=/d; /^USERNAME=/d' "$KEPT_CFG"
-	printf 'HOSTNAME=%q\nUSERNAME=%q\n' "$HOSTNAME" "$USERNAME" >> "$KEPT_CFG"
+	sed -i '/^HOSTNAME=/d; /^USERNAME=/d; /^MACHINE=/d' "$KEPT_CFG"
+	printf 'HOSTNAME=%q\nUSERNAME=%q\nMACHINE=%q\n' "$HOSTNAME" "$USERNAME" "$MACHINE" >> "$KEPT_CFG"
 	chown 1000:1000 "$KEPT_CFG"
 	rm -rf "/mnt/home/$USERNAME/.install-state"
+		# Ai - the old system's problems are not this one's
+	OLD_FAILS="/mnt/home/$USERNAME/.rebuild/logs/failures.txt"
+	[[ -f "$OLD_FAILS" ]] && mv "$OLD_FAILS" "${OLD_FAILS%.txt}-before-$(date +%F-%H%M).txt"
 	note "kept your answers, cleared the progress markers"
 else
 	install -o 1000 -g 1000 -m 600 "$CONFIG" "$KEPT_CFG"
@@ -956,11 +1217,20 @@ check "initramfs present" test -f /mnt/boot/initramfs-linux.img
 check "spare kernel"      test -f /mnt/boot/vmlinuz-linux-lts
 check "spare initramfs"   test -f /mnt/boot/initramfs-linux-lts.img
 check "spare in menu"     grep -q 'vmlinuz-linux-lts' /mnt/boot/limine.conf
-check "microcode present" test -f /mnt/boot/intel-ucode.img
+for u in "${UCODE[@]}"; do
+	check "microcode $u" test -f "/mnt/boot/$u.img"
+done
+check "machine saved"     grep -q "^MACHINE=$MACHINE\$" "/mnt/home/$USERNAME/.install-config"
+laptop && check "disk drivers kept" grep -q '^HOOKS=(base systemd keyboard block autodetect' /mnt/etc/mkinitcpio.conf
 check "cmdline has luks"  grep -q 'rd.luks.name=' /mnt/boot/limine.conf
 check "cmdline names /@"  grep -q 'rootflags=subvol=/@' /mnt/etc/kernel/cmdline
 check "fstab / by name"   fstab_root_named /mnt/etc/fstab
-check "efi entry made"    sh -c 'efibootmgr | grep -q Limine'
+if laptop; then
+	warn "efi entry made"     sh -c 'efibootmgr | grep -q Limine'
+	check "sound firmware"   sh -c 'ls -d /mnt/var/lib/pacman/local/sof-firmware-* > /dev/null'
+else
+	check "efi entry made"    sh -c 'efibootmgr | grep -q Limine'
+fi
 check "no efi conf"      sh -c '! test -f /mnt/boot/EFI/limine/limine.conf'
 check "deploy hook"      test -f /mnt/etc/pacman.d/hooks/99-limine-deploy.hook
 check "efi binary"       test -f /mnt/boot/EFI/limine/limine_x64.efi
@@ -1008,6 +1278,9 @@ printf '  Remove the USB and reboot.\n'
 printf '\n'
 printf '  Then log in and run:\n'
 printf '\n'
+if laptop; then
+	printf '    nmtui            to join Wi-Fi first, if there is no cable\n'
+fi
 printf '    bash ~/rebuild/scripts/run.sh\n'
 printf '\n'
 printf '  After that first run it is just:\n'

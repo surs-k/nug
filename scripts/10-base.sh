@@ -254,7 +254,9 @@ section "Update"
 
 	# Ai - one command that refreshes the repo without ever hitting the
 	#      "local changes would be overwritten" wall
-	#      it throws away local edits on purpose, the repo is the source of truth
+	#      the repo is the source of truth, so local edits make way; they are
+	#      kept in git's stash, and commits that were never pushed on a branch
+	#      of their own, and it says so
 
 $SUDO tee /usr/local/bin/rebuild-update > /dev/null << 'EOF'
 #!/usr/bin/env bash
@@ -270,14 +272,61 @@ git config core.fileMode false
 git fetch origin
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+WAS="$(git rev-parse HEAD)"
+NOW="$(date +%F-%H%M)"
 
-	# Ai - discard local edits and match the remote exactly
-git reset --hard "origin/$BRANCH"
+if [[ -n "$(git log --oneline "origin/$BRANCH..HEAD")" ]]; then
+	git branch "before-update-$NOW"
+	printf '\nCommits that were never pushed are kept on the branch before-update-%s\n' "$NOW"
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then
+	git -c user.name=rebuild -c user.email=rebuild@localhost \
+		stash push --quiet --include-untracked --message "before rebuild-update $NOW"
+	printf '\nYour own edits are kept, bring them back with:  git -C ~/rebuild stash pop\n'
+fi
+
+	# Ai - match the remote exactly
+git reset --quiet --hard "origin/$BRANCH"
 
 find . -name '*.sh' -exec chmod +x {} +
 
 printf '\nUpdated to %s\n' "$(git rev-parse --short HEAD)"
-printf 'Now run: rebuild\n\n'
+
+	# Ai - a stage that is done is not run again by plain rebuild, so the ones
+	#      that changed are named; a helper or a settings file belongs to the
+	#      stage that puts it on the machine
+STAGES="$(sed -n '/^STAGES=(/,/^)/p' scripts/run.sh)"
+SHARED=0
+RERUN=""
+while IFS= read -r f; do
+	case "$f" in
+		scripts/00-lib.sh)                            SHARED=1; continue ;;
+		scripts/limine-header-fix.sh|scripts/seal.sh) st=10-base ;;
+		configs/versions.conf)                        st="20-desktop 70-docker" ;;
+		scripts/desktop.sh)                           st=26-desktops ;;
+		scripts/chip-check.sh)                        st=30-security ;;
+		scripts/rewind-check.sh|scripts/rewind-rules.sh) st=50-bkp-net ;;
+		configs/*)                                    st=60-uprefs ;;
+		scripts/stack.sh|stacks/*)                    st=70-docker ;;
+		scripts/remote.sh)                            st=80-remote ;;
+		scripts/[1-9][0-9]-*.sh)                      st="${f#scripts/}"; st="${st%.sh}" ;;
+		*) continue ;;
+	esac
+	for one in $st; do
+		grep -qw -- "$one" <<< "$STAGES" && RERUN+="$one"$'\n'
+	done
+done <<< "$(git diff --name-only "$WAS" HEAD)"
+
+if [[ -n "$RERUN" ]]; then
+	printf 'These stages changed, run each again:\n\n'
+	sort -u <<< "$RERUN" | sed -n 's/^./  rebuild --only &/p'
+	printf '\n'
+elif (( SHARED )); then
+	printf 'Only the part all stages share changed, it counts from the next stage you run.\n\n'
+else
+	printf 'No stage changed. Stages not done yet:  rebuild\n\n'
+fi
 EOF
 
 $SUDO chmod 755 /usr/local/bin/rebuild-update
@@ -304,15 +353,29 @@ fi
 
 section "Yay"
 
+	# Ai - yay builds every AUR package after it, so its own recipe is pinned
+	#      the way limine-snapper-sync's is: the AUR commit, and the fingerprint
+	#      of its PKGBUILD, which holds the fingerprint of yay's download, so a
+	#      changed recipe or download stops here instead of being built
+	#      13.1.0-1, the AUR's newest on 20 December 2026; move it on purpose
+	#      once a VM run passes on the new one
+YAY_VER=13.1.0-1
+YAY_COMMIT=a2812a593d4017a657bbedf98761db78072b5e4c
+YAY_RECIPE_SHA=62756f781697fae06bfa6edbc3b8b0b04b3bf3f579bd8d5d99512074009f1a26
+
 if command -v yay > /dev/null; then
 	note "yay already installed"
 else
 	pac git base-devel
 
-	rm -rf /tmp/yay-bin
+	YAYDIR="$(mktemp -d)"
 
 	run "clone yay-bin" limited download yay-bin \
-		git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+		git clone -q https://aur.archlinux.org/yay-bin.git "$YAYDIR"
+
+	run "pick yay-bin $YAY_VER" git -C "$YAYDIR" -c advice.detachedHead=false checkout -q "$YAY_COMMIT"
+
+	run "check its recipe" sh -c "printf '%s  %s\n' '$YAY_RECIPE_SHA' '$YAYDIR/PKGBUILD' | sha256sum -c --quiet"
 
 		# Ai - makepkg only builds here, it never calls sudo itself
 		#      its own sudo call asked for the password again mid stage, so the
@@ -320,9 +383,11 @@ else
 		#      package work is visible anyway, so the build stays in the foreground
 	printf '\n  building yay-bin, this takes a minute\n\n'
 
-	( cd /tmp/yay-bin && limited build yay-bin makepkg --noconfirm )
+	( cd "$YAYDIR" && limited build yay-bin makepkg --noconfirm )
 
-	run "install yay-bin" bash -c "$SUDO pacman -U --noconfirm /tmp/yay-bin/yay-bin-*.pkg.tar.zst"
+	run "install yay-bin" bash -c "$SUDO pacman -U --noconfirm $YAYDIR/yay-bin-*.pkg.tar.zst"
+
+	rm -rf "$YAYDIR"
 fi
 
 
@@ -333,11 +398,11 @@ fi
 section "Verify"
 
 check "hostname set"     sh -c "test \"\$(hostnamectl --static)\" = \"$HOSTNAME\""
-check "locale built"     sh -c 'locale -a > /tmp/_loc; grep -q en_US.utf8 /tmp/_loc'
+check "locale built"     says 'en_US\.utf8' locale -a
 check "zram config"      test -f /etc/systemd/zram-generator.conf
 check "swap tuning"      test -f /etc/sysctl.d/99-zram.conf
 check "no stray conf"    sh -c '! test -f /boot/EFI/limine/limine.conf'
-check "menu starts alone" $SUDO /usr/local/bin/limine-header-fix --check
+check "menu starts alone" menu_starts
 check "cmdline names /@" grep -q 'rootflags=subvol=/@' /etc/kernel/cmdline
 check "fstab / by name"  fstab_root_named /etc/fstab
 check "deploy hook"      test -f /etc/pacman.d/hooks/99-limine-deploy.hook
@@ -347,7 +412,7 @@ check "yay present"      command -v yay
 check "update helper"    test -x /usr/local/bin/rebuild-update
 check "rebuild command"  test -x /usr/local/bin/rebuild
 
-warn  "tpm2 enrolled"    sh -c 'sudo cryptsetup luksDump /dev/disk/by-partlabel/cryptsystem > /tmp/_lk; grep -q systemd-tpm2 /tmp/_lk'
+warn  "tpm2 enrolled"    says systemd-tpm2 $SUDO cryptsetup luksDump /dev/disk/by-partlabel/cryptsystem
 
 verify_done
 

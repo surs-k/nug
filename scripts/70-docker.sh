@@ -978,13 +978,21 @@ if [[ "${HAS_NVIDIA:-no}" == yes ]]; then
 
 		# Ai - cdi is the current path, the old runtime hook is legacy
 		#      this spec has to be regenerated after every driver update
+		#      Docker restarts only when one of the files changed, a restart
+		#      stops every container that is running
+	gpu_files() { $SUDO cat /etc/docker/daemon.json /etc/nvidia-container-runtime/config.toml /etc/cdi/nvidia.yaml 2> /dev/null | sha256sum; }
+	GPU_BEFORE="$(gpu_files || true)"
 	run "configure runtime" $SUDO nvidia-ctk runtime configure --runtime=docker
 	run "set cdi mode"      $SUDO nvidia-ctk config --in-place --set nvidia-container-runtime.mode=cdi
 
 	$SUDO mkdir -p /etc/cdi
 	run "generate cdi spec" $SUDO nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 
-	run "restart docker" $SUDO systemctl restart docker
+	if [[ "$(gpu_files || true)" == "$GPU_BEFORE" ]]; then
+		note "nothing changed for the graphics card, Docker keeps running"
+	else
+		run "restart docker" $SUDO systemctl restart docker
+	fi
 
 		# Ai - regenerate automatically so a driver update does not silently
 		#      break every gpu container
@@ -1021,13 +1029,24 @@ section "Firewall"
 	#      ufw-docker adds the missing filter block
 	#      the stacks below also bind to 127.0.0.1 so nothing is exposed twice
 
-if [[ -x /usr/local/bin/ufw-docker ]]; then
-	note "ufw-docker already installed"
+	# Ai - it runs as admin, so it is pinned: the commit it is taken from, and
+	#      its fingerprint, checked before it goes anywhere near /usr/local/bin
+	#      020a869 of 12 May 2026, the newest on 20 December 2026; it used to
+	#      come from whatever master held that day
+UFWD_COMMIT=020a8699f95592561f254d8d4ad1bb40d401dfc7
+UFWD_SHA=643e56b080567c567b4aa28650196849b2a2da5dd0473fd3e5216b0886035ab0
+
+if [[ -x /usr/local/bin/ufw-docker ]] \
+	&& printf '%s  %s\n' "$UFWD_SHA" /usr/local/bin/ufw-docker | sha256sum -c --quiet 2> /dev/null; then
+	note "ufw-docker already installed, the approved one"
 else
+	UFWD_TMP="$(mktemp)"
 	run "fetch ufw-docker" limited download ufw-docker \
-		$SUDO curl -fsSL "${CURL_LIMITS[@]}" -o /usr/local/bin/ufw-docker \
-		https://raw.githubusercontent.com/chaifeng/ufw-docker/master/ufw-docker
-	$SUDO chmod 755 /usr/local/bin/ufw-docker
+		curl -fsSL "${CURL_LIMITS[@]}" -o "$UFWD_TMP" \
+		"https://raw.githubusercontent.com/chaifeng/ufw-docker/$UFWD_COMMIT/ufw-docker"
+	run "check ufw-docker" sh -c "printf '%s  %s\n' '$UFWD_SHA' '$UFWD_TMP' | sha256sum -c --quiet"
+	run "install ufw-docker" $SUDO install -m 755 "$UFWD_TMP" /usr/local/bin/ufw-docker
+	rm -f "$UFWD_TMP"
 fi
 
 if $SUDO grep -q 'ufw-docker' /etc/ufw/after.rules 2>/dev/null; then
@@ -1222,7 +1241,7 @@ if contains "$WANT" "invidious"; then
 
 	note "invidious at http://127.0.0.1:3000"
 	[[ -n "$TS_IP" ]] && note "and at http://$TS_IP:3000 from your other devices"
-	note "point FreeTube at it, see Guides/Selfhost.md"
+	note "point FreeTube at it: Settings, General, Current Invidious Instance"
 fi
 
 
@@ -1257,7 +1276,7 @@ fi
 	# Ai - a library for the shows you study frame by frame
 	#      the server is the container, the player is not: jellyfin-mpv-shim
 	#      needs your screen, your sound and your keyboard, so it stays a desktop
-	#      app, see Guides/Selfhost.md
+	#      app
 	#      media is mounted read only, nothing in here can change your files
 
 if contains "$WANT" "jellyfin"; then
@@ -1334,7 +1353,7 @@ check "docker responds"  $SUDO docker info
 	# Ai - you are deliberately NOT in the docker group, so this check could
 	#      never pass, and its failure was the whole reason the stage exited 1
 	#      the stacks were coming up fine
-check "not in docker group" sh -c "id -nG $USERNAME > /tmp/_dg; ! grep -qw docker /tmp/_dg"
+check "not in docker group" lacks '(^| )docker( |$)' id -nG "$USERNAME"
 check "stacks copied"    test -d "$STACKS_DIR"
 check "ufw-docker"       test -x /usr/local/bin/ufw-docker
 
@@ -1386,6 +1405,6 @@ printf '  Start what you need:\n\n'
 printf '    stack list\n'
 printf '    stack up NAME\n'
 printf '    stack down NAME\n\n'
-printf '  Read Guides/Selfhost.md for update and repair.\n\n'
+printf '  To update or repair them:  rebuild --only 70-docker\n\n'
 printf '  Docker commands need sudo, on purpose.\n'
 printf '  You are not in the docker group, it would be root without a password.\n\n'

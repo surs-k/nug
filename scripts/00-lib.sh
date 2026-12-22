@@ -79,14 +79,23 @@ FAILHIST="$LOGDIR/failures-history.txt"
 	# Ai - run.sh rolls this over before the stages start
 	#      it used to accumulate forever, so problems fixed weeks ago kept
 	#      reappearing in the summary with nothing to say they were old
+	# Ai - given the stages about to run: a line stays only when it belongs to
+	#      a numbered stage that is not one of them, a stage already done, so
+	#      a problem from before the restart is still told at the end
+	#      every other line, from the stash or an older run, moves to the
+	#      history
 roll_failures() {
+	local keep gone
 	if [[ -s "$FAILLOG" ]]; then
-		{
-			printf '\n===== %s =====\n' "$(date -Is)"
-			cat "$FAILLOG"
-		} >> "$FAILHIST"
+			# shellcheck disable=SC2016  # expanded by awk
+		local pick='{ split($2, w, " "); k = w[1] ~ /^[0-9][0-9]-/ && w[1] != "25-shell" && !index(run, " " w[1] " ") }'
+		keep="$(awk -F'\t' -v run=" $* " "$pick k" "$FAILLOG")"
+		gone="$(awk -F'\t' -v run=" $* " "$pick !k" "$FAILLOG")"
+		if [[ -n "$gone" ]]; then
+			printf '\n===== %s =====\n%s\n' "$(date -Is)" "$gone" >> "$FAILHIST"
+		fi
+		printf '%s' "${keep:+$keep$'\n'}" > "$FAILLOG"
 	fi
-	: > "$FAILLOG"
 }
 
 touch "$FAILLOG"
@@ -113,8 +122,9 @@ todo() {
 
 	# Ai - the tag is what separates "skipped this, carried on" from
 	#      "this is where the script stopped"
+	# Ai - always one line: a command that failed can be written over several
 record_fail() {
-	printf '%s\t%-12s %s\n' "${2:-soft}" "$STAGE" "$1" >> "$FAILLOG"
+	printf '%s\t%-12s %s\n' "${2:-soft}" "$STAGE" "${1//$'\n'/ }" >> "$FAILLOG"
 }
 
 
@@ -499,7 +509,7 @@ tree_pids() {
 	local child
 	while read -r child; do
 		tree_pids "$child"
-	done < <(pgrep -P "$1")
+	done < <(pgrep -P "$1" || true)
 	printf '%s\n' "$1"
 }
 
@@ -519,6 +529,54 @@ stop_tree() {
 	mapfile -t tree < <(tree_pids "$pid")
 	kill -TERM "${tree[@]}" 2>/dev/null || true
 	wait "$pid" 2>/dev/null || true
+}
+
+	# Ai - capped SECONDS COMMAND: runs it in front, with the keyboard and the
+	#      screen, for a long installer that asks questions of its own
+	#      past the limit it and everything it started are stopped, root's
+	#      parts too; timeout alone stops only the first one, and what hung
+	#      or was still installing would go on beside the next try
+	#      gives 124 then, as timeout does
+capped() {
+	local limit=$1 dir watch rc=0
+	shift
+	dir="$(mktemp -d)"
+	(
+		trap - ERR INT
+		set +e
+		for (( n = 0; n < limit; n++ )); do
+			kill -0 "$$" 2> /dev/null || exit 0
+			sleep 1
+		done
+		: > "$dir/late"
+		mapfile -t tree < <(tree_pids "$(< "$dir/pid")")
+		$SUDO kill -TERM "${tree[@]}" 2> /dev/null
+		for (( n = 0; n < 30; n++ )); do
+			left=0
+				# Ai - one that is dead but not yet cleared away is gone too
+			for p in "${tree[@]}"; do
+				[[ -d "/proc/$p" ]] && ! grep -q '^State:[[:space:]]*Z' "/proc/$p/status" 2> /dev/null && left=1
+			done
+			(( left )) || exit 0
+			sleep 1
+		done
+		$SUDO kill -KILL "${tree[@]}" 2> /dev/null
+	) &
+	watch=$!
+		# shellcheck disable=SC2016  # expanded by the bash it starts
+	bash -c 'echo "$$" > "$1"; shift; exec "$@"' _ "$dir/pid" "$@" || rc=$?
+	if [[ -e "$dir/late" ]]; then
+		wait "$watch" 2> /dev/null || true
+		rc=124
+	else
+		local -a tree
+		mapfile -t tree < <(tree_pids "$watch")
+		kill -TERM "${tree[@]}" 2> /dev/null || true
+		wait "$watch" 2> /dev/null || true
+	fi
+	rm -f "${dir:?}/pid" "${dir:?}/late"
+	rmdir "$dir" 2> /dev/null || true
+	return "$rc"
 }
 
 	# Ai - the spinner line itself, output goes to the log
@@ -903,27 +961,24 @@ refresh_db() {
 	# Ai - stderr is copied into the log while stdout stays a terminal
 	#      the progress bar needs a real terminal, the error needs to be findable
 pac() {
-	local start=$SECONDS plan
+	local start=$SECONDS from
 
 	printf '\n  packages   %s\n\n' "$*"
 	printf 'pacman -S %s\n' "$*" >&3
 
-		# Ai - --noconfirm answers every prompt with the default, which includes
-		#      "yes, remove that" on a conflict
-		#      a dry run first means an unexpected removal stops the stage
-		#      instead of quietly happening while nobody is watching
-	plan="$(capture $SUDO pacman -S --needed --print-format '%n' "$@")"
-
-	if contains "$plan" "removing" || contains "$plan" "conflicts"; then
-		flag "this install wants to remove or replace something, stopping"
-		printf '%s\n' "$plan" | sed 's/^/    /' >&2
-		WHY="installing $* would have removed something"
-		return 1
-	fi
-
+		# Ai - two packages that cannot live together: pacman itself says no
+		#      under --noconfirm and removes nothing, so its refusal is the
+		#      guard; a refresh would not change it, so there is no second try
+	from="$(log_size "$LOG")"
 	if $SUDO pacman -S --needed --noconfirm "$@" 2> >(tee -a "$LOG" >&2); then
 		printf '\n  done in %ss\n' "$(( SECONDS - start ))"
 		return 0
+	fi
+	sleep 0.3
+	if grep -qE 'unresolvable package conflicts|are in conflict' <<< "$(tail -c "+$(( from + 1 ))" "$LOG" 2> /dev/null)"; then
+		WHY="installing $* would have replaced something already here, pacman said no"
+		flag "$WHY"
+		return 1
 	fi
 
 		# Ai - every mirror answering 404 for one filename means the local
@@ -984,6 +1039,21 @@ aur() {
 
 ## Flatpak
 
+	# Ai - configs/flatpaks.conf as plain lines, id|name|machine, one app a
+	#      line; comments, blank lines and the spaces around each part gone;
+	#      machine is pc, laptop, or empty for both
+flat_list() {
+	local fid fname _ where
+	while IFS='|' read -r fid fname _ where || [[ -n "$fid" ]]; do
+		fid="${fid//[[:space:]]/}"
+		fname="${fname#"${fname%%[![:space:]]*}"}"
+		fname="${fname%"${fname##*[![:space:]]}"}"
+		where="${where//[[:space:]]/}"
+		[[ -n "$fid" && "$fid" != \#* ]] || continue
+		printf '%s|%s|%s\n' "$fid" "$fname" "$where"
+	done < "$1"
+}
+
 flat() {
 	printf '\n  flatpak    %s\n\n' "$*"
 	printf 'flatpak install %s\n' "$*" >&3
@@ -1017,6 +1087,178 @@ STASH="$HOME/.rebuild/stash"
 
 stashed() { $SUDO test -e "$STASH/$1"; }
 
+	# Ai - some parts go back once only: weeks later the stash still lies
+	#      there, and rerunning a stage would bring back a VM you deleted
+	#      the mark means: this system has them; rebuild stash sets it for what
+	#      it copies from the running system, the installer takes it away when
+	#      it makes a new one
+waiting()  { stashed "$1" && ! stashed ".back-$1"; }
+put_back() { $SUDO touch "$STASH/.back-$1"; }
+
+	# Ai - your Hyprland files around HyDE's installer, which overwrites some
+	#      a copy is taken right before it runs, so what goes back is what you
+	#      had that minute; the stash's copy could be weeks older and went
+	#      over newer edits (third review, 21 December 2026)
+	#      Ctrl+C puts them back too, on the way out; a copy that is still there
+	#      means a power cut half way: that one is yours and goes back, and
+	#      what is there now is kept beside it, you may have edited it since
+	#      an empty one means you had no such files yet
+HYPR_OUT=0
+HYPR="$HOME/.config/hypr"
+HYPR_BEFORE="$HOME/.rebuild/hypr-before"
+HYPR_SUMS="$HOME/.rebuild/hypr-from-hyde.sums"
+
+hypr_sums() {
+	[[ -d "$1" ]] || return 0
+	( cd "$1" && find . -type f -print0 | sort -z | xargs -0r sha256sum )
+}
+
+hypr_keep() {
+	local now
+	install -d "${HYPR_BEFORE%/*}"
+	if [[ -n "$(ls -A "$HYPR_BEFORE" 2> /dev/null)" && -d "$HYPR" ]]; then
+		now="$HOME/.rebuild/hypr-$(date +%F-%H%M%S)"
+		cp -a "$HYPR" "$now"
+		aside "HyDE's installer was cut off last time: your Hyprland files from before it go back, the ones there now are kept in $now"
+	elif [[ ! -d "$HYPR_BEFORE" && -d "$HYPR" ]]; then
+		rm -rf "${HYPR_BEFORE:?}.new"
+		cp -a "$HYPR" "$HYPR_BEFORE.new"
+		mv -T "$HYPR_BEFORE.new" "$HYPR_BEFORE"
+	else
+		install -d "$HYPR_BEFORE"
+	fi
+	HYPR_OUT=1
+}
+
+	# Ai - a file still exactly as HyDE wrote it is HyDE's, not yours, and its
+	#      newer one stays; which those are is written down here every time
+hypr_put_back() {
+	local f sum count=0 hyde now
+	install -d "${HYPR_SUMS%/*}"
+	hyde="$(cat "$HYPR_SUMS" 2> /dev/null || true)"
+	now="$(hypr_sums "$HYPR")"
+	{
+		grep -vxFf <(hypr_sums "$HYPR_BEFORE") <<< "$now" || true
+		grep -xFf <(printf '%s' "$hyde") <<< "$now" || true
+	} | sort -u > "$HYPR_SUMS.new"
+	mv "$HYPR_SUMS.new" "$HYPR_SUMS"
+	[[ -d "$HYPR_BEFORE" ]] || return 0
+
+	while IFS= read -r -d '' f; do
+		cmp -s "$HYPR_BEFORE/$f" "$HYPR/$f" && continue
+		if [[ -f "$HYPR/$f" ]]; then
+			sum="$(cd "$HYPR_BEFORE" && sha256sum "./$f")"
+			grep -qxF -- "$sum" <<< "$hyde" && continue
+		fi
+		install -d "$(dirname "$HYPR/$f")"
+		cp -a --remove-destination "$HYPR_BEFORE/$f" "$HYPR/$f"
+		printf 'put back: %s\n' "$f" >&3
+		count=$(( count + 1 ))
+	done < <(find "$HYPR_BEFORE" \( -type f -o -type l \) -printf '%P\0')
+
+	rm -rf "${HYPR_BEFORE:?}"
+	HYPR_OUT=0
+	if (( count )); then
+		aside "HyDE changed $count of your Hyprland files, your versions were put back"
+	else
+		note "HyDE left your Hyprland files alone"
+	fi
+}
+
+	# Ai - logged in means Mullvad names an account and the device still
+	#      counts: one removed on Mullvad's website still names the account,
+	#      but its tunnel never comes up again
+mullvad_logged_in() {
+	command -v mullvad > /dev/null || return 1
+	local st
+	st="$(capture $SUDO mullvad account get)"
+	contains "$st" "Mullvad account:" && ! contains "$st" "has been revoked"
+}
+
+	# Ai - OpenSnitch rules: one JSON file each, in the folder the watcher
+	#      reads by itself; what they are for is told in 85-connections
+OSRULES=/etc/opensnitchd/rules
+OSRULES_DATE=2026-11-30T00:00:00Z
+
+op_path()  { jq -nc --arg d "$1" '{type:"simple", operand:"process.path",        sensitive:false, data:$d}'; }
+op_paths() { jq -nc --arg d "$1" '{type:"regexp", operand:"process.path",        sensitive:false, data:$d}'; }
+op_under() { jq -nc --arg d "$1" '{type:"simple", operand:"process.parent.path", sensitive:false, data:$d}'; }
+op_port()  { jq -nc --arg d "$1" '{type:"simple", operand:"dest.port",           sensitive:false, data:$d}'; }
+op_ports() { jq -nc --arg d "$1" '{type:"regexp", operand:"dest.port",           sensitive:false, data:$d}'; }
+op_user()  { jq -nc --arg d "$1" '{type:"simple", operand:"user.id",             sensitive:false, data:$d}'; }
+op_ips()   { jq -nc --arg d "$1" '{type:"regexp", operand:"dest.ip",             sensitive:false, data:$d}'; }
+op_env()   { jq -nc --arg n "$1" --arg d "$2" '{type:"simple", operand:("process.env." + $n), sensitive:false, data:$d}'; }
+op_both()  { jq -nc --argjson a "$1" --argjson b "$2" '{type:"list", operand:"list", sensitive:false, data:"", list:[$a, $b]}'; }
+op_all()   { jq -nc '{type:"list", operand:"list", sensitive:false, data:"", list:$ARGS.positional}' --jsonargs "$@"; }
+
+os_rule() {   # allow or deny, rule name, what it is in plain words, what it matches, true to go before every no
+	local action=$1 name=$2 what=$3 op=$4 first=${5:-false} tmp mode=0644 how=allowed
+	[[ "$first" == true ]] && mode=0600
+	[[ "$action" == deny ]] && how=refused
+	tmp=$(mktemp)
+	jq -n --arg name "$name" --arg what "$what" --arg date "$OSRULES_DATE" --argjson op "$op" --argjson first "$first" \
+		--arg action "$action" --arg how "$how" '{
+		created: $date, updated: $date, name: $name,
+		description: ($what + ", " + $how + " by the rebuild install"),
+		enabled: true, precedence: $first, nolog: false,
+		action: $action, duration: "always", operator: $op}' > "$tmp"
+	if ! $SUDO cmp -s "$tmp" "$OSRULES/$name.json"; then
+		[[ -n "$OS_LAST" ]] || OS_FROM="$($SUDO stat -c %s "$OSLOG" 2> /dev/null || echo 0)"
+		OS_LAST="$name"
+		$SUDO install -D -m "$mode" -o root -g root "$tmp" "$OSRULES/$name.json"
+	fi
+	rm -f "$tmp"
+}
+os_allow() { os_rule allow "$@"; }
+os_deny()  { os_rule deny "$@"; }
+
+	# Ai - OpenSnitch 1.7.2 can start without watching its rules folder: at
+	#      start it loads its rules twice, and when the second time comes
+	#      before the first watch has ended, no new one begins (loader.go,
+	#      Reload; seen in the VM on 20 December 2026), so a new rule goes
+	#      unread until the next start
+	#      its log names each rule it takes, so when the last one written is
+	#      not named within 4 seconds it is started again, and reads them all
+OS_LAST=""
+OS_FROM=0
+os_settle() {
+	local last=$OS_LAST
+	OS_LAST=""
+	[[ -n "$last" ]] || return 0
+	systemctl is-active --quiet opensnitchd 2> /dev/null || return 0
+	for _ in 1 2 3 4 5 6 7 8; do
+		if grep -qaF "due to $last.json" <<< "$($SUDO tail -c "+$(( OS_FROM + 1 ))" "$OSLOG" 2> /dev/null | tr -d '\0')"; then
+			return 0
+		fi
+		sleep 0.5
+	done
+	soft "start OpenSnitch again, it missed new rules" $SUDO systemctl restart opensnitchd
+}
+
+os_allow_tailnet() {
+	os_allow rebuild-tailnet "Tailscale: reaches your own devices" "$(op_path /usr/bin/tailscaled)"
+}
+
+	# Ai - does the boot menu start on its own, and does its seal match
+	#      a new snapshot, every pacman run makes two, is worked into the menu
+	#      in the background: menu first, seal a moment later, and a check in
+	#      that moment called a good menu bad, longer on a USB disk (seen in
+	#      the VM, 21 December 2026), so it looks again for up to 30 seconds
+MENU_AGAIN=5
+menu_starts() {
+	local n
+	for n in 1 2 3 4 5 6 7; do
+		$SUDO /usr/local/bin/limine-header-fix --check && return 0
+		(( n == 7 )) || sleep "$MENU_AGAIN"
+	done
+	return 1
+}
+
+	# Ai - for checks: what a command prints holds this, or lacks it, without
+	#      a file in between; a command that fails is never a yes
+says()  { local want=$1 out; shift; out="$("$@" 2> /dev/null)" || return 1; grep -qE -- "$want" <<< "$out"; }
+lacks() { local want=$1 out; shift; out="$("$@" 2> /dev/null)" || return 1; ! grep -qE -- "$want" <<< "$out"; }
+
 require_stage() {
 	[[ -f "$MARKERS/$1" ]] || { printf 'Run %s first\n' "$1" >&2; exit 1; }
 }
@@ -1048,6 +1290,12 @@ TUNNEL_MTU=1420
 # shellcheck disable=SC2034  # read where this file is sourced
 LIMINE_TIMEOUT=1
 
+	# Ai - which machine the install is for, your call 20 December 2026
+	#      pc      the desktop: a system disk and a data disk, and self hosting
+	#      laptop  one external SSD holds both parts, and nothing is hosted
+	#      iso.sh asks and saves it; every later stage reads it from the config
+MACHINE="pc"
+
 
 ## Load
 
@@ -1067,6 +1315,8 @@ AUTO_PIN="13572468"
 AUTO_ADMIN="rebuild vm admin test"
 AUTO_SYSTEM_DISK="/dev/vda"
 AUTO_DATA_DISK="/dev/vdb"
+	# Ai - the laptop test's one disk is on USB, as the real external SSD is
+AUTO_LAPTOP_DISK="/dev/sda"
 
 # shellcheck source=/dev/null  # the answers file is made at install time
 [[ -f "$CONFIG" ]] && source "$CONFIG"
@@ -1079,6 +1329,13 @@ if [[ "$AUTO" == 1 ]] && ! systemd-detect-virt --quiet --vm; then
 fi
 
 auto() { [[ "$AUTO" == 1 ]]; }
+
+if [[ "$MACHINE" != pc && "$MACHINE" != laptop ]]; then
+	printf 'MACHINE in %s is %s; it has to be pc or laptop. Stopping.\n' "$CONFIG" "$MACHINE" >&2
+	exit 1
+fi
+
+laptop() { [[ "$MACHINE" == laptop ]]; }
 
 export USERNAME
 
@@ -1350,6 +1607,59 @@ sudo_keepalive() {
 
 
 
+## Guard
+
+	# Ai - two things that stopped a second run of rebuild in the VM on
+	#      20 December 2026, both on a machine nobody was sitting at:
+	#      HyDE's idle timer put it to sleep mid install, and OpenSnitch asked
+	#      about git, got no answer, and refused HyDE's theme downloads
+	#      so while a run lasts, sleep is blocked, the screen still dims and
+	#      locks, and the programs this run started go online without asking,
+	#      to web ports only; they are known by a random word made for this
+	#      run, which everything it starts carries along
+	#      both belong to a small unit that watches this run and takes them
+	#      away when it ends, however it ends (run-end.sh); after a power cut
+	#      the next start removes the rule before OpenSnitch reads it
+GUARD_UNIT=rebuild-run
+GUARD_RULE=000-rebuild-run
+GUARD_END=/usr/local/libexec/rebuild-run-end
+GUARD_BOOT=/etc/tmpfiles.d/rebuild-run.conf
+
+run_guard() {
+	command -v systemd-run > /dev/null && command -v systemd-inhibit > /dev/null || return 0
+	$SUDO systemctl stop "$GUARD_UNIT.service" 2> /dev/null || true
+	run "install the end-of-run tidy" $SUDO install -D -m 755 -o root -g root "$SCRIPTS/run-end.sh" "$GUARD_END"
+	soft "keep the machine awake while this runs" $SUDO systemd-run --quiet --collect \
+		--unit="$GUARD_UNIT" --property=Type=exec --property="ExecStopPost=$GUARD_END" \
+		systemd-inhibit --what=sleep --mode=block --who=rebuild --why="rebuild is installing" \
+		tail --pid="$$" -f /dev/null
+
+		# Ai - no unit, no rule: nothing would take it away again
+	systemctl is-active --quiet "$GUARD_UNIT.service" || return 0
+	command -v jq > /dev/null && systemctl is-active --quiet opensnitchd 2> /dev/null || return 0
+
+	if [[ ! -f "$GUARD_BOOT" ]]; then
+		printf 'r! %s/%s*.json\n' "$OSRULES" "$GUARD_RULE" | $SUDO tee "$GUARD_BOOT" > /dev/null
+	fi
+	REBUILD_NET="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+	export REBUILD_NET
+
+		# Ai - Docker's service fetches the images, and carries no word, so it
+		#      gets a rule of its own for as long as the run lasts
+	if [[ -x /usr/bin/dockerd ]]; then
+		os_allow "$GUARD_RULE-docker" "This run of rebuild: Docker's image downloads, until it ends" \
+			"$(op_both "$(op_path /usr/bin/dockerd)" "$(op_port 443)")" true
+	fi
+		# Ai - the word is new each time, so this replaces a rule that an
+		#      earlier run could not take away
+	os_allow "$GUARD_RULE" "This run of rebuild: its own downloads, until it ends" \
+		"$(op_both "$(op_env REBUILD_NET "$REBUILD_NET")" "$(op_ports '^(80|443)$')")" true
+	os_settle
+	note "OpenSnitch lets this run's own downloads through until it ends"
+}
+
+
+
 #    Disks
 
 
@@ -1363,6 +1673,99 @@ partsuffix() { [[ "$1" =~ [0-9]$ ]] && printf p || printf ''; }
 partname() { printf '%s%s%s' "$1" "$(partsuffix "$1")" "$2"; }
 
 
+## Medium
+
+	# Ai - the disk the installer itself started from, empty if none
+	#      erasing it mid install pulls the floor out from under the install,
+	#      and on the laptop the disk to install onto is a USB disk as well
+	#      archiso mounts its medium at bootmnt, but a USB start with enough
+	#      memory copies itself there and lets the stick go, so then the stick
+	#      is found by what it holds: the Arch ISO's own file system and name,
+	#      ARCH_ on Arch's own, DREAMOS_ on the stick stick.sh builds
+	#      a part, or Ventoy's mapped device, is followed down to its disk
+boot_medium() {
+	local src
+	src="$(findmnt -no SOURCE /run/archiso/bootmnt 2> /dev/null || true)"
+	if [[ "$src" != /dev/* && -d /run/archiso ]]; then
+		src="$(lsblk -rpno NAME,FSTYPE,LABEL 2> /dev/null | awk '$2 == "iso9660" && $3 ~ /^(ARCH|DREAMOS)_/ && !n++ { print $1 }' || true)"
+	fi
+	[[ "$src" == /dev/* ]] || return 0
+	lsblk -rsno NAME,TYPE "$src" 2> /dev/null | awk '($2 == "disk" || $2 == "rom") && !n++ { printf "%s", $1 }' || true
+}
+
+
+## Disk names
+
+	# Ai - the names of a disk's parts, comma separated; this installer
+	#      names them EFI, cryptsystem and cryptdata, the backup drive's is
+	#      backup, so the names say what a disk is better than its size
+disk_labels() {
+	local l
+	l="$(lsblk -rno PARTLABEL "$1" 2> /dev/null || true)"
+	awk 'NF' <<< "$l" | paste -sd, - || true
+}
+
+	# Ai - a disk with a part named backup holds your backup copies, and the
+	#      installer never erases it, as the system disk or the data disk;
+	#      on the PC it is as big as the data disk, so size can't tell them apart
+holds_backup() {
+	local l
+	l="$(lsblk -rno PARTLABEL "$1" 2> /dev/null || true)"
+	grep -qx backup <<< "$l"
+}
+
+	# Ai - a part named cryptdata on any disk here: an earlier install's
+	#      files, so keeping them is the answer Enter gives
+has_kept_files() {
+	local l
+	l="$(lsblk -rno PARTLABEL 2> /dev/null || true)"
+	grep -qx cryptdata <<< "$l"
+}
+
+
+## Wi-Fi
+
+	# Ai - the drivers the live system's Wi-Fi cards run on, one per line
+live_wifi_modules() {
+	local d
+	for d in /sys/class/net/*; do
+		[[ -d "$d/wireless" ]] || continue
+		basename "$(readlink -f "$d/device/driver/module" 2> /dev/null)" 2> /dev/null || true
+	done
+}
+
+	# Ai - what a new system needs beyond Arch's firmware for those drivers:
+	#      Broadcom's wl is built for each kernel, so it needs both kernels'
+	#      headers; every other driver Arch ships in the kernel itself
+wifi_extra_pkgs() {
+	local m
+	for m in "$@"; do
+		case "$m" in
+			wl) printf '%s\n' broadcom-wl-dkms linux-headers linux-lts-headers ;;
+		esac
+	done | sort -u
+}
+
+
+## Split
+
+	# Ai - the laptop's one disk holds the system part and the data part
+	#      the system part is a quarter of the disk, at least 64 GiB, so
+	#      rewind points and apps have room, and at most 160 GiB, the rest is
+	#      for your files; on a 500 GB SSD that is 116 GiB system, 345 data
+	#      under 128 GiB the data part would be too small, so the disk is refused
+# shellcheck disable=SC2034  # read where this file is sourced
+LAPTOP_MIN_GIB=128
+
+sys_part_gib() {
+	local disk_gib=$1 q
+	q=$(( disk_gib / 4 ))
+	(( q < 64 )) && q=64
+	(( q > 160 )) && q=160
+	printf '%s' "$q"
+}
+
+
 ## Pick
 
 pick_disk() {
@@ -1370,6 +1773,7 @@ pick_disk() {
 	if auto; then
 		case "$prompt" in
 			System*) printf '%s' "$AUTO_SYSTEM_DISK" ;;
+			Disk*)   printf '%s' "$AUTO_LAPTOP_DISK" ;;
 			*)       printf '%s' "$AUTO_DATA_DISK" ;;
 		esac
 		return 0
@@ -1381,6 +1785,8 @@ pick_disk() {
 			printf '  not a block device: %s\n' "$dev" >&2
 		elif [[ "$(lsblk -dno TYPE "$dev")" != disk ]]; then
 			printf '  not a whole disk: %s\n' "$dev" >&2
+		elif [[ "$(lsblk -dno NAME "$dev")" == "$(boot_medium)" ]]; then
+			printf '  that is the USB stick this installer runs from: %s\n' "$dev" >&2
 		else
 			printf '%s' "$dev"
 			return 0
@@ -1509,6 +1915,7 @@ FAILED=0
 
 	# Ai - set once a stop is in the failure list, so it is never listed twice
 STOP_RECORDED=0
+LISTED=0
 
 
 ## Check
@@ -1569,6 +1976,9 @@ cleanup() {
 		#      went wrong before it stopped
 	act_close
 
+		# Ai - stopped while HyDE's installer had your Hyprland files
+	if (( HYPR_OUT )); then hypr_put_back || true; fi
+
 		# Ai - a deliberate exit never passes through the error trap first, so the
 		#      stop is written down here, before the stage summary is printed
 	if (( rc != 0 && STOP_RECORDED == 0 )); then
@@ -1584,7 +1994,7 @@ cleanup() {
 
 		# Ai - run.sh prints the full list itself as its last word, repeating its
 		#      own part here would push that list up the screen
-	if [[ "$STAGE" != run || "$rc" != 0 ]]; then
+	if [[ "$STAGE" != run ]] || (( rc != 0 && ! LISTED )); then
 		show_failures stage
 	fi
 
@@ -1599,6 +2009,16 @@ trap cleanup EXIT
 
 
 ## Error
+
+	# Ai - a stop with a reason: said on screen and kept for the list
+	#      a bare exit only leaves "the reason is printed just above"
+stop_with() {
+	act_close
+	printf '\n  STOPPED  %s, in %s\n\n' "$1" "${SECTION:-setup}" >&2
+	record_fail "$1, in ${SECTION:-setup}" stop
+	STOP_RECORDED=1
+	exit 1
+}
 
 	# Ai - every failure path shows the error, not only the ones inside run()
 	#      only the first stop is written down, anything after it is fallout

@@ -73,31 +73,7 @@ fi
 	#      source: github.com/evilsocket/opensnitch/wiki/Rules
 pac jq
 
-OSRULES=/etc/opensnitchd/rules
-OSRULES_DATE=2026-11-30T00:00:00Z
-
-op_path()  { jq -nc --arg d "$1" '{type:"simple", operand:"process.path",        sensitive:false, data:$d}'; }
-op_paths() { jq -nc --arg d "$1" '{type:"regexp", operand:"process.path",        sensitive:false, data:$d}'; }
-op_under() { jq -nc --arg d "$1" '{type:"simple", operand:"process.parent.path", sensitive:false, data:$d}'; }
-op_port()  { jq -nc --arg d "$1" '{type:"simple", operand:"dest.port",           sensitive:false, data:$d}'; }
-op_user()  { jq -nc --arg d "$1" '{type:"simple", operand:"user.id",             sensitive:false, data:$d}'; }
-op_both()  { jq -nc --argjson a "$1" --argjson b "$2" '{type:"list", operand:"list", sensitive:false, data:"", list:[$a, $b]}'; }
-op_all()   { jq -nc '{type:"list", operand:"list", sensitive:false, data:"", list:$ARGS.positional}' --jsonargs "$@"; }
-
-os_allow() {   # rule name, what it is in plain words, what it matches
-	local name=$1 what=$2 op=$3 tmp
-	tmp=$(mktemp)
-	jq -n --arg name "$name" --arg what "$what" --arg date "$OSRULES_DATE" --argjson op "$op" '{
-		created: $date, updated: $date, name: $name,
-		description: ($what + ", allowed by the rebuild install"),
-		enabled: true, precedence: false, nolog: false,
-		action: "allow", duration: "always", operator: $op}' > "$tmp"
-	if ! $SUDO cmp -s "$tmp" "$OSRULES/$name.json"; then
-		$SUDO install -D -m 0644 -o root -g root "$tmp" "$OSRULES/$name.json"
-	fi
-	rm -f "$tmp"
-}
-
+	# Ai - op_ and os_allow live in 00-lib, 35-tailnet and run.sh use them too
 os_allow rebuild-name-lookups "Name lookups: turns web names into addresses for every program" \
 	"$(op_both "$(op_path /usr/lib/systemd/systemd-resolved)" "$(op_port 53)")"
 os_allow rebuild-clock "Clock: keeps the time right" \
@@ -118,6 +94,17 @@ os_allow rebuild-vpn "VPN: Mullvad reaches its servers" \
 OSHELPERS=(rebuild-name-lookups rebuild-clock rebuild-network rebuild-updates
 	rebuild-aur rebuild-aur-downloads rebuild-flatpak rebuild-vpn)
 note "the system's own helpers go online without asking: name lookups, clock, network, updates, AUR, Flatpak, VPN"
+
+	# Ai - nobody is there to answer for Tailscale when you reach in from
+	#      away, and a no lasts until the next restart, so it may always go
+	#      out when it was chosen; 35-tailnet adds the same rule, for when it
+	#      is chosen later
+if [[ "${WANT_TAILSCALE:-no}" == yes ]]; then
+	os_allow_tailnet
+	OSHELPERS+=(rebuild-tailnet)
+else
+	$SUDO rm -f "$OSRULES/rebuild-tailnet.json"
+fi
 
 	# Ai - the services you host run as selfhost (70-docker): Podman fetches
 	#      their images, at install and in the daily update, and their own
@@ -151,10 +138,46 @@ else
 	done
 fi
 
+	# Ai - the laptop streams from the PC with Moonlight, and its first try
+	#      would come to a question; left unanswered that is a no, and a no
+	#      lasts until the next restart, so the laptop could not reach the PC
+	#      the rule holds Moonlight to Sunshine's ports, and to addresses at
+	#      home (10., 172.16 to 31., 192.168., and IPv6's own home ranges), on
+	#      a tailnet (100.64 to 127.), and to the home network's own name
+	#      lookups (the mDNS groups, port 5353) that find the PC by itself
+	#      Moonlight is a Flatpak: OpenSnitch sees its path from inside the
+	#      Flatpak, /app/bin/moonlight, so the Flatpak's name must match too,
+	#      or any Flatpak could carry a program at that path
+	#      first in line, before any no: OpenSnitch checks rules by name and
+	#      stops at the first no, or at the first rule marked to go first
+	#      (loader.go, FindFirstMatch)
+	#      a second rule right behind it refuses anything else Moonlight
+	#      tries, its look-up of the home's outside address (STUN) above all;
+	#      that came to a question nobody answered, and the no it left
+	#      covered the whole program until the next restart, the way to the
+	#      PC too (seen in the VM, 21 December 2026)
+MOON_IPS='^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|224\.0\.0\.251$|ff02:|fe80:|fd)'
+MOON_PORTS='^(5353|47984|47989|48010|4799[89]|48000)$'
+MOON_RULE=000-rebuild-moonlight
+MOON_REST=001-rebuild-moonlight-rest
+MOON_APP=("$(op_paths '^(/app/bin/moonlight|/var/lib/flatpak/app/com\.moonlight_stream\.Moonlight/.*/moonlight)$')" \
+	"$(op_env FLATPAK_ID com.moonlight_stream.Moonlight)")
+$SUDO rm -f "$OSRULES/rebuild-moonlight.json"
+if laptop; then
+	os_allow "$MOON_RULE" "Moonlight: streams from your PC, only at home or on your tailnet, only Sunshine's ports" \
+		"$(op_all "${MOON_APP[@]}" "$(op_ips "$MOON_IPS")" "$(op_ports "$MOON_PORTS")")" true
+	os_deny "$MOON_REST" "Moonlight: anything else it tries, so no question waits unanswered" \
+		"$(op_all "${MOON_APP[@]}")"
+	OSHELPERS+=("$MOON_RULE")
+	note "Moonlight reaches the PC at home without asking, and nothing else"
+else
+	$SUDO rm -f "$OSRULES/$MOON_RULE.json" "$OSRULES/$MOON_REST.json"
+fi
+
 os_helpers_ok() {
 	local n
 	for n in "${OSHELPERS[@]}"; do
-		jq -e '.action == "allow" and .enabled' "$OSRULES/$n.json" > /dev/null || return 1
+		$SUDO jq -e '.action == "allow" and .enabled' "$OSRULES/$n.json" > /dev/null || return 1
 	done
 }
 
@@ -279,11 +302,15 @@ pac gufw
 	#      the numbers come from sunshine's own settings page:
 	#      base 47989, 5 below it, 21 above it, and 9 to 11 above it
 
+if [[ "${WANT_SUNSHINE:-yes}" == yes ]]; then
 os_put /etc/gufw/app_profiles/sunshine.gufw '[sunshine]
 title=Sunshine
 description=Stream this PC to Moonlight on your laptop or phone
 ports=47984,47989,48010/tcp|47998:48000/udp
 categories=Network;Remote Access;' 644 || true
+else
+	$SUDO rm -f /etc/gufw/app_profiles/sunshine.gufw
+fi
 
 	# Ai - Gufw's own launcher hands its window to root through pkexec, which
 	#      keeps only the X11 screen address, and Hyprland's X11 bridge turns
@@ -336,6 +363,9 @@ os_put "$GUFW_ACTION" '<?xml version="1.0" encoding="UTF-8"?>
   </action>
 </policyconfig>' 644 || true
 
+	# Ai - every rule above is read now, not at the next start
+os_settle
+
 
 
 #    Verify
@@ -347,8 +377,9 @@ check "opensnitch installed"   pacman -Qq opensnitch
 check "watcher running"        systemctl is-active --quiet opensnitchd
 check "watcher starts at boot" systemctl is-enabled --quiet opensnitchd
 check "firewall window"        pacman -Qq gufw
-check "sunshine door"          test -f /etc/gufw/app_profiles/sunshine.gufw
-check "firewall window opener" sh -c 'command -v gufw > /tmp/_gw; grep -qx /usr/local/bin/gufw /tmp/_gw'
+[[ "${WANT_SUNSHINE:-yes}" != yes ]] \
+	|| check "sunshine door"      test -f /etc/gufw/app_profiles/sunshine.gufw
+check "firewall window opener" says '^/usr/local/bin/gufw$' sh -c 'command -v gufw'
 check "its admin prompt"       test -f /usr/share/polkit-1/actions/org.rebuild.gufw.policy
 check "quick stop"            test -x /usr/local/libexec/rebuild-opensnitchd-stop
 check "quick stop in use"     grep -q '^ExecStop=/usr/local/libexec/rebuild-opensnitchd-stop' /etc/systemd/system/opensnitchd.service.d/50-rebuild-stop.conf
@@ -356,6 +387,9 @@ check "quick stop in use"     grep -q '^ExecStop=/usr/local/libexec/rebuild-open
 warn  "watcher window at login" test -f "$HOME/.config/autostart/opensnitch_ui.desktop"
 check "unanswered denied"      grep -qx 'default_action=0' "$HOME/.config/opensnitch/settings.conf"
 check "helpers allowed"        os_helpers_ok
+if laptop; then
+	check "moonlight's other tries refused" $SUDO jq -e '.action == "deny" and .enabled' "$OSRULES/$MOON_REST.json"
+fi
 
 	# Ai - the watcher must not have cut the network it watches
 warn  "network still works"    online

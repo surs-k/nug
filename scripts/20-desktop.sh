@@ -22,13 +22,16 @@ require_stage 10-base
 section "Firelink"
 
 	# Ai - one folder of shortcuts to everything that lives off the root disk
+	#      the laptop has none of those places
 
-mkdir -p "$HOME/firelink"
+if ! laptop; then
+	mkdir -p "$HOME/firelink"
 
-ln -sfn /var/lib/libvirt/images "$HOME/firelink/vms"
-ln -sfn /var/lib/docker         "$HOME/firelink/docker"
-ln -sfn /home/ai                "$HOME/firelink/ai"
-ln -sfn /games                  "$HOME/firelink/games"
+	ln -sfn /var/lib/libvirt/images "$HOME/firelink/vms"
+	ln -sfn /var/lib/docker         "$HOME/firelink/docker"
+	ln -sfn /home/ai                "$HOME/firelink/ai"
+	ln -sfn /games                  "$HOME/firelink/games"
+fi
 
 for d in /games /home/ai; do
 	[[ -d "$d" ]] && $SUDO chown "$USERNAME:$USERNAME" "$d"
@@ -56,7 +59,14 @@ VENDORS="$(capture cat /sys/bus/pci/devices/*/vendor)"
 	#      should have run
 PCI="$(capture lspci)"
 
-if contains "$PCI" "NVIDIA" || contains "$PCI" "nVidia" || contains "$VENDORS" "0x10de"; then
+	# Ai - the laptop plays and hosts nothing, so it keeps to the open
+	#      Intel and AMD driver even beside an NVIDIA chip: NVIDIA's driver
+	#      on a laptop's two graphics chips is the usual black screen
+if laptop; then
+	contains "$VENDORS" "0x10de" && note "NVIDIA chip found; the laptop leaves it to the open driver"
+fi
+
+if ! laptop && { contains "$PCI" "NVIDIA" || contains "$PCI" "nVidia" || contains "$VENDORS" "0x10de"; }; then
 
 	note "NVIDIA detected"
 
@@ -200,12 +210,29 @@ printf '\n  HyDE installer starts now. This takes a while.\n\n'
 	# Ai - HyDE's installer asks pacman and itself a few yes or no questions
 	#      at a keyboard you press enter, the VM test has no keyboard, so it
 	#      is fed empty lines, which take every default the same way
+	#      with no keyboard, 90 minutes at most: it took 12 in the VM, and one
+	#      download that never answers would hold the whole install for ever;
+	#      with one there is no limit, it waits for your answers, and Ctrl+C
+	#      is yours
+	#      run a second time, or over a kept home, it updates oh-my-zsh with
+	#      that project's own script but doesn't say where oh-my-zsh is; the
+	#      script then works on HyDE's folder and fails, all three tries
+	#      (seen in the VM on 21 December 2026), so ZSH names the folder
 hyde_install() {
+	local rc=0
+	cd "$HOME/HyDE/Scripts" || return 1
 	if auto; then
-		( cd "$HOME/HyDE/Scripts" && ./install.sh -n < <(yes '' 2>/dev/null || true) )
+		ZSH="$HOME/.oh-my-zsh" capped 5400 ./install.sh -n < <(yes '' 2>/dev/null || true) || rc=$?
+			# Ai - a pacman stopped by the limit leaves its lock behind, and
+			#      the next try would stop at it
+		if (( rc == 124 )) && ! pgrep -x pacman > /dev/null; then
+			$SUDO rm -f /var/lib/pacman/db.lck
+		fi
 	else
-		( cd "$HOME/HyDE/Scripts" && ./install.sh -n )
+		ZSH="$HOME/.oh-my-zsh" ./install.sh -n || rc=$?
 	fi
+	cd "$OLDPWD" || return 1
+	return "$rc"
 }
 
 hyde_gave_up() {
@@ -220,6 +247,7 @@ hyde_gave_up() {
 	#      again, three tries in all
 	#      only the retry is announced, the list gets a line only if the third
 	#      try fails too, and that one stops the stage
+hypr_keep
 HYDE_DONE=0
 for n in 1 2 3; do
 	if hyde_install; then HYDE_DONE=1; break; fi
@@ -230,6 +258,9 @@ done
 
 	# Ai - the download list goes back as HyDE wrote it, whatever happened
 soft "put HyDE's download list back" git -C "$HOME/HyDE" checkout -- Scripts/dots/archives.toml
+
+	# Ai - and your Hyprland files, whether it finished or gave up
+hypr_put_back
 
 (( HYDE_DONE )) || hyde_gave_up
 
@@ -254,24 +285,6 @@ HYDE_LUA="${XDG_DATA_HOME:-$HOME/.local/share}/hypr/hyde.lua"
 THEME_LOOK="${XDG_STATE_HOME:-$HOME/.local/state}/hyde/lua_state/hypr_theme.lua"
 soft "write the theme's window look" env PATH="$HOME/.local/bin:$PATH" HYPRLAND_CONFIG="$HYDE_LUA" \
 	"$HOME/.local/lib/hyde/theme.switch.sh" -q
-
-
-## Kept
-
-	# Ai - HyDE's installer may overwrite your Hyprland config on a kept home
-	#      the stashed copy is compared, and every file it changed goes back
-if stashed hypr; then
-	CHANGED="$($SUDO diff -rq "$STASH/hypr" "$HOME/.config/hypr" 2>/dev/null | grep -v "^Only in $HOME" || true)"
-	if [[ -n "$CHANGED" ]]; then
-		$SUDO cp -a "$STASH/hypr/." "$HOME/.config/hypr/"
-		$SUDO chown -R "$USERNAME:$USERNAME" "$HOME/.config/hypr"
-		COUNT="$(printf '%s\n' "$CHANGED" | wc -l)"
-		aside "HyDE changed $COUNT of your Hyprland files, your versions were put back"
-		printf '%s\n' "$CHANGED" >&3
-	else
-		note "HyDE left your Hyprland config alone"
-	fi
-fi
 
 
 
@@ -419,7 +432,7 @@ check "HyDE recorded $HYDE_RELEASE" grep -qx "HYDE_VERSION='$HYDE_RELEASE'" \
 	"${XDG_STATE_HOME:-$HOME/.local/state}/hyde/version"
 check "hyprland present"  command -v Hyprland
 warn  "theme's window look" test -s "$THEME_LOOK"
-check "firelink"          test -d "$HOME/firelink"
+laptop || check "firelink" test -d "$HOME/firelink"
 check "console keymap"    grep -q "$KEYMAP" /etc/vconsole.conf
 check "lua keymap"        grep -q 'kb_variant' "$HOME/.config/hypr/hyprland.lua"
 check "kbfix command"     test -x /usr/local/bin/kbfix
@@ -437,7 +450,7 @@ fi
 
 	# Ai - this stage ends in the one reboot of the run, so the menu is proven
 	#      right before it rather than after
-check "menu starts alone" $SUDO /usr/local/bin/limine-header-fix --check
+check "menu starts alone" menu_starts
 
 warn  "sddm enabled"      systemctl is-enabled sddm
 

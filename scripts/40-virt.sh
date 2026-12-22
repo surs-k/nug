@@ -14,6 +14,23 @@ sudo_keepalive
 
 require_stage 30-security
 
+	# Ai - no virtual machines on the laptop, your call 21 December 2026
+	#      a laptop installed before then had them; their parts go, and any
+	#      VM files of yours stay where they are
+	#      QEMU itself and its firmware stay: Claude Desktop needs them
+if laptop; then
+	OLD=()
+	for p in virt-manager libvirt qemu-full swtpm; do
+		pacman -Qq "$p" &> /dev/null && OLD+=("$p")
+	done
+	if (( ${#OLD[@]} )); then
+		soft "remove virtual machine parts" $SUDO pacman -Rns --noconfirm "${OLD[@]}"
+	fi
+	note "no virtual machines on the laptop"
+	stage_done
+	exit 0
+fi
+
 CPU="$(capture cat /proc/cpuinfo)"
 
 if ! contains "$CPU" "vmx" && ! contains "$CPU" "svm"; then
@@ -124,7 +141,10 @@ fi
 
 if [[ "$REBUILD_NET" == yes ]]; then
 
-	cat > /tmp/virbr0.xml << EOF
+		# Ai - a fresh file of our own, not a fixed name anyone could make first
+	NETXML="$(mktemp --suffix=.xml)"
+
+	cat > "$NETXML" << EOF
 <network>
   <name>default</name>
   <forward mode='nat'/>
@@ -139,8 +159,9 @@ if [[ "$REBUILD_NET" == yes ]]; then
 EOF
 
 	soft "undefine old net"  $SUDO virsh net-undefine default
-	run  "define default"    $SUDO virsh net-define /tmp/virbr0.xml
+	run  "define default"    $SUDO virsh net-define "$NETXML"
 	run  "start default"     $SUDO virsh net-start default
+	rm -f "$NETXML"
 fi
 
 run "autostart default" $SUDO virsh net-autostart default
@@ -149,17 +170,44 @@ run "autostart default" $SUDO virsh net-autostart default
 ## Kept
 
 	# Ai - VMs from the last install, their disks are already on @vms
-if stashed libvirt; then
+	#      once only, so a VM you deleted since does not come back
+	#      their chips and firmware settings first, and only where none exists,
+	#      so a VM in use is never given an older chip
+if waiting libvirt; then
+	for part in swtpm:/var/lib/libvirt/swtpm nvram:/var/lib/libvirt/qemu/nvram; do
+		from="$STASH/libvirt-${part%%:*}"
+		to="${part#*:}"
+		$SUDO test -d "$from" || continue
+		while IFS= read -r x; do
+			$SUDO test -e "$to/$x" && continue
+			$SUDO install -d -m 711 "$to"
+			soft "put back ${part%%:*} of a kept VM" $SUDO cp -a "$from/$x" "$to/$x"
+		done < <($SUDO ls "$from")
+	done
+	if stashed libvirt-swtpm && id tss > /dev/null 2>&1; then
+			# Ai - the account's number can differ after a reinstall
+		soft "chips belong to the chip service" $SUDO chown -R tss:tss /var/lib/libvirt/swtpm
+	fi
+
 	DEFINED="$(capture $SUDO virsh list --all --name)"
-		# Ai - names can hold spaces, so this reads them a line at a time
+		# Ai - names can hold spaces, so this reads them a line at a time, and
+		#      a whole line has to match: win11 is not win11-test
 	while IFS= read -r x; do
 		vm="${x%.xml}"
-		if contains "$DEFINED" "$vm"; then
+		if grep -qxF -- "$vm" <<< "$DEFINED"; then
 			note "VM $vm already defined"
 		else
 			soft "define VM $vm" $SUDO virsh define "$STASH/libvirt/$x"
 		fi
 	done < <($SUDO ls "$STASH/libvirt")
+
+		# Ai - the mark only when every one is there now
+	DEFINED="$(capture $SUDO virsh list --all --name)"
+	ALL=1
+	while IFS= read -r x; do
+		grep -qxF -- "${x%.xml}" <<< "$DEFINED" || ALL=0
+	done < <($SUDO ls "$STASH/libvirt")
+	if (( ALL )); then put_back libvirt; fi
 fi
 
 
@@ -189,11 +237,11 @@ fi
 section "Verify"
 
 check "kvm device"       test -c /dev/kvm
-check "user in libvirt"  sh -c "id -nG $USERNAME > /tmp/_grp; grep -qw libvirt /tmp/_grp"
-check "default defined"  sh -c 'sudo virsh net-list --all --name > /tmp/_net; grep -qx default /tmp/_net'
-check "default running"  sh -c 'sudo virsh net-list --name > /tmp/_run; grep -qx default /tmp/_run'
-check "virbr0 gateway"   sh -c "ip -br addr show virbr0 > /tmp/_br; grep -q $SUBNET.1 /tmp/_br"
-check "virbr0 mtu"       sh -c "ip -br link show virbr0 > /tmp/_mtu; grep -q 'mtu $TUNNEL_MTU' /tmp/_mtu || ip link show virbr0 | grep -q 'mtu $TUNNEL_MTU'"
+check "user in libvirt"  says '(^| )libvirt( |$)' id -nG "$USERNAME"
+check "default defined"  says '^default *$' $SUDO virsh net-list --all --name
+check "default running"  says '^default *$' $SUDO virsh net-list --name
+check "virbr0 gateway"   says "${SUBNET//./\\.}\.1/" ip -br addr show virbr0
+check "virbr0 mtu"       says "mtu $TUNNEL_MTU( |$)" ip link show virbr0
 
 warn  "libvirt nft table" sh -c 'sudo nft list table ip libvirt_network'
 

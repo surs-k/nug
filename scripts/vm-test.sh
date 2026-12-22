@@ -7,9 +7,21 @@
 	#      system, data, and a stand-in for the backup HDD
 	#
 	#      vm-test.sh run      install from scratch, run every stage, fetch the report
+	#      vm-test.sh run --laptop
+	#                          the same as the laptop: one disk on USB, no
+	#                          self hosting, in its own folder (REBUILD_VM_DIR)
+	#      vm-test.sh run --stick FILE
+	#                          start from the install stick image stick.sh built,
+	#                          through the VM's firmware as a USB disk, and pull
+	#                          the stick out once it has copied itself in;
+	#                          also works with reinstall
 	#      vm-test.sh run --first-boot
 	#                          install, then only test the first boot: chip and
 	#                          PIN, spare kernel, PIN login, admin password
+	#      vm-test.sh reinstall
+	#                          install once more over the last run's disks,
+	#                          keeping the files; add --wrong-pass to prove that
+	#                          a wrong passphrase stops it with nothing erased
 	#      vm-test.sh again    after a fix: boot the same VM and carry the stages on
 	#      vm-test.sh run --until 20-desktop
 	#                          install, run the stages up to that one only, then
@@ -22,6 +34,10 @@
 	#      vm-test.sh log      follow what the VM is printing
 	#      vm-test.sh shot     save a picture of the VM screen
 	#      vm-test.sh stop     switch the VM off
+	#      vm-test.sh stream on
+	#                          let Moonlight on the laptop reach Sunshine in
+	#                          the running VM, through this PC; stream off
+	#                          takes that away, see Stream
 	#      vm-test.sh clean    delete the VM and its disks
 
 set -uo pipefail
@@ -49,6 +65,10 @@ UNTIL=""
 GL=1
 FIRSTBOOT=0
 WRONG_PIN=0
+LAPTOP=0
+KEEPFILES=0
+WRONGPASS=0
+STICK=""
 
 CMD="${1:-help}"
 shift || true
@@ -61,7 +81,10 @@ while [[ $# -gt 0 ]]; do
 		--first-boot) FIRSTBOOT=1; shift ;;
 		--no-gl)    GL=0; shift ;;
 		--wrong-pin) WRONG_PIN=1; shift ;;
+		--laptop)   LAPTOP=1; shift ;;
+		--wrong-pass) WRONGPASS=1; shift ;;
 		--until)    UNTIL="${2:-}"; shift 2 ;;
+		--stick)    STICK="${2:-}"; shift 2 ;;
 		-*) printf 'Unknown option: %s\n' "$1" >&2; exit 1 ;;
 		*)  PROBE_FILE="$1"; shift ;;
 	esac
@@ -89,6 +112,16 @@ else
 	FIRMWARE=seal
 fi
 [[ "$FIRMWARE" == seal || "$FIRMWARE" == plain ]] || die "Unknown firmware in $DIR/firmware: $FIRMWARE"
+
+	# Ai - which machine this VM stands in for: pc, two disks and the backup
+	#      disk, or laptop, one disk on USB as the laptop's external SSD is
+	#      run --laptop marks the folder, so open, again and probe agree
+KIND=pc
+[[ -f "$DIR/machine" ]] && KIND="$(< "$DIR/machine")"
+[[ "$KIND" == pc || "$KIND" == laptop ]] || die "Unknown machine in $DIR/machine: $KIND"
+
+	# Ai - an install that has to fail is only ever tried over kept files
+(( ! WRONGPASS )) || [[ "$CMD" == reinstall ]] || die "--wrong-pass goes with: vm-test.sh reinstall"
 
 
 #    Parts
@@ -243,13 +276,32 @@ stop_all() {
 
 	# Ai - one place builds the machine, so the install boot, the test boot
 	#      and the look around boot are the same hardware
+	# Ai - the render node of the card a screen is plugged into, the same pick
+	#      as dream-vm.sh's; the first render node if no screen is found
+render_node() {
+	local s dev
+	RENDER=""
+	for s in /sys/class/drm/card*-*; do
+		[[ "$(cat "$s/status" 2> /dev/null)" == connected ]] || continue
+		s="${s##*/}"
+		dev="$(basename "$(readlink -f "/sys/class/drm/${s%%-*}/device")")"
+		[[ -e "/dev/dri/by-path/pci-$dev-render" ]] && { RENDER="/dev/dri/by-path/pci-$dev-render"; return 0; }
+	done
+	for s in /dev/dri/renderD*; do
+		[[ -e "$s" ]] && { RENDER="$s"; return 0; }
+	done
+	return 1
+}
+
 qemu_args() {
 	local display=$1
 		# Ai - a third disk stands in for the backup HDD inside the PC, blank
 		#      until a test formats it, and the install never touches it, it
 		#      takes the first two disks by name
-	[[ -f "$DIR/backup.qcow2" ]] || qemu-img create -q -f qcow2 "$DIR/backup.qcow2" "$DISK" \
-		|| die "Could not make the backup disk."
+	if [[ "$KIND" == pc ]]; then
+		[[ -f "$DIR/backup.qcow2" ]] || qemu-img create -q -f qcow2 "$DIR/backup.qcow2" "$DISK" \
+			|| die "Could not make the backup disk."
+	fi
 	local machine=q35
 		# Ai - the seal firmware keeps its settings out of the system's reach
 		#      with SMM, a locked mode of the processor, which q35 has
@@ -259,9 +311,6 @@ qemu_args() {
 		-enable-kvm -machine "$machine" -cpu host -smp "$CPUS" -m "$RAM"
 		-drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE"
 		-drive "if=pflash,format=raw,file=$DIR/vars.fd"
-		-drive "file=$DIR/system.qcow2,if=virtio,discard=unmap"
-		-drive "file=$DIR/data.qcow2,if=virtio,discard=unmap"
-		-drive "file=$DIR/backup.qcow2,if=virtio,discard=unmap"
 		-netdev "user,id=n0" -device "virtio-net-pci,netdev=n0"
 		-chardev "socket,id=chrtpm,path=$DIR/tpm.sock"
 		-tpmdev "emulator,id=tpm0,chardev=chrtpm" -device "tpm-tis,tpmdev=tpm0"
@@ -270,11 +319,34 @@ qemu_args() {
 		-pidfile "$DIR/qemu.pid"
 	)
 	[[ "$FIRMWARE" == seal ]] && QARGS+=(-global "driver=cfi.pflash01,property=secure,value=on")
+		# Ai - the laptop's SSD is a USB disk, and so is the test's; the plain
+		#      kind, because the VM's firmware can't start from a UAS one
+	if [[ "$KIND" == laptop ]]; then
+		QARGS+=(
+			-device "qemu-xhci,id=usbssd"
+			-drive "file=$DIR/system.qcow2,if=none,id=ssd,discard=unmap"
+			-device "usb-storage,bus=usbssd.0,drive=ssd"
+		)
+	else
+		QARGS+=(
+			-drive "file=$DIR/system.qcow2,if=virtio,discard=unmap"
+			-drive "file=$DIR/data.qcow2,if=virtio,discard=unmap"
+			-drive "file=$DIR/backup.qcow2,if=virtio,discard=unmap"
+		)
+	fi
 		# Ai - edid off in a window, or the VM copies the window's shape, and a
 		#      tiling desktop squeezing the window into a column switched the
 		#      VM screen off, so the PIN question at start could not be seen
+		# Ai - VM_HEADLESS_GL=1 gives a VM with no window the 3D card that
+		#      virt-manager gives the everyday VMs, drawn on the graphics card
+		#      your screens hang on; Sunshine needs it to see the VM's screen
 	case "$display" in
-		none)   QARGS+=(-display none -device virtio-vga) ;;
+		none)
+			if [[ "${VM_HEADLESS_GL:-0}" == 1 ]] && render_node; then
+				QARGS+=(-display "egl-headless,rendernode=$RENDER" -device virtio-vga-gl)
+			else
+				QARGS+=(-display none -device virtio-vga)
+			fi ;;
 		window)
 			if (( GL )); then
 				QARGS+=(-display "gtk,gl=on,grab-on-hover=on" -device "virtio-vga-gl,edid=off,xres=1280,yres=800")
@@ -329,11 +401,63 @@ follow_until() {
 
 #    Run
 
+	# Ai - a reinstall blanks the VM's firmware settings, and marks the VM as
+	#      seal; when it stops before anything was erased, the old system is
+	#      whole and needs both back, or its PIN would no longer open the disk
+	#      a saved copy is never overwritten, it can be the only good one
+save_firmware() {
+	[[ -f "$DIR/vars-before.fd" ]] && return 0
+	cp "$DIR/vars.fd" "$DIR/vars-before.fd"
+	if [[ -f "$DIR/firmware" ]]; then cp "$DIR/firmware" "$DIR/firmware-before"; else printf 'plain\n' > "$DIR/firmware-before"; fi
+}
+
+	# Ai - Ctrl+C ends this script, not the VM: it would go on and erase a
+	#      second after "nothing was erased"; so it is held still first, and
+	#      then either stopped for good or left to finish
+	#      once the erasing began, the saved settings belong to a system that
+	#      is gone, and go too, or the next refused reinstall would put them
+	#      over good ones
+restore_firmware() {
+	local pid=""
+	[[ -f "$DIR/vars-before.fd" ]] || return 0
+	if alive; then
+		pid="$(cat "$DIR/qemu.pid")"
+		kill -STOP "$pid"
+		sleep 0.5
+	fi
+	if grep -aqE 'wipe system disk|wipe ssd|remake the system parts' "$DIR/serial-1.log" 2> /dev/null; then
+		rm -f "$DIR/vars-before.fd" "$DIR/firmware-before"
+		[[ -n "$pid" ]] && kill -CONT "$pid"
+		return 0
+	fi
+	if [[ -n "$pid" ]]; then
+		kill -KILL "$pid"
+		while alive; do sleep 0.2; done
+		[[ -f "$DIR/http.pid" ]] && kill "$(cat "$DIR/http.pid")" 2>/dev/null
+		rm -f "$DIR/http.pid"
+	fi
+	mv "$DIR/vars-before.fd" "$DIR/vars.fd"
+	mv "$DIR/firmware-before" "$DIR/firmware"
+	say "Nothing was erased, the old system has its firmware settings back."
+}
+
 cmd_run() {
+	if (( KEEPFILES )); then
+			# Ai - a VM started from virt-manager is not in our own notes,
+			#      but it holds its disk, and then this can't read it
+		[[ -f "$DIR/system.qcow2" ]] || die "No earlier install to reinstall over. Run: vm-test.sh run"
+		qemu-img info "$DIR/system.qcow2" > /dev/null 2>&1 || die "This VM's disk is in use, shut the VM down first."
+	fi
+
 		# Ai - a fresh install always takes the seal firmware
 	FIRMWARE=seal
 	need_tools
-	find_iso
+	if [[ -n "$STICK" ]]; then
+		[[ -r "$STICK" ]] || die "Cannot read the stick image $STICK"
+		ISO="$STICK"
+	else
+		find_iso
+	fi
 	[[ -r "$ANSWERS" ]] || die "Answers file missing: $ANSWERS"
 
 	alive && die "A test VM is already running.  vm-test.sh stop"
@@ -342,13 +466,32 @@ cmd_run() {
 	say "Install ISO: $ISO"
 
 	stop_all
-	rm -rf "$DIR/www" "$DIR/tpm" "$DIR"/serial-*.log "$DIR/report.txt" "$DIR/problems.txt" "$DIR/pin.txt"
+	(( KEEPFILES )) || rm -rf "$DIR/tpm"
+	rm -rf "$DIR/www" "$DIR"/serial-*.log "$DIR/report.txt" "$DIR/problems.txt" "$DIR/pin.txt"
 	mkdir -p "$DIR/www"
 
 		# Ai - blank disks every run, a test that starts from leftovers proves nothing
-	rm -f "$DIR/system.qcow2" "$DIR/data.qcow2" "$DIR/backup.qcow2"
-	qemu-img create -q -f qcow2 "$DIR/system.qcow2" "$DISK" || die "Could not make the system disk."
-	qemu-img create -q -f qcow2 "$DIR/data.qcow2"   "$DISK" || die "Could not make the data disk."
+		#      the laptop's one disk is 400G, so the system part is a quarter of
+		#      it, 100 GiB, and not the 64 GiB floor; qcow2 grows only as written
+		#      reinstall is the other test: an install over the last
+		#      run's disks that has to leave the files alone; its firmware
+		#      goes back to setup mode, as Secure Boot is turned off on a
+		#      real PC to start the ISO
+	(( KEEPFILES )) || rm -f "$DIR/system.qcow2" "$DIR/data.qcow2" "$DIR/backup.qcow2" \
+		"$DIR/vars-before.fd" "$DIR/firmware-before"
+	if (( KEEPFILES )); then
+		KIND="$(cat "$DIR/machine" 2>/dev/null || echo pc)"
+		save_firmware
+		trap restore_firmware EXIT
+	elif (( LAPTOP )); then
+		KIND=laptop
+		qemu-img create -q -f qcow2 "$DIR/system.qcow2" "${VM_DISK:-400G}" || die "Could not make the laptop's disk."
+	else
+		KIND=pc
+		qemu-img create -q -f qcow2 "$DIR/system.qcow2" "$DISK" || die "Could not make the system disk."
+		qemu-img create -q -f qcow2 "$DIR/data.qcow2"   "$DISK" || die "Could not make the data disk."
+	fi
+	printf '%s\n' "$KIND" > "$DIR/machine"
 	cp "$OVMF_VARS" "$DIR/vars.fd"
 	chmod u+w "$DIR/vars.fd"
 		# Ai - the blank settings file stays beside it: copying it over vars.fd
@@ -358,11 +501,15 @@ cmd_run() {
 
 		# Ai - the ISO's own kernel is started directly, so the boot line can
 		#      carry script=, which the Arch ISO runs by itself once it is up
-	bsdtar -xf "$ISO" -C "$DIR" arch/boot/x86_64/vmlinuz-linux arch/boot/x86_64/initramfs-linux.img \
-		|| die "Could not read the kernel out of the ISO."
-	local opts
-	opts="$(bsdtar -xOf "$ISO" 'loader/entries/01-archiso*linux.conf' 2>/dev/null | sed -n 's/^options *//p' | head -n1)"
-	[[ -n "$opts" ]] || die "Could not read the boot line out of the ISO."
+		#      the stick starts as a real machine starts it, so it gets its
+		#      script over fw_cfg instead, which its menu looks for
+	local opts=""
+	if [[ -z "$STICK" ]]; then
+		bsdtar -xf "$ISO" -C "$DIR" arch/boot/x86_64/vmlinuz-linux arch/boot/x86_64/initramfs-linux.img \
+			|| die "Could not read the kernel out of the ISO."
+		opts="$(bsdtar -xOf "$ISO" 'loader/entries/01-archiso*linux.conf' 2>/dev/null | sed -n 's/^options *//p' | head -n1)"
+		[[ -n "$opts" ]] || die "Could not read the boot line out of the ISO."
+	fi
 
 		# Ai - the repo as it is on disk now, uncommitted edits included, so
 		#      what is tested is what you are looking at
@@ -370,6 +517,12 @@ cmd_run() {
 
 	cp "$ANSWERS" "$DIR/www/answers.conf"
 	[[ -n "$DESKTOPS" ]] && { sed -i '/^WANT_DESKTOPS=/d' "$DIR/www/answers.conf"; printf 'WANT_DESKTOPS=%q\n' "$DESKTOPS" >> "$DIR/www/answers.conf"; }
+	sed -i '/^MACHINE=/d' "$DIR/www/answers.conf"
+	printf 'MACHINE=%s\n' "$KIND" >> "$DIR/www/answers.conf"
+	(( KEEPFILES )) && printf 'AUTO_KEEP=yes\n' >> "$DIR/www/answers.conf"
+		# Ai - with a passphrase that is not the old one, the install has to
+		#      stop with nothing erased, and the old system still starts
+	(( WRONGPASS )) && printf 'AUTO_PASS=%s\n' not-the-old-one >> "$DIR/www/answers.conf"
 
 	local port
 	port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
@@ -377,10 +530,24 @@ cmd_run() {
 	cat > "$DIR/www/auto.sh" << AUTOEOF
 #!/usr/bin/env bash
 exec > /dev/ttyS0 2>&1
+if [[ -f /root/rebuild/scripts/iso.sh ]]; then
+	printf '\n=== REBUILD VM: scripts from the stick ===\n'
+	bash /root/rebuild/scripts/stick-check.sh
+	if [[ -z "\$(findmnt -no SOURCE /run/archiso/bootmnt)" ]]; then
+		printf '\n=== REBUILD VM: stick released ===\n'
+		sleep 15
+	else
+		printf '\n=== REBUILD VM: stick in use ===\n'
+	fi
+else
+	mkdir -p /root/rebuild
+	curl -fsS http://10.0.2.2:$port/repo.tar | tar -x -C /root/rebuild
+fi
 printf '\n=== REBUILD VM: install started ===\n'
-mkdir -p /root/rebuild
-curl -fsS http://10.0.2.2:$port/repo.tar | tar -x -C /root/rebuild
-curl -fsS http://10.0.2.2:$port/answers.conf -o /root/.install-config
+for _ in \$(seq 1 60); do
+	curl -fsS http://10.0.2.2:$port/answers.conf -o /root/.install-config && break
+	sleep 2
+done
 chmod 600 /root/.install-config
 export REBUILD_AUTO=1 TERM=dumb
 bash /root/rebuild/scripts/iso.sh
@@ -402,12 +569,30 @@ AUTOEOF
 	say "Part 1 of 2: installing from the ISO onto blank disks (up to $ISO_LIMIT minutes)"
 
 	qemu_args none
-	qemu-system-x86_64 "${QARGS[@]}" \
-		-cdrom "$ISO" -no-reboot \
-		-kernel "$DIR/arch/boot/x86_64/vmlinuz-linux" \
-		-initrd "$DIR/arch/boot/x86_64/initramfs-linux.img" \
-		-append "$opts script=http://10.0.2.2:$port/auto.sh" \
-		-serial "file:$DIR/serial-1.log" -daemonize || die "The VM did not start."
+	if [[ -n "$STICK" ]]; then
+		qemu-system-x86_64 "${QARGS[@]}" -no-reboot \
+			-device "qemu-xhci,id=stickbus" \
+			-drive "if=none,id=stick,format=raw,readonly=on,file=$STICK" \
+			-device "usb-storage,bus=stickbus.0,drive=stick,id=stickdev,removable=on,bootindex=0" \
+			-fw_cfg "name=opt/rebuild/auto,file=$DIR/www/auto.sh" \
+			-serial "file:$DIR/serial-1.log" -daemonize || die "The VM did not start."
+			# Ai - a laptop with one port swaps the stick for its SSD once the
+			#      stick has copied itself in; the test pulls it out the same way
+		follow_until "$DIR/serial-1.log" "REBUILD VM: stick " 10 > /dev/null
+		if grep -aq "REBUILD VM: stick released" "$DIR/serial-1.log"; then
+			mon "device_del stickdev"
+			say "The stick copied itself into memory and was pulled out"
+		else
+			say "The stick did NOT copy itself into memory; it stays in"
+		fi
+	else
+		qemu-system-x86_64 "${QARGS[@]}" \
+			-cdrom "$ISO" -no-reboot \
+			-kernel "$DIR/arch/boot/x86_64/vmlinuz-linux" \
+			-initrd "$DIR/arch/boot/x86_64/initramfs-linux.img" \
+			-append "$opts script=http://10.0.2.2:$port/auto.sh" \
+			-serial "file:$DIR/serial-1.log" -daemonize || die "The VM did not start."
+	fi
 
 	follow_until "$DIR/serial-1.log" "ISO DONE rc=" "$ISO_LIMIT" "REBUILD VM: install started"
 	local rc=$?
@@ -420,7 +605,19 @@ AUTOEOF
 		4) stop_all; die "The ISO never started the install script. Log: $DIR/serial-1.log" ;;
 	esac
 
+	if (( WRONGPASS )); then
+		stop_all
+		grep -aq "ISO DONE rc=0" "$DIR/serial-1.log" && die "It installed with a wrong passphrase. Log: $DIR/serial-1.log"
+		grep -aq "does not open the kept files, nothing was erased" "$DIR/serial-1.log" \
+			|| die "It stopped, but not at the passphrase. Log: $DIR/serial-1.log"
+		say "Refused, as it should be. Now prove the old system still starts: vm-test.sh probe FILE"
+		return 0
+	fi
+
 	grep -aq "ISO DONE rc=0" "$DIR/serial-1.log" || { stop_all; die "The disk install failed. Log: $DIR/serial-1.log"; }
+
+	trap - EXIT
+	rm -f "$DIR/vars-before.fd" "$DIR/firmware-before"
 
 	for _ in $(seq 1 60); do alive || break; sleep 1; done
 	alive && kill "$(cat "$DIR/qemu.pid")" 2>/dev/null
@@ -522,6 +719,30 @@ run_stages() {
 	cmd_report
 	say "Look around inside it:  vm-test.sh open     (user and password are in $ANSWERS)"
 	printf '\n'
+	passed
+}
+
+	# Ai - this script's own exit code says whether the test passed: every
+	#      stage finished, the chip opened the disk, and the report calls
+	#      nothing wrong
+	#      a run told to stop early leaves things out on purpose, a firewall
+	#      say, and there the report's [ bad] lines don't count
+passed() {
+	local end bad='( bad|FAIL)'
+	if [[ -n "$UNTIL" ]] || (( FIRSTBOOT )); then bad='FAIL'; fi
+	end="$(grep -a 'REBUILD VM: DONE' "$DIR/serial-2.log" 2>/dev/null | tail -n1)"
+	if ! grep -qE 'stages=(0 |firstboot fails=0([^0-9]|$))' <<< "$end"; then
+		say "NOT PASSED: a stage did not finish, see the problems above."
+		return 1
+	fi
+	if (( CHIP_SHUT )); then
+		say "NOT PASSED: the chip did not open the disk."
+		return 1
+	fi
+	if grep -qE "^ *\\[$bad\\]" "$DIR/report.txt"; then
+		say "NOT PASSED: the report calls something wrong, see its lines above."
+		return 1
+	fi
 }
 
 cmd_extract() {
@@ -533,6 +754,7 @@ cmd_extract() {
 		| awk '/REBUILD VM: PROBLEMS START/ {on=1; next} /REBUILD VM: PROBLEMS END/ {on=0} on' > "$DIR/problems.txt"
 }
 
+CHIP_SHUT=0
 cmd_report() {
 	[[ -s "$DIR/report.txt" ]] || die "No report yet. Run: vm-test.sh run"
 	if [[ -s "$DIR/pin.txt" ]]; then
@@ -553,6 +775,7 @@ cmd_report() {
 		elif (( sealed && spare == 1 )); then
 			printf '  [ok  ] the seal went on in this run, so one start needed the spare passphrase, as expected\n\n'
 		else
+			CHIP_SHUT=1
 			printf '  [FAIL] the chip did not open the disk, the spare passphrase was needed\n'
 			printf '         (after several wrong PINs the chip locks for a while, a fresh run resets it)\n\n'
 		fi
@@ -616,6 +839,187 @@ cmd_log() {
 	tail -n 40 -f "$f"
 }
 
+
+## Stream
+
+	# Ai - nothing outside this PC reaches the VM: its network is QEMU's own,
+	#      behind this PC, so stream on asks QEMU to pass Sunshine's streaming
+	#      ports from this PC to the VM; Moonlight on the laptop connects to
+	#      this PC's address and lands in the VM
+	#      the same ports as Sunshine's door in Gufw; its settings page, 47990,
+	#      stays inside the VM
+	#      only on this PC's address at home, not on every address it has:
+	#      Tailscale lets its own network past the firewall, so a port on every
+	#      address would answer the whole tailnet; STREAM_ADDR picks another,
+	#      127.0.0.1 for a second test VM on this PC, which reaches this PC
+	#      there
+	#      while virt-manager runs the VM its monitor is reached through
+	#      libvirt, which dream-vm.sh names; while this script runs it, through
+	#      the monitor socket in its folder
+	#      the ports last until stream off or the VM switches off; a restart
+	#      from inside the VM keeps them, it is the same QEMU
+	#      source: QEMU's own help, hostfwd_add and hostfwd_remove (QEMU 11.2);
+	#      the list's columns from libslirp 4.9.8
+STREAM_PORTS=(tcp:47984 tcp:47989 tcp:48010 udp:47998 udp:47999 udp:48000)
+
+by_virsh() {
+	[[ -n "${REBUILD_VIRSH_NAME:-}" ]] \
+		&& [[ "$(virsh -c qemu:///session domstate "$REBUILD_VIRSH_NAME" 2> /dev/null)" == running ]]
+}
+
+	# Ai - asks the VM's monitor one thing and prints its answer; fails when
+	#      the monitor gives none
+ask() {
+	if by_virsh; then
+		virsh -c qemu:///session qemu-monitor-command "$REBUILD_VIRSH_NAME" --hmp "$1" 2>&1 | tr -d '\r'
+		return "${PIPESTATUS[0]}"
+	fi
+	python3 -I - "$DIR/mon.sock" "$1" << 'PYEOF' 2>&1
+import re, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(5)
+s.connect(sys.argv[1])
+buf = b""
+def prompt():
+    global buf
+    while b"(qemu) " not in buf:
+        d = s.recv(4096)
+        if not d:
+            break
+        buf += d
+prompt()
+buf = b""
+s.sendall((sys.argv[2] + "\n").encode())
+prompt()
+t = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", buf.decode(errors="replace")).replace("\r", "")
+print("\n".join(t.rsplit("(qemu) ", 1)[0].split("\n")[1:]).strip())
+PYEOF
+}
+
+	# Ai - where a port of this PC leads into this VM, from the VM's own list,
+	#      whose columns are the protocol, a number, this PC's address (* for
+	#      every one) and the port; prints the address, fails when it leads
+	#      nowhere
+fwd_addr() {   # TCP or UDP, port
+	[[ "$FWDS" =~ (^|$'\n')[[:space:]]*$1\[HOST_FORWARD\][[:space:]]+-?[0-9]+[[:space:]]+([^[:space:]]+)[[:space:]]+$2[[:space:]] ]] \
+		|| return 1
+	printf '%s\n' "${BASH_REMATCH[2]}"
+}
+
+	# Ai - this PC's address at home with its network's size, not the VPN's,
+	#      a VM bridge's or a container's
+home_cidr() {
+	ip -4 -br addr show scope global 2> /dev/null \
+		| awk '$1 !~ /^(wg|tun|tailscale|docker|virbr|br-|veth|podman|lo)/ && $3 { print $3; exit }'
+}
+
+	# Ai - this PC's own firewall: Gufw's door once the PC runs this install;
+	#      until then plain ufw, two lines to open the ports to the home
+	#      network only, and the same two to close them
+pc_door() {   # open or close, the home network
+	local d=""
+	if command -v gufw > /dev/null; then
+		if [[ "$1" == open ]]; then
+			printf '  On this PC:     the same door in this PC'"'"'s Gufw\n'
+		else
+			printf '  On this PC:     close Sunshine'"'"'s door in Gufw\n'
+		fi
+	elif [[ -n "$2" ]] && systemctl is-active --quiet ufw 2> /dev/null; then
+		if [[ "$1" == open ]]; then
+			printf '  On this PC:     its firewall lets nobody in yet; open the ports to the home network:\n'
+		else
+			printf '  On this PC:     close them in its firewall again:\n'
+			d="delete "
+		fi
+		printf '                    sudo ufw %sallow from %s to any port 47984,47989,48010 proto tcp\n' "$d" "$2"
+		printf '                    sudo ufw %sallow from %s to any port 47998:48000 proto udp\n' "$d" "$2"
+	fi
+}
+
+cmd_stream() {
+	local what=${PROBE_FILE:-status} id e p proto who out info a b c net="" n=0 todo=() added=()
+	by_virsh || alive || die "The VM is not running. Start it, then:  stream on"
+	info="$(ask "info network")" || die "QEMU's monitor did not answer: ${info##*$'\n'}"
+	id="$(sed -n 's/^[ \\]*\([A-Za-z0-9_.-]*\): index=[0-9]*,type=user.*/\1/p' <<< "$info" | head -n1)"
+	[[ -n "$id" ]] || die "The VM has no QEMU network to pass the ports through."
+	FWDS="$(ask "info usernet")" || die "QEMU's monitor did not answer: ${FWDS##*$'\n'}"
+	c="$(home_cidr)"
+	[[ -n "$c" ]] && net="$(python3 -I -c 'import ipaddress, sys; print(ipaddress.ip_interface(sys.argv[1]).network)' "$c" 2> /dev/null)"
+
+	case "$what" in
+		on)
+			a="${STREAM_ADDR:-${c%/*}}"
+			[[ -n "$a" ]] || die "This PC has no address at home to pass the ports from. Is it on the network?"
+			[[ "$a" == "${c%/*}" ]] || net=""
+				# Ai - every port checked before any is passed, so a busy one
+				#      leaves nothing half done
+			for e in "${STREAM_PORTS[@]}"; do
+				proto=${e%%:*} p=${e#*:}
+				if b="$(fwd_addr "${proto^^}" "$p")"; then
+					[[ "$b" == "$a" ]] && continue
+					die "Port $p already leads into this VM from another of this PC's addresses.  stream off  first."
+				fi
+					# Ai - a port this PC already uses: its own Sunshine, or
+					#      another VM that streams
+				if [[ "$proto" == tcp ]]; then
+					who="$(ss -Hltnp "sport = :$p" 2> /dev/null)"
+				else
+					who="$(ss -Hlunp "sport = :$p" 2> /dev/null)"
+				fi
+				if [[ -n "$who" ]]; then
+					who="$(grep -o -m1 '(("[^"]*"' <<< "$who" | tr -d '("')"
+					[[ "$who" == qemu-system* ]] && die "Port $p on this PC already leads into another VM.
+  Stop that one first:  DREAM_VM_NAME=its-name bash ~/rebuild/scripts/dream-vm.sh stream off"
+					die "Port $p on this PC is in use${who:+ by $who}.
+  If that is this PC's own Sunshine:  remote off   then  stream on  again."
+				fi
+				todo+=("$e")
+			done
+			for e in "${todo[@]}"; do
+				proto=${e%%:*} p=${e#*:}
+				if ! out="$(ask "hostfwd_add $id $proto:$a:$p-:$p")" || [[ -n "$out" ]]; then
+					for b in "${added[@]}"; do
+						ask "hostfwd_remove $id ${b%%:*}:$a:${b#*:}" > /dev/null
+					done
+					die "QEMU would not pass port $p, so none was passed: ${out:-no answer}"
+				fi
+				added+=("$e")
+			done
+			say "Sunshine's streaming ports on this PC now lead into the VM,"
+			printf '  until it switches off or:  stream off\n\n'
+			printf '  In the VM:      remote on, and open Sunshine'"'"'s door in Gufw: Rules, +, Preconfigured, Sunshine\n'
+			pc_door open "$net"
+			printf '  On the laptop:  Moonlight, +, then this PC'"'"'s address:  %s\n\n' "$a" ;;
+
+		off)
+			for e in "${STREAM_PORTS[@]}"; do
+				proto=${e%%:*} p=${e#*:}
+				b="$(fwd_addr "${proto^^}" "$p")" || continue
+				[[ "$b" == "*" ]] && b=""
+				out="$(ask "hostfwd_remove $id $proto:$b:$p")"
+				[[ -z "$out" || "$out" == *removed* ]] || printf '  port %s: %s\n' "$p" "$out" >&2
+			done
+			say "Sunshine's ports lead nowhere now."
+			pc_door close "$net"
+			printf '  In the VM:      remote off, and close Sunshine'"'"'s door in Gufw\n\n' ;;
+
+		status)
+			for e in "${STREAM_PORTS[@]}"; do
+				proto=${e%%:*} p=${e#*:}
+				fwd_addr "${proto^^}" "$p" > /dev/null && n=$(( n + 1 ))
+			done
+			if (( n == 6 )); then
+				say "Streaming ports lead into the VM: on"
+			elif (( n )); then
+				say "$n of Sunshine's 6 ports lead into the VM. Run  stream off  then  stream on"
+			else
+				say "Streaming ports lead into the VM: off"
+			fi ;;
+
+		*) die "stream takes on, off or status" ;;
+	esac
+}
+
 cmd_clean() {
 	stop_all
 	rm -rf "$DIR"
@@ -624,6 +1028,7 @@ cmd_clean() {
 
 case "$CMD" in
 	run)     cmd_run ;;
+	reinstall) KEEPFILES=1; cmd_run ;;
 	again)   cmd_again ;;
 	probe)   cmd_probe "${PROBE_FILE:-}" ;;
 	open)    cmd_open ;;
@@ -631,8 +1036,9 @@ case "$CMD" in
 	shot)    cmd_shot ;;
 	log)     cmd_log ;;
 	stop)    stop_all; say "VM off." ;;
+	stream)  cmd_stream ;;
 	clean)   cmd_clean ;;
 	*)
-		sed -n '3,20p' "$0" | sed 's/^\t# Ai - /  /; s/^\t#      /  /; s/^\t#$//'
-		printf '\n  Options for run:  --first-boot   --desktops plasma,gnome   --iso FILE   --keep\n\n' ;;
+		sed -n '/^\t# Ai - vm-test:/,/^$/p' "$0" | sed 's/^\t# Ai - /  /; s/^\t#      /  /; s/^\t#$//'
+		printf '\n  Options for run:  --first-boot   --desktops plasma,gnome   --iso FILE   --stick FILE   --keep\n\n' ;;
 esac

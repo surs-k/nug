@@ -27,7 +27,15 @@ MON="$HOME/.config/hypr/monitors.lua"
 
 section "Repos"
 
-if grep -q '^\[multilib\]' /etc/pacman.conf; then
+	# Ai - multilib holds the 32-bit parts games need; the laptop plays none,
+	#      your call 21 December 2026
+if laptop; then
+	if grep -q '^\[multilib\]' /etc/pacman.conf; then
+		note "32-bit repo kept: an older install left 32-bit parts other programs use"
+	else
+		note "no games on the laptop, so no 32-bit repo"
+	fi
+elif grep -q '^\[multilib\]' /etc/pacman.conf; then
 	note "multilib already enabled"
 else
 	$SUDO cp /etc/pacman.conf /etc/pacman.conf.bak-multilib
@@ -53,7 +61,12 @@ section "Packages"
 	#      the laptop and connects to Sunshine on this PC, it was left here when
 	#      v6.0 moved it from the AUR to the official repo, which is why it
 	#      installed even with Sunshine turned off
-pac signal-desktop obsidian dolphin flatpak curl pciutils xdg-utils xorg-xrandr gamescope
+pac signal-desktop dolphin flatpak curl pciutils xdg-utils xorg-xrandr
+laptop || pac gamescope
+
+	# Ai - Obsidian on the PC only: the laptop is for reaching the PC, so
+	#      your notes live there (your call, 21 December 2026)
+laptop || pac obsidian
 
 
 ## Keyring
@@ -67,25 +80,48 @@ pac gnome-keyring libsecret seahorse
 ## Purge
 
 	# Ai - moonlight-qt is here so an install made before v7.0 loses it too
-for p in code firefox moonlight-qt; do
+	#      a laptop installed before 21 December 2026 had games and Obsidian;
+	#      they go too, Obsidian's notes are files in your home and stay
+PURGE=(code firefox moonlight-qt)
+laptop && PURGE+=(steam gamescope lib32-vulkan-intel lib32-vulkan-radeon lib32-nvidia-utils lib32-mesa obsidian)
+for p in "${PURGE[@]}"; do
 	if pacman -Qq "$p" &> /dev/null; then
 		soft "remove $p" $SUDO pacman -Rns --noconfirm "$p"
 	fi
 done
 
+	# Ai - with the games gone, the laptop needs no 32-bit repo; it stays on
+	#      while any 32-bit package is left, or pacman would stop updating it
+if laptop && grep -q '^\[multilib\]' /etc/pacman.conf \
+	&& [[ "$(pacman -Qq | grep -c '^lib32-' || true)" == 0 ]]; then
+	$SUDO sed -i '/^\[multilib\]$/,+1s/^/#/' /etc/pacman.conf
+	note "32-bit repo turned off, the laptop plays no games"
+fi
+
 
 ## Driver
 
-if [[ "${HAS_NVIDIA:-no}" == yes ]]; then
+if laptop; then
+		# Ai - Vulkan for what draws through it besides games; the SSD can move
+		#      to another machine, so it gets both makers' drivers
+	pac mesa vulkan-intel vulkan-radeon
+elif [[ "${HAS_NVIDIA:-no}" == yes ]]; then
 	pac lib32-nvidia-utils
 else
-	pac lib32-mesa
+		# Ai - games draw through Vulkan, and each graphics maker has its own
+		#      driver for it; without one here first, Steam brings NVIDIA's,
+		#      which fits neither
+	VK=()
+	GPUS="$(capture lspci -nn | grep -E 'VGA|3D|Display' || true)"
+	if contains "$GPUS" "Intel"; then VK+=(vulkan-intel lib32-vulkan-intel); fi
+	if contains "$GPUS" "AMD"; then VK+=(vulkan-radeon lib32-vulkan-radeon); fi
+	pac lib32-mesa "${VK[@]}"
 fi
 
 
 ## Steam
 
-pac steam
+laptop || pac steam
 
 
 
@@ -150,14 +186,29 @@ soft "fetch the app catalogue" $SUDO flatpak update --appstream -y --noninteract
 FLATLIST="$REPO/configs/flatpaks.conf"
 
 	# Ai - read on its own channel, flatpak would otherwise swallow the list
-while IFS='|' read -r fid fname _ <&9; do
-	fid="${fid//[[:space:]]/}"
-	fname="${fname#"${fname%%[![:space:]]*}"}"
-	fname="${fname%"${fname##*[![:space:]]}"}"
-	[[ -n "$fid" && "$fid" != \#* ]] || continue
+	#      a fourth column, pc or laptop, keeps an app to that machine
+while IFS='|' read -r fid fname where <&9; do
+	[[ -z "$where" || "$where" == "$MACHINE" ]] || continue
 	soft "${fname:-$fid}" limited pull "${fname:-$fid}" \
 		$SUDO flatpak install -y --noninteractive flathub "$fid"
-done 9< "$FLATLIST"
+done 9< <(flat_list "$FLATLIST")
+
+	# Ai - an app the list keeps to the PC goes from a laptop installed before
+	#      it was, without its files, which stay in ~/.var/app until Warehouse
+	#      deletes them; the PC removes nothing, so an app you added by hand
+	#      stays there
+if laptop; then
+	FLAT_GONE=0
+	while IFS='|' read -r fid fname where <&9; do
+		if [[ "$where" == pc ]] && flatpak info "$fid" &> /dev/null; then
+			soft "remove ${fname:-$fid}, kept to the PC" $SUDO flatpak uninstall -y --noninteractive "$fid"
+			FLAT_GONE=1
+		fi
+	done 9< <(flat_list "$FLATLIST")
+	if (( FLAT_GONE )); then
+		soft "remove what no app uses now" $SUDO flatpak uninstall --unused -y --noninteractive
+	fi
+fi
 
 	# Ai - 1Password comes from Flathub, where 1Password's own website is
 	#      verified for it; sandboxed, it can't reach the browser add-on, which
@@ -211,13 +262,17 @@ fi
 	#      the password is yours to pick in Pika's window, the install never
 	#      sees it, and Pika keeps it in your keyring
 	#      the external drive needs no folder, Pika finds it when it is plugged in
-if mountpoint -q /mnt/backup; then
+	#      the laptop makes no copies: your files live on the PC (your call,
+	#      21 December 2026)
+if laptop; then
+	note "no copies made on the laptop: your files live on the PC"
+elif mountpoint -q /mnt/backup; then
 	$SUDO install -d -m 700 -o "$USER" -g "$(id -gn)" /mnt/backup/pika
 	note "Pika's folder on the HDD inside: /mnt/backup/pika"
 else
 	note "backup HDD not mounted, Pika's folder is made on the next run once it is"
 fi
-note "set up both copies once in Pika Backup: Setup, Location, then your password"
+laptop || note "set up both copies once in Pika Backup: Setup, Location, then your password"
 
 
 
@@ -247,6 +302,72 @@ for f in "$HOME/.config/autostart/blueman.desktop" \
 		note "stopped the bluetooth applet starting with the desktop"
 	fi
 done
+
+
+
+#    Idle
+
+
+section "Idle"
+
+	# Ai - lock at 10 idle minutes, screen off at 11, and no sleep by
+	#      itself on either machine (Claude's default, taken 21 December
+	#      2026); HyDE's own dims at 1, locks at 2, switches off at 5 and
+	#      sleeps at 8, and its switch-off line fails under the Lua config
+	#      HyDE never rewrites this file once it is there, and a rerun leaves
+	#      it alone while it is marked rebuild managed, so change the numbers
+	#      in it any time; HyDE's old one is kept beside it
+	#      sleeping by hand still works, and wakes to the lock screen
+IDLE="$HOME/.config/hypr/hypridle.conf"
+if grep -qs '^# rebuild managed' "$IDLE"; then
+	note "idle times already set, left as they are"
+else
+	[[ -f "$IDLE" && ! -f "$IDLE.bak-rebuild" ]] && cp "$IDLE" "$IDLE.bak-rebuild"
+	mkdir -p "$(dirname "$IDLE")"
+	cat > "$IDLE" << 'IDLEEOF'
+# rebuild managed: lock at 10 idle minutes, screen off at 11, no sleep by itself
+# change the numbers below; a rerun leaves this file alone while this line is here
+$LOCK_CMD = hyde-shell lockscreen.sh
+$UNLOCK_CMD = sh -c 'sleep 3 && pkill -9 $(hyde-shell lockscreen --get)'
+
+general {
+    lock_cmd = $LOCK_CMD
+    unlock_cmd = $UNLOCK_CMD
+    before_sleep_cmd = loginctl lock-session
+    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'
+    ignore_dbus_inhibit = false
+    ignore_systemd_inhibit = false
+}
+
+listener {
+    timeout = 600
+    on-timeout = loginctl lock-session
+}
+
+listener {
+    timeout = 660
+    on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })'
+    on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'
+}
+IDLEEOF
+	note "idle: lock at 10 minutes, screen off at 11, no sleep by itself"
+	if systemctl --user is-active --quiet hypridle.service 2> /dev/null; then
+		soft "hypridle reads the new times" systemctl --user restart hypridle.service
+	fi
+fi
+
+	# Ai - the laptop's lid locks it and nothing more: a USB system disk can
+	#      drop off in sleep, so sleep waits for its own test on the real
+	#      laptop (slice 4); sudo systemctl suspend still works by hand
+if laptop; then
+	LID=/etc/systemd/logind.conf.d/50-rebuild-lid.conf
+	if ! grep -qs '^HandleLidSwitch=lock' "$LID"; then
+		$SUDO install -d -m 755 /etc/systemd/logind.conf.d
+		printf '[Login]\nHandleLidSwitch=lock\nHandleLidSwitchExternalPower=lock\n' \
+			| $SUDO tee "$LID" > /dev/null
+		note "closing the lid locks the laptop; it does not sleep"
+	fi
+fi
 
 
 
@@ -722,6 +843,8 @@ touch "$LUA"
 
 sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
 sed -i '/^-- rebuild opacity start$/,/^-- rebuild opacity end$/d' "$LUA"
+sed -i '/^-- rebuild librewolf start$/,/^-- rebuild librewolf end$/d' "$LUA"
+sed -i '/^-- rebuild steam start$/,/^-- rebuild steam end$/d' "$LUA"
 sed -i '/^-- rebuild files start$/,/^-- rebuild files end$/d' "$LUA"
 sed -i '/^-- rebuild zoom start$/,/^-- rebuild zoom end$/d' "$LUA"
 sed -i '/^-- rebuild ai start$/,/^-- rebuild ai end$/d' "$LUA"
@@ -747,15 +870,10 @@ hl.bind("SUPER + B", hl.dsp.exec_cmd("flatpak run net.mullvad.MullvadBrowser"), 
 hl.unbind("SUPER + V")
 hl.bind("SUPER + V", hl.dsp.exec_cmd("flatpak run io.freetubeapp.FreeTube"), { description = "[Rebuild] freetube" })
 
-hl.unbind("SUPER + S")
-hl.bind("SUPER + S", hl.dsp.exec_cmd("steam"), { description = "[Rebuild] steam" })
-
 hl.bind("SUPER + D", hl.dsp.exec_cmd("signal-desktop"), { description = "[Rebuild] signal" })
 
 hl.unbind("SUPER + E")
 hl.bind("SUPER + F", hl.dsp.exec_cmd("dolphin"), { description = "[Rebuild] dolphin" })
-
-hl.bind("SUPER + L", hl.dsp.exec_cmd("librewolf"), { description = "[Rebuild] librewolf" })
 
 hl.window_rule({
 	name = "rebuild-mullvad-nomax",
@@ -782,6 +900,19 @@ hl.window_rule({
 -- rebuild binds end
 LUAEOF
 
+	# Ai - LibreWolf has no key of its own any more: you said it is only for
+	#      local hosting (21 December 2026), Odysseus and ComfyUI open it
+	#      themselves, and its key, Super+L, also locked the screen; the Clear
+	#      step above takes the old one out
+if ! laptop; then
+	cat >> "$LUA" << 'LUAEOF'
+-- rebuild steam start
+hl.unbind("SUPER + S")
+hl.bind("SUPER + S", hl.dsp.exec_cmd("steam"), { description = "[Rebuild] steam" })
+-- rebuild steam end
+LUAEOF
+fi
+
 
 ## Opacity
 
@@ -789,6 +920,7 @@ LUAEOF
 	#      the one you use is fully solid now, the others keep HyDE's 75%
 	#      HyDE's own file is replaced on every update, this one is not
 
+# shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
 cat >> "$LUA" << 'LUAEOF'
 -- rebuild opacity start
 
@@ -970,6 +1102,11 @@ sed -i '/^-- rebuild monitors start$/,/^-- rebuild monitors end$/d' "$MON"
 MONMODE=highres
 systemd-detect-virt --quiet --vm && MONMODE=preferred
 
+	# Ai - a laptop panel is small and sharp, so Hyprland picks its scale;
+	#      "auto" is how Hyprland's own default config spells it
+MONSCALE=1
+laptop && MONSCALE='"auto"'
+
 if grep -Eq '^[[:space:]]*hl\.monitor\(' "$MON"; then
 	note "your screen layout in monitors.lua stays as it is"
 else
@@ -980,7 +1117,7 @@ hl.monitor({
 	output = "",
 	mode = "$MONMODE",
 	position = "auto",
-	scale = 1,
+	scale = $MONSCALE,
 })
 
 -- rebuild monitors end
@@ -996,24 +1133,31 @@ $SUDO mkdir -p /etc/sddm /etc/sddm.conf.d
 	# Ai - the login screen turns the 1920x1080 screen itself, nwg-displays
 	#      does not reach it; ROTATE in ~/.install-config picks the way
 	#      left is 90 degrees (ROTATE=1), right is 270 (3, the default)
-ROTDIR=right
-[[ "${ROTATE:-3}" == 1 ]] && ROTDIR=left
+	# Ai - the turned screen is the PC's; a laptop's own 1920x1080 panel
+	#      would come up sideways, so the laptop turns nothing
+if laptop; then
+	$SUDO rm -f /etc/sddm.conf.d/20-rebuild-rotate.conf /etc/sddm/Xsetup-rebuild
+	note "the login screen keeps the laptop's panel as it is"
+else
+	ROTDIR=right
+	[[ "${ROTATE:-3}" == 1 ]] && ROTDIR=left
 
-	# Ai - only ROTDIR is expanded here, everything else has to reach the file
-	#      literally or the greeter script would run with an empty output name
-$SUDO tee /etc/sddm/Xsetup-rebuild > /dev/null << XEOF
+		# Ai - only ROTDIR is expanded here, everything else has to reach the file
+		#      literally or the greeter script would run with an empty output name
+	$SUDO tee /etc/sddm/Xsetup-rebuild > /dev/null << XEOF
 #!/bin/sh
 OUT=\$(xrandr --query | awk '/ connected/{o=\$1} o!="" && /^ +1920x1080/ && /\\+/{print o; exit}')
 [ -n "\$OUT" ] && xrandr --output "\$OUT" --rotate $ROTDIR
 exit 0
 XEOF
 
-$SUDO chmod 755 /etc/sddm/Xsetup-rebuild
+	$SUDO chmod 755 /etc/sddm/Xsetup-rebuild
 
-$SUDO tee /etc/sddm.conf.d/20-rebuild-rotate.conf > /dev/null << 'SEOF'
+	$SUDO tee /etc/sddm.conf.d/20-rebuild-rotate.conf > /dev/null << 'SEOF'
 [X11]
 DisplayCommand=/etc/sddm/Xsetup-rebuild
 SEOF
+fi
 
 
 
@@ -1027,39 +1171,45 @@ section "Brightness"
 	#      wluma reads them, raw reads came back garbled on this PC's NVIDIA card
 	#      the time schedule stands in for a light sensor, which a desktop lacks
 
-pac ddcutil
-
-try_aur "ddcutil-service" ddcutil-service
-try_aur "wluma" wluma
-
-	# Ai - the kernel module DDC/CI goes through, loaded at every boot
-printf 'i2c-dev\n' | $SUDO tee /etc/modules-load.d/i2c-dev.conf > /dev/null
-soft "load i2c-dev" $SUDO modprobe i2c-dev
-
-
-## Config
-
-	# Ai - written only when missing, so tuning you do later is never replaced
-	#      to carry your tuning into the next install, copy it into the repo:
-	#      cp ~/.config/wluma/config.toml ~/rebuild/configs/wluma.toml
-WLUMA_CONF="$HOME/.config/wluma/config.toml"
-
-if [[ -f "$WLUMA_CONF" ]]; then
-	note "wluma config already there, left exactly as it is"
+	# Ai - a laptop sets its own panel's light with its keys, so the PC's
+	#      monitor tools stay off it
+if laptop; then
+	note "the laptop's brightness keys set its screen; no monitor tools needed"
 else
-	mkdir -p "$(dirname "$WLUMA_CONF")"
-	cp "$REPO/configs/wluma.toml" "$WLUMA_CONF"
-	note "wluma config written, change the hours in it to match your day"
-fi
+	pac ddcutil
+
+	try_aur "ddcutil-service" ddcutil-service
+	try_aur "wluma" wluma
+
+		# Ai - the kernel module DDC/CI goes through, loaded at every boot
+	printf 'i2c-dev\n' | $SUDO tee /etc/modules-load.d/i2c-dev.conf > /dev/null
+	soft "load i2c-dev" $SUDO modprobe i2c-dev
 
 
-## Service
+	## Config
 
-	# Ai - starts with your session from now on
-	#      a wluma already running by hand in a terminal should be closed first,
-	#      two copies would fight over the same monitors
-if command -v wluma > /dev/null; then
-	soft "wluma at login" systemctl --user enable --now wluma.service
+		# Ai - written only when missing, so tuning you do later is never replaced
+		#      to carry your tuning into the next install, copy it into the repo:
+		#      cp ~/.config/wluma/config.toml ~/rebuild/configs/wluma.toml
+	WLUMA_CONF="$HOME/.config/wluma/config.toml"
+
+	if [[ -f "$WLUMA_CONF" ]]; then
+		note "wluma config already there, left exactly as it is"
+	else
+		mkdir -p "$(dirname "$WLUMA_CONF")"
+		cp "$REPO/configs/wluma.toml" "$WLUMA_CONF"
+		note "wluma config written, change the hours in it to match your day"
+	fi
+
+
+	## Service
+
+		# Ai - starts with your session from now on
+		#      a wluma already running by hand in a terminal should be closed first,
+		#      two copies would fight over the same monitors
+	if command -v wluma > /dev/null; then
+		soft "wluma at login" systemctl --user enable --now wluma.service
+	fi
 fi
 
 
@@ -1215,7 +1365,10 @@ section "Defaults"
 BROWSER_DESKTOP=net.mullvad.MullvadBrowser.desktop
 
 if [[ -f "/var/lib/flatpak/exports/share/applications/$BROWSER_DESKTOP" ]]; then
-	soft "set default browser" xdg-settings set default-web-browser "$BROWSER_DESKTOP"
+		# Ai - a login learns where Flatpak keeps its launchers, but on a first
+		#      install Flatpak came after the login, so it is told here
+	soft "set default browser" env XDG_DATA_DIRS="/var/lib/flatpak/exports/share:/usr/local/share:/usr/share" \
+		xdg-settings set default-web-browser "$BROWSER_DESKTOP"
 else
 	flag "no Mullvad Browser launcher found, default browser unchanged"
 fi
@@ -1347,14 +1500,34 @@ section "Configs"
 	#      the block silently did nothing every single run
 CFG="$REPO/configs"
 
+	# Ai - a settings file is given once; after that it is yours, and a rerun
+	#      only replaces it while it is still exactly what was given
+	#      the first time, what was there is kept as FILE.before-rebuild
+GIVEN="$HOME/.rebuild/given"
+give() {   # the file to give, where it goes
+	local new=$1 dest=$2 last
+	last="$GIVEN/${dest##*/}"
+	mkdir -p "$GIVEN" "${dest%/*}"
+	if [[ -e "$dest" && -e "$last" ]] && ! cmp -s "$last" "$dest"; then
+		note "your own ${dest##*/} is kept"
+		return 0
+	fi
+	if [[ -e "$dest" && ! -e "$last" ]] && ! cmp -s "$new" "$dest"; then
+		cp "$dest" "$dest.before-rebuild"
+	fi
+	cp "$new" "$dest"
+	cp "$new" "$last"
+}
+
 if [[ -d "$CFG" ]]; then
 
-	[[ -f "$CFG/dolphinrc" ]] && cp "$CFG/dolphinrc" "$HOME/.config/dolphinrc"
+	[[ -f "$CFG/dolphinrc" ]] && give "$CFG/dolphinrc" "$HOME/.config/dolphinrc"
 
 	if [[ -f "$CFG/user-places.xbel" ]]; then
-		mkdir -p "$HOME/.local/share"
-		sed "s|/home/[^/\"]*|/home/$(id -un)|g" "$CFG/user-places.xbel" \
-			> "$HOME/.local/share/user-places.xbel"
+		PLACES="$(mktemp)"
+		sed "s|/home/[^/\"]*|/home/$(id -un)|g" "$CFG/user-places.xbel" > "$PLACES"
+		give "$PLACES" "$HOME/.local/share/user-places.xbel"
+		rm -f "$PLACES"
 	fi
 
 	if [[ -d "$CFG/view_properties" ]]; then
@@ -1374,21 +1547,39 @@ fi
 
 section "Verify"
 
-check "multilib enabled"   grep -q '^\[multilib\]' /etc/pacman.conf
 check "signal-desktop"     command -v signal-desktop
 check "dolphin"            command -v dolphin
-check "steam"              command -v steam
+if laptop; then
+	warn  "no games here"    sh -c '! command -v steam && ! command -v gamescope'
+	warn  "no virtual machines" sh -c '! command -v virsh'
+else
+	check "multilib enabled" grep -q '^\[multilib\]' /etc/pacman.conf
+	check "steam"            command -v steam
+	check "steam's key once" sh -c "test \"\$(grep -c 'rebuild steam start' '$LUA')\" = 1"
+	warn  "prism launcher"   flatpak info org.prismlauncher.PrismLauncher
+fi
 check "flatpak"            command -v flatpak
-check "pika backup"        flatpak info org.gnome.World.PikaBackup
-	# Ai - the HDD folder only where the HDD is mounted, the test VM has none
-if mountpoint -q /mnt/backup; then
-	check "pika folder"      test -w /mnt/backup/pika
+if laptop; then
+	warn  "no obsidian here"   sh -c '! pacman -Qq obsidian > /dev/null 2>&1'
+	warn  "no pika or krita"   sh -c '! flatpak info org.gnome.World.PikaBackup > /dev/null 2>&1 && ! flatpak info org.kde.krita > /dev/null 2>&1'
+else
+	check "obsidian"           command -v obsidian
+	check "pika backup"        flatpak info org.gnome.World.PikaBackup
+		# Ai - the HDD folder only where the HDD is mounted, the test VM has none
+	if mountpoint -q /mnt/backup; then
+		check "pika folder"      test -w /mnt/backup/pika
+	fi
 fi
 check "bluetooth off"      sh -c '! systemctl is-enabled --quiet bluetooth.service'
-warn  "ddcutil"            command -v ddcutil
-warn  "wluma"              command -v wluma
-warn  "wluma config"       test -f "$HOME/.config/wluma/config.toml"
-warn  "wluma at login"     systemctl --user is-enabled --quiet wluma.service
+check "idle times"         grep -q '^# rebuild managed' "$IDLE"
+check "no sleep when idle" sh -c "! grep -q 'systemctl suspend' '$IDLE'"
+laptop && check "lid locks" grep -q '^HandleLidSwitch=lock' /etc/systemd/logind.conf.d/50-rebuild-lid.conf
+if ! laptop; then
+	warn  "ddcutil"            command -v ddcutil
+	warn  "wluma"              command -v wluma
+	warn  "wluma config"       test -f "$HOME/.config/wluma/config.toml"
+	warn  "wluma at login"     systemctl --user is-enabled --quiet wluma.service
+fi
 if [[ "$ONE_PIN" == yes ]]; then
 	check "logs in by itself"  grep -qx "User=$LOGIN_USER" "$SDDM_MAIN"
 	check "pin opens keyring"  awk '/^-auth.*pam_systemd_loadkey\.so keyname=luks2-pin/ { l = NR } /^-auth.*pam_gnome_keyring\.so/ && !g { g = NR } END { exit !(l && g && l < g) }' /etc/pam.d/sddm-autologin
@@ -1436,21 +1627,20 @@ warn  "1password"          flatpak info com.onepassword.OnePassword
 warn  "1password Arch gone" sh -c '! pacman -Qq 1password > /dev/null 2>&1'
 warn  "mullvad browser"    flatpak info net.mullvad.MullvadBrowser
 warn  "mullvad AUR gone"   sh -c '! pacman -Qq mullvad-browser-bin > /dev/null 2>&1'
-warn  "prism launcher"     flatpak info org.prismlauncher.PrismLauncher
 	# Ai - only when you asked for it, a skipped install is not a problem
 if [[ "${WANT_LIBREWOLF:-yes}" == yes ]]; then
 	warn  "librewolf"        command -v librewolf
 fi
 warn  "claude desktop"     command -v claude-desktop
 warn  "freetube"           flatpak info io.freetubeapp.FreeTube
-warn  "krita"              flatpak info org.kde.krita
+laptop || warn  "krita"    flatpak info org.kde.krita
 warn  "flatseal"           flatpak info com.github.tchx84.Flatseal
 warn  "warehouse"          flatpak info io.github.flattool.Warehouse
 warn  "places installed"   test -f "$HOME/.local/share/user-places.xbel"
 warn  "home folders off"   home_off_ok
 warn  "shots follow"       grep -q XDG_PICTURES_DIR "$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
 warn  "errors stay"        grep -q override_dbus_timeout "$HOME/.config/dunst/dunstrc.d/50-rebuild-notifications.conf"
-warn  "greeter rotate"     test -x /etc/sddm/Xsetup-rebuild
+laptop || warn  "greeter rotate"     test -x /etc/sddm/Xsetup-rebuild
 
 verify_done
 

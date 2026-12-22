@@ -41,6 +41,13 @@ fi
 
 say "stand-in backup drive: setting up $DEV like a drive made by hand"
 
+	# Ai - one part named backup, as on your PC's HDD; the installer goes by
+	#      that name to never erase it (since 21 December 2026)
+printf 'label: gpt\ntype=L, name="backup"\n' | sudo -n sfdisk -q "$DEV"
+sudo -n udevadm settle
+DEV="${DEV}1"
+for _ in $(seq 1 10); do [[ -b "$DEV" ]] && break; sleep 1; done
+
 
 #    Drive
 
@@ -58,6 +65,9 @@ sudo -n cryptsetup luksAddKey --batch-mode --key-file "$WORK/first" "$DEV" "$WOR
 sudo -n cryptsetup open --key-file "$WORK/backup.key" "$DEV" standin-backup
 sudo -n mkfs.btrfs -q -L backup /dev/mapper/standin-backup
 sudo -n cryptsetup close standin-backup
+
+
+sudo -n udevadm settle
 
 
 #    Stash

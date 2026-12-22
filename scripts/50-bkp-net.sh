@@ -52,6 +52,24 @@ else
 	run "restart resolved"       $SUDO systemctl restart systemd-resolved.service
 fi
 
+	# Ai - no names asked for or answered on the home network: LLMNR and
+	#      multicast DNS tell every device there this machine's name, and an
+	#      LLMNR answer can be faked to catch a login (found in the audit,
+	#      20 December 2026); the tailnet has its own names, and nothing here
+	#      looks up .local names
+LANNAMES=/etc/systemd/resolved.conf.d/50-rebuild-no-lan-names.conf
+LANWANT=$'[Resolve]\nLLMNR=no\nMulticastDNS=no'
+if [[ "$($SUDO cat "$LANNAMES" 2> /dev/null)" != "$LANWANT" ]]; then
+	$SUDO mkdir -p /etc/systemd/resolved.conf.d
+	printf '%s\n' "$LANWANT" | $SUDO tee "$LANNAMES" > /dev/null
+	run "restart resolved, home network names off" $SUDO systemctl restart systemd-resolved.service
+fi
+no_lan_names() {
+	local st
+	st="$(resolvectl status 2> /dev/null)" || return 1
+	! grep -qE '\+LLMNR|\+mDNS' <<< "$st"
+}
+
 
 ## Confirm
 
@@ -99,32 +117,50 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 EOF
 
-	# Ai - ssh-copy-id can't send the laptop's key without a password, so the
-	#      key is added here, at the PC; a .pub file is safe to copy anywhere
-[[ -d "$HOME/.ssh" ]] || mkdir -m 700 "$HOME/.ssh"
-if [[ -s "$HOME/.ssh/authorized_keys" ]]; then
-	note "SSH takes keys only, a laptop key is added"
+	# Ai - the laptop takes no SSH logins, it is the one that logs in to the
+	#      PC; nothing is hosted on the laptop, your call 20 December 2026
+if laptop; then
+	if systemctl is-enabled --quiet sshd.service 2> /dev/null || systemctl is-active --quiet sshd.service; then
+		run "turn off sshd" $SUDO systemctl disable --now sshd.service
+	fi
+	note "SSH takes no logins here; this laptop logs in to the PC"
+	if [[ ! -f "$HOME/.ssh/id_ed25519.pub" ]]; then
+		todo "Make this laptop's SSH key:  ssh-keygen -t ed25519
+Then copy ~/.ssh/id_ed25519.pub to the PC and add it there:
+cat FILE >> ~/.ssh/authorized_keys"
+	fi
 else
-	note "SSH takes keys only, no laptop key added yet"
-	note "copy the laptop's .pub file here, then: cat FILE >> ~/.ssh/authorized_keys"
-fi
+		# Ai - ssh-copy-id can't send the laptop's key without a password, so the
+		#      key is added here, at the PC; a .pub file is safe to copy anywhere
+	[[ -d "$HOME/.ssh" ]] || mkdir -m 700 "$HOME/.ssh"
+	if [[ -s "$HOME/.ssh/authorized_keys" ]]; then
+		note "SSH takes keys only, a laptop key is added"
+	else
+		note "SSH takes keys only, no laptop key added yet"
+		note "copy the laptop's .pub file here, then: cat FILE >> ~/.ssh/authorized_keys"
+	fi
 
-if ! ip link show tailscale0 &> /dev/null; then
-	note "SSH is closed to the network until Tailscale is on"
-fi
+	if ! ip link show tailscale0 &> /dev/null; then
+		note "SSH is closed to the network until Tailscale is on"
+	fi
 
-	# Ai - the old host keys, so the laptop still recognises this PC
-if stashed ssh; then
-	$SUDO cp -a "$STASH/ssh/." /etc/ssh/
-	note "SSH host keys put back from the stash"
-fi
+		# Ai - the old host keys, so the laptop still recognises this PC
+	if stashed ssh; then
+			# Ai - the key files only: copying the folder itself would close
+			#      /etc/ssh to everyone but root
+			# shellcheck disable=SC2016  # expanded by root's shell
+		run "put the SSH host keys back" $SUDO sh -c 'cp -a "$1"/ssh_host_* /etc/ssh/' _ "$STASH/ssh"
+		note "SSH host keys put back from the stash"
+	fi
 
-run "generate host keys" $SUDO ssh-keygen -A
-run "test sshd config"   $SUDO sshd -t
-run "enable sshd"        $SUDO systemctl enable --now sshd.service
-	# Ai - an SSH that was already running keeps its old settings until it
-	#      reloads; open SSH logins stay open
-run "reload sshd"        $SUDO systemctl reload-or-restart sshd.service
+	run "open the SSH settings folder" $SUDO chmod 755 /etc/ssh
+	run "generate host keys" $SUDO ssh-keygen -A
+	run "test sshd config"   $SUDO sshd -t
+	run "enable sshd"        $SUDO systemctl enable --now sshd.service
+		# Ai - an SSH that was already running keeps its old settings until it
+		#      reloads; open SSH logins stay open
+	run "reload sshd"        $SUDO systemctl reload-or-restart sshd.service
+fi
 
 
 
@@ -363,7 +399,13 @@ if [[ "$SNAPBOOT" == yes ]]; then
 		#      one place the sync tool looks for it
 	run "add snapshot folder" $SUDO /usr/local/bin/limine-header-fix
 
-	soft "baseline snapshot" $SUDO snapper -c root create --description "rebuild baseline"
+		# Ai - one is enough: only ten are kept, so one more at every rerun
+		#      pushes out the older ones, from before the trouble began
+	if says 'rebuild baseline' $SUDO snapper -c root list; then
+		note "the baseline rewind point is already there"
+	else
+		soft "baseline snapshot" $SUDO snapper -c root create --description "rebuild baseline"
+	fi
 
 	soft "sync boot entries" $SUDO limine-snapper-sync
 
@@ -487,8 +529,11 @@ section "Homesnaps"
 	# Ai - root snapshots do not cover /home, it lives on the other disk
 	#      btrbk snapshots @home and @ai in place, which costs almost nothing
 	#      and is the difference between losing a file and losing an afternoon
+	#      the laptop has no btrbk: it makes no copies, your files live on the
+	#      PC (your call, 21 December 2026), and Snapper takes its home rewind
+	#      point a day instead (Homerewind)
 
-pac btrbk
+laptop || pac btrbk
 
 $SUDO mkdir -p /etc/btrbk /mnt/data-root
 
@@ -685,7 +730,38 @@ EOF
 fi
 
 
+## Laptop
+
+	# Ai - a laptop installed before 21 December 2026 had btrbk; it goes, with
+	#      its timer and the config the install wrote; the home snapshots it
+	#      made stay where they are until you delete them, they are your files
+	#      as they were
+if laptop; then
+	if systemctl is-enabled --quiet btrbk.timer 2> /dev/null; then
+		soft "stop btrbk's timer" $SUDO systemctl disable --now btrbk.timer
+	fi
+	if pacman -Qq btrbk &> /dev/null; then
+		soft "remove btrbk" $SUDO pacman -Rns --noconfirm btrbk
+	fi
+	if grep -q 'rebuild managed' /etc/btrbk/btrbk.conf 2> /dev/null; then
+		$SUDO rm -f /etc/btrbk/btrbk.conf
+		note "btrbk's config removed"
+	fi
+	OLD_SNAPS=0
+	if $SUDO test -d /mnt/data-root/.btrbk; then
+		OLD_SNAPS="$($SUDO find /mnt/data-root/.btrbk -mindepth 1 -maxdepth 1 | wc -l)"
+	fi
+	if (( OLD_SNAPS > 0 )); then
+		note "btrbk's $OLD_SNAPS old home snapshots are left in /mnt/data-root/.btrbk; to delete them: sudo btrfs subvolume delete /mnt/data-root/.btrbk/*"
+	fi
+fi
+
+
 ## Config
+
+	# Ai - the PC only, from here to the end of Timer; left unindented, so the
+	#      config below is written exactly as it reads
+if ! laptop; then
 
 	# Ai - the stashed config already has the backup target in it
 if stashed btrbk.conf && ! grep -q 'rebuild managed' /etc/btrbk/btrbk.conf 2>/dev/null; then
@@ -735,6 +811,10 @@ fi
 
 $SUDO mkdir -p /mnt/data-root/.btrbk
 
+	# Ai - one command proves the newest home copy on the drive reads back
+	#      the same as your files: sudo backup-check
+run "backup check command" $SUDO install -m 755 "$REPO/scripts/backup-check.sh" /usr/local/bin/backup-check
+
 
 ## Timer
 
@@ -744,7 +824,16 @@ run "enable daily snapshots" $SUDO systemctl enable --now btrbk.timer
 
 	# Ai - one real run now, so the first undo point for /home exists today
 	#      and the health report does not call backups broken on day one
-soft "first home snapshot" $SUDO btrbk run
+	#      only when there is none yet, the timer makes the rest; on a kept
+	#      data disk the old ones are there, but this system made none, and
+	#      its log is what the health check reads
+if $SUDO test -s /var/log/btrbk.log && [[ -n "$($SUDO ls -A /mnt/data-root/.btrbk 2> /dev/null)" ]]; then
+	note "home snapshots are already being made"
+else
+	soft "first home snapshot" $SUDO btrbk run
+fi
+
+fi	# the PC only, from Config
 
 
 
@@ -759,7 +848,9 @@ section "Homerewind"
 	#      they sit in @home-snapshots, beside @home at the data disk's top, as
 	#      the system's sit in @snapshots: bringing back all of home swaps @home
 	#      for a copy, and they stay where they are
-	#      no hourly ones, btrbk already takes one a day (Homesnaps)
+	#      no hourly ones, btrbk already takes one a day (Homesnaps); the
+	#      laptop has no btrbk, so Snapper keeps one a day itself, 14 days and
+	#      8 weeks, as btrbk kept them (Retention)
 
 
 ## Config
@@ -829,14 +920,39 @@ $SUDO chown root:wheel /home/.snapshots
 	#      daily cleanup says "quota not working", which is harmless
 	#      in the everyday VM on 8 December 2026, 17 system rewind points held
 	#      0.84 GB beyond the live system; one holds only what changes after it
+	#      the laptop's rewind point a day: the timer makes one each hour, and
+	#      Snapper's cleanup, also hourly, keeps the day's first for 14 days
+	#      and the week's first for 8 weeks, as btrbk kept them on the PC
+HOME_TIMELINE=(TIMELINE_CREATE=no)
+if laptop; then
+	HOME_TIMELINE=(TIMELINE_CREATE=yes TIMELINE_CLEANUP=yes
+		TIMELINE_LIMIT_HOURLY=0 TIMELINE_LIMIT_DAILY=14 TIMELINE_LIMIT_WEEKLY=8
+		TIMELINE_LIMIT_MONTHLY=0 TIMELINE_LIMIT_QUARTERLY=0 TIMELINE_LIMIT_YEARLY=0)
+fi
 run "set home retention" $SUDO snapper -c home set-config \
-	TIMELINE_CREATE=no \
+	"${HOME_TIMELINE[@]}" \
 	NUMBER_CLEANUP=yes \
 	NUMBER_LIMIT=20-40 \
 	NUMBER_LIMIT_IMPORTANT=10 \
 	FREE_LIMIT=0.2 \
 	ALLOW_GROUPS=wheel \
 	SYNC_ACL=yes
+
+	# Ai - on the laptop the hourly timer catches up after a start, as btrbk's
+	#      did: off for days, it has today's rewind point a moment after it
+	#      starts, before the health check looks 10 minutes in
+TL_CATCH=/etc/systemd/system/snapper-timeline.timer.d/50-rebuild-catch-up.conf
+if laptop && ! grep -qx 'Persistent=true' "$TL_CATCH" 2> /dev/null; then
+	$SUDO install -d "${TL_CATCH%/*}"
+	printf '[Timer]\nPersistent=true\n' | $SUDO tee "$TL_CATCH" > /dev/null
+	run "reload systemd" $SUDO systemctl daemon-reload
+fi
+
+	# Ai - the laptop's first home rewind point now, so there is one today and
+	#      the health check does not call it missing before the hour comes
+if laptop && ! grep -q timeline <<< "$(capture $SUDO snapper -c home list --columns cleanup)"; then
+	soft "first home rewind point" $SUDO snapper -c home create -c timeline -d "first, from the install"
+fi
 
 
 ## Window
@@ -911,19 +1027,33 @@ section "Verify"
 
 check "resolved active"    systemctl is-active --quiet systemd-resolved
 check "dns resolves"       resolves
-check "sshd config valid"  $SUDO sshd -t
-check "sshd active"        systemctl is-active --quiet sshd
-check "ssh keys only"      sh -c "$SUDO sshd -T | grep -qix 'passwordauthentication no'"
-check "ssh no pam typing"  sh -c "$SUDO sshd -T | grep -qix 'kbdinteractiveauthentication no'"
+check "no home network names" no_lan_names
+	# Ai - sshd checks its settings only with host keys, which the laptop,
+	#      taking no logins, never makes
+if laptop; then
+	check "sshd off"           sh -c '! systemctl is-active --quiet sshd'
+	check "ssh keys only, set" test -f /etc/ssh/sshd_config.d/10-harden.conf
+else
+	check "sshd config valid"  $SUDO sshd -t
+	check "sshd active"        systemctl is-active --quiet sshd
+	check "ssh keys only"      sh -c "$SUDO sshd -T | grep -qix 'passwordauthentication no'"
+	check "ssh no pam typing"  sh -c "$SUDO sshd -T | grep -qix 'kbdinteractiveauthentication no'"
+fi
 check "snapper config"     test -f /etc/snapper/configs/root
 check "snapshots mounted"  mountpoint -q /.snapshots
-check "snapshots sibling"  sh -c 'findmnt -no SOURCE /.snapshots > /tmp/_s; grep -q "@snapshots" /tmp/_s'
+check "snapshots sibling"  sh -c 'findmnt -no SOURCE /.snapshots | grep -q "@snapshots"'
 check "snapshots listable" sh -c 'snapper -c root list > /dev/null'
 check "timeline timer"     systemctl is-enabled --quiet snapper-timeline.timer
 check "rewind window"      test -f /usr/share/applications/btrfs-assistant.desktop
 check "data root mounted"  mountpoint -q /mnt/data-root
-check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
-check "menu starts alone"  $SUDO /usr/local/bin/limine-header-fix --check
+if laptop; then
+	check "no btrbk"           sh -c '! pacman -Qq btrbk > /dev/null 2>&1'
+	check "home rewind daily"  sh -c "$SUDO grep -qx 'TIMELINE_CREATE=\"yes\"' /etc/snapper/configs/home"
+	check "it catches up"      sh -c '[ "$(systemctl show -p Persistent --value snapper-timeline.timer)" = yes ]'
+else
+	check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
+fi
+check "menu starts alone"  menu_starts
 if [[ "$SNAPBOOT" == yes ]]; then
 	check "menu waits its turn" grep -qx "COMMANDS_AFTER_SAVE=\"$MENU_AFTER\"" /etc/default/limine
 fi
@@ -985,4 +1115,8 @@ stage_done
 section "End"
 
 printf '  Backups and networking configured.\n'
-printf '  Read Guides/Backups.md before you need it, not after.\n\n'
+if laptop; then
+	printf '  To bring back a file:  Btrfs Assistant, home\n\n'
+else
+	printf '  To bring back a file:  Btrfs Assistant, or copy it out of /mnt/data-root/.btrbk\n\n'
+fi
