@@ -2,9 +2,8 @@
 	# Ai - which drives outside.sh may offer to erase
 
 setup() {
-	set +e
 	source "$BATS_TEST_DIRNAME/../scripts/outside.sh"
-	set +eu
+	set +u
 }
 
 @test "only a USB disk that is big enough is offered" {
@@ -17,10 +16,10 @@ setup() {
 }
 
 @test "a drive named as one of this repo's disks is never erased" {
-	local l
-	for l in cryptsystem cryptdata backup; do
+	local part
+	for part in cryptsystem cryptdata backup; do
 		# shellcheck disable=SC2329  # called by the function under test
-		lsblk() { printf 'EFI\n%s\n' "$l"; }
+		lsblk() { printf 'EFI\n%s\n' "$part"; }
 		run ours /dev/sdx
 		[ "$status" -eq 0 ]
 	done

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+	# Ai - pi-setup: the part of the Pi's setup that needs the internet
+	#      pi-setup.service runs it at the first start and again each minute
+	#      until it has worked; a Pi has no clock of its own, so the first try
+	#      can come before the time is right, and downloads refuse a wrong time
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+APT=(apt-get -y -o APT::Update::Error-Mode=any -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold
+	--no-install-recommends)
+
+"${APT[@]}" update
+"${APT[@]}" install nftables iputils-arping libcap2-bin unattended-upgrades \
+	tailscale tailscale-archive-keyring
+
+systemctl enable nftables
+
+	# Ai - not used here, and each one listens or takes memory; the firewall
+	#      drops what avahi would answer
+	#      networkd is switched on by the first start beside NetworkManager,
+	#      which runs the Wi-Fi, and then holds up every start for 2 minutes
+	#      waiting for a network it does not have (seen in the stand-in)
+for unit in avahi-daemon.socket avahi-daemon.service bluetooth.service ModemManager.service \
+	systemd-networkd-wait-online.service systemd-networkd.socket systemd-networkd.service; do
+	systemctl disable --now "$unit" 2> /dev/null || true
+done
+
+touch /var/lib/pi-setup.done
+
+	# Ai - one restart, so the firewall, the swap and the Wi-Fi setting are
+	#      proven to come up by themselves
+systemctl --no-block reboot

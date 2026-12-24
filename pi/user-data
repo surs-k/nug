@@ -1,0 +1,115 @@
+#cloud-config
+# The whole setup of the Raspberry Pi that wakes the PC. This is a template:
+# scripts/pi.sh fills in the names between @ signs on the card, never here, so
+# nothing in the repo is secret. cloud-init on the Pi does all of it once, at
+# its first start.
+#
+# Raspberry Pi's cloud-init leaves out the module that adds apt sources, so
+# Tailscale's source and its public key are written as plain files instead.
+
+hostname: pi
+manage_etc_hosts: true
+timezone: @TIMEZONE@
+
+# One account, keys only: its password is locked, so nobody can type one, over
+# SSH or at a keyboard. With no password to ask for, sudo asks for none.
+user:
+  name: pi
+  shell: /bin/bash
+  lock_passwd: true
+  sudo: ALL=(ALL) NOPASSWD:ALL
+  ssh_authorized_keys: @KEYS@
+ssh_pwauth: false
+
+write_files:
+  # The PC's network card, for the wake command.
+  - path: /etc/wake.conf
+    content: @PC_CARD@
+
+  - path: /usr/local/bin/wake
+    permissions: '0755'
+    encoding: b64
+    content: @WAKE@
+
+  - path: /usr/local/sbin/pi-setup
+    permissions: '0755'
+    encoding: b64
+    content: @SETUP@
+
+  - path: /etc/ssh/sshd_config.d/10-keys-only.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      AllowUsers pi
+
+  - path: /etc/nftables.conf
+    permissions: '0755'
+    encoding: b64
+    content: @FIREWALL@
+
+  # Tailscale's own source, signed with its own key.
+  - path: /etc/apt/sources.list.d/tailscale.list
+    content: |
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian trixie main
+  - path: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    encoding: b64
+    content: @TAILSCALE_KEY@
+
+  # Updates by themselves, each day: Debian's stable and security fixes, the
+  # Pi's own kernel, and Tailscale. It restarts at 04:30 when one needs it.
+  - path: /etc/apt/apt.conf.d/52pi-updates
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+      Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename},label=Debian";
+        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+        "origin=Raspberry Pi Foundation,codename=${distro_codename}";
+        "origin=Tailscale,codename=${distro_codename}";
+      };
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+
+  # The SD card wears out from writing: logs and swap stay in memory.
+  - path: /etc/systemd/journald.conf.d/50-pi.conf
+    content: |
+      [Journal]
+      Storage=volatile
+      RuntimeMaxUse=16M
+  - path: /etc/rpi/swap.conf.d/50-pi.conf
+    content: |
+      [Main]
+      Mechanism=zram
+
+  # Wi-Fi that never dozes, so the Pi answers at once.
+  - path: /etc/NetworkManager/conf.d/50-pi.conf
+    content: |
+      [connection]
+      wifi.powersave=2
+
+  # What needs the internet is its own service, not cloud-init's one try: it
+  # tries again each minute until it has worked, then never runs again.
+  - path: /etc/systemd/system/pi-setup.service
+    content: |
+      [Unit]
+      Description=Finish setting up the Pi
+      Wants=network-online.target
+      After=network-online.target cloud-init.target
+      ConditionPathExists=!/var/lib/pi-setup.done
+      StartLimitIntervalSec=0
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/pi-setup
+      Restart=on-failure
+      RestartSec=60
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, --now, ssh]
+  - [systemctl, enable, --now, --no-block, pi-setup.service]

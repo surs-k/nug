@@ -1,0 +1,2 @@
+# A new id on every write, so writing the card again sets the Pi up again.
+instance-id: @CARD_ID@

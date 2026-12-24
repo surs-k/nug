@@ -95,6 +95,30 @@ fi
 note "DNS working"
 
 
+## Wake
+
+	# Ai - lets the Pi wake this PC from sleep: its network card listens for
+	#      the magic packet, a signal with the card's own address in it, and
+	#      the PC opens no door for it
+	#      NetworkManager leaves the card as its driver set it unless told, so
+	#      it is told for every wired connection; 64 is its number for the
+	#      magic packet, a file takes no names (NMSettingWiredWakeOnLan)
+	#      the card takes it at the next start of the connection, so this
+	#      never cuts the network off in the middle of a run
+	#      not on the laptop: nothing wakes that from afar
+WAKECONF=/etc/NetworkManager/conf.d/wake.conf
+if laptop; then
+	$SUDO rm -f "$WAKECONF"
+else
+	$SUDO tee "$WAKECONF" > /dev/null << 'EOF'
+[connection-wake]
+match-device=type:ethernet
+ethernet.wake-on-lan=64
+EOF
+	run "wake over the network, from the next start" $SUDO nmcli general reload conf
+fi
+
+
 
 #    SSH
 
@@ -1106,6 +1130,7 @@ section "Verify"
 check "resolved active"    systemctl is-active --quiet systemd-resolved
 check "dns resolves"       resolves
 check "no home network names" no_lan_names
+laptop || check "can be woken from afar" sh -c "NetworkManager --print-config | grep -qx 'ethernet.wake-on-lan=64'"
 	# Ai - sshd checks its settings only with host keys, which the laptop,
 	#      taking no logins, never makes
 if laptop; then

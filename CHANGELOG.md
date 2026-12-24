@@ -9,6 +9,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- The Raspberry Pi that wakes the PC, in `pi/`. `bash ~/rebuild/scripts/pi.sh write FOLDER` fills in a Raspberry Pi OS Lite card; it asks for the Wi-Fi, your public keys and the PC's network card, and the answers go onto the card only. `ssh pi wake` wakes the sleeping PC and says when it is on. Keys only, a laptop key that can do nothing but wake, updates by themselves, a firewall that lets in SSH from home and your Tailscale devices only, and Tailscale waiting for you to join it. The steps of the day are in `pi/README.md`. Proven on a stand-in in the test VM on 23 December 2026, not yet on a real Pi.
+- The PC's network card can be woken over the network, from its next start. Not on the laptop.
 - ComfyUI under an account of its own, `comfyui`, by its own installer, comfy-cli, instead of Docker. It opens with `comfyui`, from the launcher, or with Super+Shift+C; LibreWolf opens once it is ready, and Ctrl+C in its window, or closing it, stops it. Custom nodes reach ComfyUI's own files and nothing of yours. Models, input, output and workflows are in `/home/ai/comfyui`, yours to use like any folder. Proven in the test VM on the processor, not yet on an NVIDIA card.
 - ComfyUI keeps itself up to date: when you open it and its last update is over a week old, the version you have is set aside and it updates first; if the new one will not install or start, the old one comes back by itself. ComfyUI: previous version in the launcher goes back later. Nothing runs at night.
 - `backup`: your copies in one command. `backup` says how old each one is, `backup now` makes one, also as Back up now in the launcher and without the admin password, `backup check` compares 20 files, and `backup drive` sets up a USB drive that renews itself: plug it in, wait for the message, unplug it. That drive is locked, opens on any Linux computer with its passphrase, keeps 4 weeks and 6 months, and is asked for after 30 days.
@@ -39,6 +41,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- The checks before each commit and on GitHub cover the Pi's scripts too.
 - Choosing ComfyUI no longer brings in Docker; only Portainer, Invidious and Jellyfin need it. Its Docker stack is gone; an old container of it is taken away, its files stay.
 - btrbk's list is written fresh by every run of `50-bkp-net`; it was written once and never again. The newest copy is always kept on the backup drive: a second copy on the same day was made on the data disk only and never sent.
 - Pika Backup is no longer installed: btrbk makes the copies, and the report reads those. A Pika you have stays.
@@ -67,6 +70,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A fresh clone failed five of the Dream desktop's tests, because its three commands were not marked as programs in git.
+- The tests for which drive may be erased counted only their last line; every line counts now.
 - A changed OpenSnitch rule was deleted by OpenSnitch the moment it was replaced, so a rerun could stop or lose the rule. Rules are now written over in place.
 - A second run of `rebuild` called a working search broken: OpenSnitch asked about the look at this machine itself, and about systemd's helper that hands a visit on to search. Both have a rule now, the first only while the run lasts.
 - Bluetooth comes on once on machines installed before 23 December too.

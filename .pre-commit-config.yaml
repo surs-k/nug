@@ -19,9 +19,9 @@ repos:
         entry: shellcheck
         language: system
         types: [text]
-        # Every .sh file, the tests, and the Dream desktop's commands, which
-        # have no .sh.
-        files: '\.(sh|bats)$|^dream/bin/(dream|dress)$|^shell/(bin|session)/[^/.]+$'
+        # Every .sh file, the tests, and the Dream desktop's commands and the
+        # Pi's setup, which have no .sh.
+        files: '\.(sh|bats)$|^dream/bin/(dream|dress)$|^pi/setup$|^shell/(bin|session)/[^/.]+$'
 
       - id: bats
         name: bats, tests for the script helpers
@@ -29,7 +29,7 @@ repos:
         language: system
         pass_filenames: false
         # Only when something they look at changes; they take about 10 s.
-        files: '^(scripts/(00-lib|run|20-desktop|25-shell|desktop|stick|stick-menu|backup-check|outside|comfyui-run)\.sh|dream/|tests/)'
+        files: '^(scripts/(00-lib|run|20-desktop|25-shell|desktop|stick|stick-menu|backup|backup-check|outside|comfyui-run|pi)\.sh|scripts/[^/]+\.py|dream/|pi/|tests/)'
 
       - id: gitleaks
         name: gitleaks, secrets in this commit

@@ -1,0 +1,191 @@
+#!/usr/bin/env bats
+	# Ai - the Pi's card: what pi.sh accepts, how it fills in the setup, and
+	#      the wake command's packet; no card is touched, no network used
+	#      every key and address here is made up on the spot
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+	HERE="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+	# shellcheck source=../scripts/pi.sh
+	source "$HERE/scripts/pi.sh"
+		# Ai - the script's own strictness, undone; -e stays, bats needs it to
+		#      notice a failed line that is not the last
+	set +u +o pipefail
+	ssh-keygen -q -t ed25519 -N '' -C 'someone@somewhere' -f "$BATS_TEST_TMPDIR/a"
+	ssh-keygen -q -t ed25519 -N '' -C 'someone@laptop' -f "$BATS_TEST_TMPDIR/b"
+	PAIRS=(02 00 5e 10 0a ff)
+	CARD="$(IFS=:; printf '%s' "${PAIRS[*]}")"
+}
+
+	# Ai - a value out of a filled-in file, as a real YAML reader sees it
+yaml_get() { python3 -c 'import sys, yaml; d = yaml.safe_load(open(sys.argv[1])); print(eval(sys.argv[2], {}, {"d": d}), end="")' "$1" "$2"; }
+
+fill_all() {
+	local f
+	set_values "$@"
+	for f in user-data network-config meta-data; do
+		fill "$HERE/pi/$f" > "$BATS_TEST_TMPDIR/$f" || return 1
+	done
+}
+
+
+#    What is accepted
+
+
+@test "a card address is taken in capitals, with dashes and with spaces around it" {
+	run mac_clean "  $(tr 'a-f:' 'A-F-' <<< "$CARD") "
+	[ "$status" -eq 0 ]
+	[ "$output" = "$CARD" ]
+}
+
+@test "a wrong card address is refused" {
+	local bad
+	for bad in "" "${CARD%:*}" "$CARD:01" "${CARD/02/0g}" "${CARD//:/}" "$(tr '[:xdigit:]' 0 <<< "$CARD")" "$(tr '[:xdigit:]' f <<< "$CARD")" "01${CARD:2}"; do
+		run mac_clean "$bad"
+		[ "$status" -ne 0 ]
+		[ -z "$output" ]
+	done
+}
+
+@test "a public key loses its comment" {
+	run pub_clean "$BATS_TEST_TMPDIR/a.pub"
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(cut -d' ' -f1,2 "$BATS_TEST_TMPDIR/a.pub")" ]
+}
+
+@test "a private key, two keys, a broken key or no file is refused" {
+	cat "$BATS_TEST_TMPDIR/a.pub" "$BATS_TEST_TMPDIR/b.pub" > "$BATS_TEST_TMPDIR/two"
+	printf 'ssh-ed25519 AAAA\n' > "$BATS_TEST_TMPDIR/broken"
+	sed 's/^/command="x" /' "$BATS_TEST_TMPDIR/a.pub" > "$BATS_TEST_TMPDIR/options"
+	local bad
+	for bad in a two broken options nothing; do
+		run pub_clean "$BATS_TEST_TMPDIR/$bad"
+		[ "$status" -ne 0 ]
+		[ -z "$output" ]
+	done
+}
+
+@test "Wi-Fi names and passwords have their right lengths" {
+	wifi_name_ok 'Home: "2.4" #1'
+	run ! wifi_name_ok ''
+	run ! wifi_name_ok "$(printf 'x%.0s' {1..33})"
+	run ! wifi_name_ok $'two\nlines'
+	wifi_password_ok 'a: b"c\d#e'
+	run ! wifi_password_ok 'seven77'
+	run ! wifi_password_ok "$(printf 'x%.0s' {1..64})"
+	run ! wifi_password_ok $'tab\tinside'
+}
+
+@test "countries and time zones are real ones, and one gives the other" {
+	country_ok GB
+	run ! country_ok XQ
+	run ! country_ok gb
+	zone_ok Europe/London
+	run ! zone_ok ../../etc/passwd
+	run ! zone_ok Europe/Nowhere
+	run zone_country Europe/Paris
+	[ "$output" = FR ]
+}
+
+@test "only a real wired card with a cable in is offered" {
+	NET="$BATS_TEST_TMPDIR/net"
+	mkdir -p "$NET"/{eth0/device,eth1/device,wlan0/device,wlan0/wireless,vpn0}
+	printf '1\n' | tee "$NET"/{eth0,eth1,wlan0,vpn0}/{type,carrier} > /dev/null
+	printf '0\n' > "$NET/eth1/carrier"
+	run wired_cards
+	[ "$output" = eth0 ]
+}
+
+
+#    Filling in
+
+
+@test "every name in the templates is filled in, and the files are real YAML" {
+	# shellcheck disable=SC2016  # the $ is part of the password
+	local pass='te$t: "a\b" #@KEYS@ & more'
+	fill_all 'Home: "2.4" #1' "$pass" GB Europe/London "$CARD" "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" ''
+	run ! grep -E '@(WAKE|SETUP|FIREWALL|TAILSCALE_KEY|TIMEZONE|PC_CARD|COUNTRY|CARD_ID|WIFI_NAME|WIFI_PASSWORD)@' "$BATS_TEST_TMPDIR"/{user-data,network-config,meta-data}
+	[ "$(head -n1 "$BATS_TEST_TMPDIR/user-data")" = '#cloud-config' ]
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/network-config" 'list(d["network"]["wifis"]["wlan0"]["access-points"])[0]')" = 'Home: "2.4" #1' ]
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/network-config" 'list(d["network"]["wifis"]["wlan0"]["access-points"].values())[0]["password"]')" = "$pass" ]
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" '[f["content"] for f in d["write_files"] if f["path"] == "/etc/wake.conf"][0]')" = "$CARD" ]
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" 'len(d["user"]["ssh_authorized_keys"])')" = 1 ]
+}
+
+@test "the wake command, the setup and the firewall arrive as they are here" {
+	fill_all Home password1 GB Europe/London "$CARD" "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" ''
+	local pair
+	for pair in /usr/local/bin/wake=wake /usr/local/sbin/pi-setup=setup /etc/nftables.conf=nftables.conf; do
+		yaml_get "$BATS_TEST_TMPDIR/user-data" "[f['content'] for f in d['write_files'] if f['path'] == '${pair%=*}'][0]" \
+			| base64 -d | cmp - "$HERE/pi/${pair#*=}"
+	done
+}
+
+@test "the laptop's key can only run wake" {
+	fill_all Home password1 GB Europe/London "$CARD" "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" "$(pub_clean "$BATS_TEST_TMPDIR/b.pub")"
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" 'd["user"]["ssh_authorized_keys"][0]')" = "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" ]
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" 'd["user"]["ssh_authorized_keys"][1]')" = "restrict,command=\"/usr/local/bin/wake\" $(pub_clean "$BATS_TEST_TMPDIR/b.pub")" ]
+}
+
+@test "a name without a value stops the filling in" {
+	printf 'a: @NOBODY@\n' > "$BATS_TEST_TMPDIR/t"
+	run fill "$BATS_TEST_TMPDIR/t"
+	[ "$status" -ne 0 ]
+}
+
+@test "the templates in the repo hold no answers" {
+	run grep -E '^ *(timezone|content: @PC|ssh_authorized_keys|password|regulatory-domain|instance-id)' "$HERE"/pi/{user-data,network-config,meta-data} -h
+	[ "${#lines[@]}" -eq 6 ]
+	local l
+	for l in "${lines[@]}"; do [[ "$l" =~ :\ @[A-Z_]+@$ ]]; done
+}
+
+
+#    Card
+
+
+@test "a card Imager has set up already, or no card at all, is refused" {
+	local at="$BATS_TEST_TMPDIR/bootfs"
+	mkdir "$at"
+	run card_ok "$at"
+	[ "$status" -ne 0 ]
+	touch "$at"/{cmdline.txt,config.txt,user-data,network-config,meta-data}
+	card_ok "$at"
+	printf 'root=x ds=nocloud;i=y\n' > "$at/cmdline.txt"
+	run card_ok "$at"
+	[ "$status" -ne 0 ]
+}
+
+
+#    Wake
+
+
+	# Ai - loads the command without running it
+wake_py() {
+	python3 -B -c '
+import sys, types, ipaddress
+w = types.ModuleType("wake")
+exec(compile(open(sys.argv[1]).read(), "wake", "exec"), w.__dict__)
+sys.stdout.write(str(eval(sys.argv[2], {"w": w, "ipaddress": ipaddress, "arg": sys.argv[3:]})))' "$HERE/pi/wake" "$@"
+}
+
+@test "the magic packet is six ff bytes and the address sixteen times" {
+	local want
+	want="ffffffffffff$(printf "${CARD//:/}%.0s" {1..16})"
+	run wake_py 'w.packet(w.card(arg[0])).hex()' "$CARD"
+	[ "$output" = "$want" ]
+	[ "${#output}" -eq 204 ]
+}
+
+@test "wake refuses a wrong address" {
+	run ! wake_py 'w.card(arg[0])' "${CARD%:*}"
+}
+
+@test "a home network is asked whole, a very large one only nearby" {
+	local net=10.0.5.7
+	run wake_py 'len(w.neighbours(ipaddress.ip_interface(arg[0])))' "$net/24"
+	[ "$output" = 253 ]
+	run wake_py 'len(w.neighbours(ipaddress.ip_interface(arg[0])))' "$net/8"
+	[ "$output" = 253 ]
+}

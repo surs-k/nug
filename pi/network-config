@@ -1,0 +1,14 @@
+# The Pi's Wi-Fi. A template: scripts/pi.sh fills in the names between @
+# signs on the card, never here. The country sets which channels the radio may use.
+# optional: false makes the start wait for the network, which the setup needs.
+network:
+  version: 2
+  wifis:
+    renderer: NetworkManager
+    wlan0:
+      dhcp4: true
+      optional: false
+      regulatory-domain: @COUNTRY@
+      access-points:
+        @WIFI_NAME@:
+          password: @WIFI_PASSWORD@
