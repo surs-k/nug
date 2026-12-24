@@ -89,7 +89,6 @@ Singleton {
 		return l
 	}
 	// theme by theme, the one you wear first
-	function ordered() { const w = Settings.look.name; return list.filter(p => p.look === w).concat(list.filter(p => p.look !== w)) }
 	function next(way) {
 		if (!ready) { wish = way; refresh(); return }
 		const some = of(Settings.look.name), at = some.indexOf(now)

@@ -28,7 +28,6 @@
 	{ "id": "pin", "key": "pin", "say": "keeps a floating window above the others" },
 	{ "id": "odysseus", "run": "odysseus", "say": "starts the AI that runs on this computer", "needs": "odysseus" },
 	{ "id": "comfyui", "run": "comfyui", "say": "makes pictures with AI on this computer", "needs": "comfyui" },
-	{ "id": "symbols", "key": "symbols", "say": "finds arrows, signs and other symbols" },
 	{ "id": "restart", "run": "dream restart", "say": "starts the island again when it is stuck, windows stay" },
 	{ "id": "colour", "key": "colour", "say": "copies the colour of anything you point at" },
 	{ "id": "desktop", "run": "desktop", "say": "lists the desktops you can choose at the login", "needs": "desktop" },

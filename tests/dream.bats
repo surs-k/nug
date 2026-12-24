@@ -214,3 +214,24 @@ EOF
 	"$D/bin/dress"
 	[ "$first" != "$(grep '^background ' "$XDG_STATE_HOME/dream/kitty/look.conf")" ]
 }
+
+@test "a new theme gives the standing terminal a fresh start, but never closes an open one" {
+		# Ai - kitty shows letters as filled boxes after it reads its colours again
+		#      with no window open; restarting it with one open would close that
+	local b="$BATS_TEST_TMPDIR/bin"
+	printf '#!/bin/sh\ncase "$*" in *MainPID*) echo 42 ;; *) echo "$*" >> "%s/asked" ;; esac\n' "$BATS_TEST_TMPDIR" > "$b/systemctl"
+	printf '#!/bin/sh\ncat "%s/clients"\n' "$BATS_TEST_TMPDIR" > "$b/hyprctl"
+	chmod +x "$b/systemctl" "$b/hyprctl"
+	export HYPRLAND_INSTANCE_SIGNATURE=a_b_c
+	echo '[{"pid": 42}, {"pid": 7}]' > "$BATS_TEST_TMPDIR/clients"
+	"$D/bin/dress"
+	[ ! -e "$BATS_TEST_TMPDIR/asked" ]
+	echo '[{"pid": 7}]' > "$BATS_TEST_TMPDIR/clients"
+		# Ai - nothing changed, as after every login: nothing is asked
+	"$D/bin/dress"
+	[ ! -e "$BATS_TEST_TMPDIR/asked" ]
+	mine '{"look": {"name": "Soft pastel"}}'
+	"$D/bin/dress"
+		# Ai - killed, never stopped: a clean stop ends the shells of other kitties
+	grep -q 'kill --kill-whom=main --signal=KILL dream-terminal.service' "$BATS_TEST_TMPDIR/asked"
+}

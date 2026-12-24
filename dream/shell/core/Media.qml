@@ -20,7 +20,9 @@ Singleton {
 	readonly property bool there: now !== null && title !== ""
 	readonly property string title: now?.trackTitle ?? ""
 	readonly property string artist: now?.trackArtist ?? ""
-	readonly property string art: now?.trackArtUrl ?? ""
+	// only a picture that is already on this computer: a player may name any address on
+	// the web, and the desktop itself never goes online for one
+	readonly property string art: /^(file:|data:|image:|\/(?!\/))/.test(now?.trackArtUrl ?? "") ? now.trackArtUrl : ""
 	readonly property string app: now?.identity ?? ""
 
 	function flip() { if (now?.canTogglePlaying) now.togglePlaying() }

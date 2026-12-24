@@ -31,4 +31,6 @@ rule("mullvad", { class = "^(Mullvad Browser)$" }, { float = true, size = "1400 
 rule("kando", { class = "^(menu\\.kando\\.Kando)$", title = "^(Kando Menu)$" }, { no_blur = true, opaque = true, move = { 0, 0 }, size = { "100%", "100%" }, rounding = 0, border_size = 0, no_anim = true, float = true, pin = true })
 
 -- a film or a game that fills the screen keeps the computer awake
+-- another computer, streamed: its window is named after it, Moonlight's own is not
+rule("moonlight", { class = "^(com\\.moonlight_stream\\.Moonlight)$", title = ".+ - Moonlight$" }, { fullscreen = true })
 rule("awake", { class = ".*" }, { idle_inhibit = "fullscreen" })

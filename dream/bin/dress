@@ -124,6 +124,7 @@ if [[ ${DCONF_PROFILE:-} == dream || -n ${DREAM_STAGE:-} ]] && command -v gsetti
 	g font-name 'Adwaita Sans 11'
 	g document-font-name 'Adwaita Sans 11'
 	g monospace-font-name 'Adwaita Mono 11'
+	[[ -f /usr/share/icons/Bibata-Modern-Ice/index.theme ]] && g cursor-theme Bibata-Modern-Ice
 fi
 
 
@@ -176,6 +177,7 @@ scheme_file() {
 	# Ai - your own kitty settings stay as they are, only what must match the
 	#      look comes after them
 kitty="${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf"
+was=$(cat "$STATE"/kitty/{kitty,look}.conf 2> /dev/null)
 soft=$(mix "$base" "$text" 14)
 if [[ $dark == true ]]; then
 	bg=$(mix "$base" '#000000' 25)
@@ -203,5 +205,21 @@ EOF
 	printf 'active_tab_background %s\nactive_tab_foreground %s\ninactive_tab_background %s\ninactive_tab_foreground %s\n' "$soft" "$text" "$bg" "$(mix "$bg" "$text" 65)"
 } | put "$STATE/kitty/look.conf"
 	# Ai - USR1 makes kitty read its settings again, in every open window
-[[ -n ${DREAM_STAGE:-} ]] || pkill -USR1 -u "$UID" -x kitty
+	#      the standing one (dream-terminal.service) with no window open loses the
+	#      letters it had drawn when it does that, and shows them as filled boxes
+	#      from then on (kitty 0.51.1), so then it starts anew. Asked after the
+	#      signal, so a window closed just before counts as well
+	#      killed, not restarted: systemd starts it again by itself, and a clean
+	#      stop would end the shells of every other kitty as well, that is what
+	#      the service does at logout
+	#      nothing at all when no colour changed, so not after every login
+if [[ -z ${DREAM_STAGE:-} && $(cat "$STATE"/kitty/{kitty,look}.conf 2> /dev/null) != "$was" ]]; then
+	pkill -USR1 -u "$UID" -x kitty
+	if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+		stands=$(systemctl --user show -P MainPID dream-terminal.service 2> /dev/null)
+		if [[ ${stands:-0} != 0 ]] && hyprctl clients -j 2> /dev/null | jq -e --argjson p "$stands" 'all(.[]; .pid != $p)' > /dev/null; then
+			systemctl --user --no-block kill --kill-whom=main --signal=KILL dream-terminal.service
+		fi
+	fi
+fi
 exit 0

@@ -58,7 +58,8 @@ Singleton {
 	function ready() {
 		if (!busy || slurp.running || found === "" || (still && late.running && standing < Quickshell.screens.length)) return
 		late.stop()
-		slurp.exec(["sh", "-c", 'printf "%s\\n" "$1" | exec slurp -d -w 2 -F "$2" -b "$3" -c "$4" -s "$5" -B "$6"', "sh", found, Look.font, hex("#000000", 0.42), hex(Look.accent, 1), hex("#000000", 0), hex("#000000", 0)])
+		// not through a pipe: then the same key again would end the sh around it, and slurp stayed on top of everything
+		slurp.exec(["sh", "-c", 'exec slurp -d -w 2 -F "$2" -b "$3" -c "$4" -s "$5" -B "$6" << E\n$1\nE', "sh", found, Look.font, hex("#000000", 0.42), hex(Look.accent, 1), hex("#000000", 0), hex("#000000", 0)])
 		found = ""
 		hint.start()
 	}
@@ -172,7 +173,8 @@ Singleton {
 	function remove(file) { Quickshell.execDetached(["gio", "trash", "--", file]); Ui.tell("Word", { icon: "delete", text: "Moved to the trash" }) }
 
 	// ---- recording ---------------------------------------------------------------------------
-	// gpu-screen-recorder does it on the graphics card. It lives on its own, so a
+	// gpu-screen-recorder does it on the graphics card, and on the processor where the card
+	// cannot, as in a virtual machine: without being told so it stopped at once. It lives on its own, so a
 	// restart of the desktop does not end it; a note in the runtime folder says which one it is.
 	property bool recording: false
 	property date since                    // when it began
@@ -201,7 +203,7 @@ Singleton {
 		const box = at.match(/^(-?\d+),(-?\d+) (\d+)x(\d+)$/), file = films + "/" + name() + ".mp4", now = Date.now()
 		const what = box ? ["-w", "region", "-region", (box[3] & ~1) + "x" + (box[4] & ~1) + (box[1] < 0 ? "" : "+") + box[1] + (box[2] < 0 ? "" : "+") + box[2]] : ["-w", Ui.here().name]
 		Apps.run(["sh", "-c", 'mkdir -p "$1" "$2" && printf "%s\\n%s\\n%s\\n" "$$" "$3" "$4" > "$2/recording" && shift 4 && exec env --default-signal=INT gpu-screen-recorder "$@" > /dev/null 2>&1', "sh",
-			films, notes, file, String(now), ...what, "-f", "60", "-cursor", "yes", ...(own.sound === false ? [] : ["-a", "default_output"]), "-o", file], "recording")
+			films, notes, file, String(now), ...what, "-f", "60", "-cursor", "yes", "-fallback-cpu-encoding", "yes", ...(own.sound === false ? [] : ["-a", "default_output"]), "-o", file], "recording")
 		end()
 		asked = true
 		film = file
@@ -214,7 +216,10 @@ Singleton {
 		running: true
 		command: ["sh", "-c", `f=$1/recording; for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$f" ] && break; [ "$i" = 1 ] && [ "$2" = first ] && exit 1; sleep 0.1; done
 			{ read -r pid; read -r file; read -r at; } < "$f" || exit 1
-			case $(cat "/proc/$pid/comm" 2> /dev/null) in gpu-screen-reco*) ;; sh) sleep 0.2 ;; *) rm -f "$f"; exit 1 ;; esac
+			for i in 1 2 3 4 5 6 7 8 9 10 11; do      # sh and env run under this number first, for a moment
+				case $(cat "/proc/$pid/comm" 2> /dev/null) in gpu-screen-reco*) break ;; sh|env|perl|start) sleep 0.1 ;; *) i=11 ;; esac
+				[ "$i" = 11 ] && { rm -f "$f"; exit 1; }
+			done
 			printf '%s\n%s\n%s\n' "$pid" "$at" "$file"; tail --pid="$pid" -f /dev/null; kill -0 "$pid" 2> /dev/null || rm -f "$f"`, "sh", root.notes, root.asked ? "" : "first"]
 		stdout: SplitParser {
 			property var got: []

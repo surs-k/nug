@@ -50,7 +50,7 @@ pac quickshell qt6-svg qt6-imageformats \
 	uwsm hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent \
 	xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
 	grim slurp satty gpu-screen-recorder tesseract tesseract-data-eng \
-	cliphist wl-clipboard wl-clip-persist wtype jq gawk pacman-contrib brightnessctl libnotify \
+	cliphist wl-clipboard wl-clip-persist jq gawk pacman-contrib brightnessctl libnotify \
 	adw-gtk-theme breeze-icons kitty ffmpeg perl
 
 if with_hyde && [[ -n "${REBUILD_RUN:-}" ]]; then
@@ -58,6 +58,39 @@ if with_hyde && [[ -n "${REBUILD_RUN:-}" ]]; then
 	NEW="$( { cat "$RECORD" 2> /dev/null || true; comm -13 <(printf '%s\n' "$PKGS_BEFORE") <(pacman -Qq | sort); } | sed '/^$/d' | sort -u)"
 	$SUDO mkdir -p "${RECORD%/*}"
 	printf '%s\n' "$NEW" | sed '/^$/d' | $SUDO tee "$RECORD" > /dev/null
+fi
+
+
+
+#    Mouse pointer
+
+
+section "Mouse pointer"
+
+	# Ai - the one HyDE uses, from its maker's release, checked by its fingerprint
+	#      in the system's folder, so the login screen and Flatpaks find it as well
+	# shellcheck source=/dev/null
+source "$REPO/configs/versions.conf"
+POINTER=/usr/share/icons/Bibata-Modern-Ice
+
+pointer_fetch() {
+	local dir rc=0
+	dir="$(mktemp -d)"
+	curl -fsSL --proto '=https' --retry 2 --connect-timeout 15 --max-time 60 -o "$dir/p.tar.xz" \
+		"https://github.com/ful1e5/Bibata_Cursor/releases/download/v$BIBATA/Bibata-Modern-Ice.tar.xz" \
+		&& printf '%s  %s\n' "$BIBATA_SHA" "$dir/p.tar.xz" | sha256sum -c --quiet \
+		&& tar -C "$dir" --no-same-owner -xf "$dir/p.tar.xz" Bibata-Modern-Ice \
+		&& printf '%s\n' "$BIBATA" > "$dir/Bibata-Modern-Ice/version" \
+		&& $SUDO rm -rf "${POINTER:?}" \
+		&& $SUDO cp -r --no-preserve=ownership "$dir/Bibata-Modern-Ice" "$POINTER" || rc=1
+	rm -rf "${dir:?}"
+	return "$rc"
+}
+
+if [[ "$(cat "$POINTER/version" 2> /dev/null)" == "$BIBATA" ]]; then
+	note "already there"
+else
+	soft "fetch the pointer" pointer_fetch
 fi
 
 
@@ -221,7 +254,7 @@ else
 	$SUDO install -d -m 755 "$LOGIN" /etc/sddm.conf.d
 	$SUDO install -m 644 "$SRC"/login/* "$LOGIN/"
 	$SUDO install -m 644 "$SRC/wallpapers/$(jq -r '.["Glass night"].wallpaper' "$SRC/shell/looks.json")" "$LOGIN/wallpaper.jpg"
-	printf '[Theme]\nCurrent=dream\n' | $SUDO tee /etc/sddm.conf.d/30-rebuild-dream.conf > /dev/null
+	printf '[Theme]\nCurrent=dream\nCursorTheme=%s\nCursorSize=24\n' "$([[ -d "$POINTER" ]] && echo Bibata-Modern-Ice)" | $SUDO tee /etc/sddm.conf.d/30-rebuild-dream.conf > /dev/null
 	note "the login screen looks like Dream's lock screen"
 fi
 
@@ -245,6 +278,7 @@ with_hyde || check "the login screen"  sh -c "test -s '$LOGIN/Main.qml' && test 
 with_hyde && check "HyDE's entry is untouched" test -f /usr/share/wayland-sessions/hyprland.desktop
 check "its own environment"         test -f "$HOME/.config/uwsm/env-dream.d/10-dream.sh"
 check "its own settings list"       test -f /etc/dconf/profile/dream
+warn  "the mouse pointer"           test -f "$POINTER/cursors/left_ptr"
 check "icons as letters"            sh -c "fc-list | grep -q 'Material Symbols Rounded'"
 warn  "colours for other programs"  test -s "$HOME/.local/state/dream/xdg/kdeglobals"
 warn  "systemd knows the shell"     systemctl --user cat dream-shell.service

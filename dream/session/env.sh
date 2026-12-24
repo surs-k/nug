@@ -23,5 +23,8 @@ export QT_QPA_PLATFORMTHEME=gtk3
 unset QT_STYLE_OVERRIDE
 export XDG_CONFIG_DIRS="${XDG_STATE_HOME:-$HOME/.local/state}/dream/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 
+# the mouse pointer, the same in the desktop and in every program
+[ -f /usr/share/icons/Bibata-Modern-Ice/index.theme ] && export XCURSOR_THEME=Bibata-Modern-Ice XCURSOR_SIZE=24
+
 # the terminal: your own kitty settings first, then the colours of the look
 export KITTY_CONFIG_DIRECTORY="${XDG_STATE_HOME:-$HOME/.local/state}/dream/kitty"

@@ -1,6 +1,6 @@
 // What you type into the island, in the place of the time. There is no box to click
 // into: a letter is enough, and with the last letter gone the time is back.
-//   Typed { id: words; island: root.island; title: "Emoji"; onKey: e => … }
+//   Typed { id: words; island: root.island; title: "Clipboard"; onKey: e => … }
 // Keys that are no letters come in as key(event) first; accept those you use.
 
 import QtQuick

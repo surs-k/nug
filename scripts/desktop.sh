@@ -315,6 +315,8 @@ dream_files() {
 	$SUDO rm -f /usr/share/wayland-sessions/dream.desktop /etc/dconf/profile/dream /etc/sddm.conf.d/30-rebuild-dream.conf
 	$SUDO rm -rf /usr/share/sddm/themes/dream
 	for f in "$share/dream" "$HOME/.local/state/dream" "$share/themes/Dream-dark" "$share/themes/Dream-light"; do rm -rf "${f:?}"; done
+		# Ai - the pointer HyDE uses is the same one, so with HyDE it stays
+	with_hyde || [[ ! -f /usr/share/icons/Bibata-Modern-Ice/version ]] || $SUDO rm -rf /usr/share/icons/Bibata-Modern-Ice
 	rm -f "$share/color-schemes/Dream.colors" "$HOME/.config/uwsm/env-dream.d/10-dream.sh" "$HOME/.config/dconf/dream"
 	rm -f "$share"/systemd/user/dream-*.service
 	rm -rf "$share/systemd/user/app-opensnitch_ui@autostart.service.d"

@@ -221,7 +221,7 @@ Singleton {
 		note.glyph = by === "" ? "computer" : ""
 		note.title = title || text.split("\n")[0]
 		note.text = title ? text : text.split("\n").slice(1).join("\n")
-		note.picture = n.image !== "" && n.image !== "image://icon/" + note.icon ? n.image : by === "" && /^(\/|file:)/.test(n.appIcon) ? (n.appIcon.startsWith("/") ? "file://" : "") + n.appIcon : ""
+		note.picture = n.image !== "" && n.image !== "image://icon/" + note.icon && !(n.image.startsWith("image://icon/") && Quickshell.iconPath(n.image.slice(13), true) === "") ? n.image : by === "" && /^(\/|file:)/.test(n.appIcon) ? (n.appIcon.startsWith("/") ? "file://" : "") + n.appIcon : ""
 		note.part = n.hints.value !== undefined ? Math.max(0, Math.min(1, Number(n.hints.value) / 100)) : -1
 		note.first = n.actions.find(a => a.identifier === "default") ?? null
 		note.actions = n.actions.filter(a => a.identifier !== "default" && a.text !== "")

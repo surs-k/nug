@@ -135,17 +135,7 @@ label {
 	color = $(rgba "${l[1]}")
 	font_size = 88
 	font_family = Adwaita Sans Bold
-	position = 0, 150
-	halign = center
-	valign = center
-}
-label {
-	monitor =
-	text = cmd[update:60000] date '+%A, %-d %B'
-	color = $(rgba "${l[1]}" d0)
-	font_size = 16
-	font_family = Adwaita Sans
-	position = 0, 66
+	position = 0, 120
 	halign = center
 	valign = center
 }
@@ -237,8 +227,9 @@ clip() {
 	umask 077
 	mkdir -p "${book%/*}"
 		# Ai - what you copied stays when its program closes; without this it is
-		#      gone with the window it came from
-	if command -v wl-clip-persist > /dev/null; then wl-clip-persist --clipboard regular > /dev/null 2>&1 & fi
+		#      gone with the window it came from; a copy marked as a password is
+		#      left alone, or its manager could not clear it again
+	if command -v wl-clip-persist > /dev/null; then wl-clip-persist --clipboard regular --all-mime-type-regex '^(?!x-kde-passwordManagerHint).+' > /dev/null 2>&1 & fi
 	wl-paste --type text --watch cliphist -db-path "$book" -max-items 300 store &
 	wl-paste --type image --watch cliphist -db-path "$book" -max-items 300 store &
 	trap 'kill $(jobs -p) 2> /dev/null' EXIT

@@ -1,7 +1,7 @@
 // The launcher. The programs you use most come first; type, and it finds anything:
 // programs, open windows, things to do, settings, sums, a timer, files and the web.
-// Its other pages: what you copied, emoji, symbols, and your files.
-//   open Launcher   Launcher.clipboard   Launcher.emoji   Launcher.symbols   Launcher.files
+// Its other pages: what you copied, and your files.
+//   open Launcher   Launcher.clipboard   Launcher.files
 
 import QtQuick
 import Quickshell.Widgets
@@ -13,18 +13,17 @@ Item {
 	id: root
 	required property var island
 	readonly property bool time: words.text === "" && words.title === ""
-	readonly property var titles: ({ clipboard: ["Clipboard", "content_paste"], emoji: ["Emoji", "mood"], symbols: ["Symbols", "emoji_symbols"], files: ["Files", "search"] })
+	readonly property var titles: ({ clipboard: ["Clipboard", "content_paste"], files: ["Files", "search"] })
 
 	property string kind: ""               // "" is programs; the pages above have their names
 	property string from: ""               // where Escape goes back to, when you came here from the programs
 	property var about: null               // the program whose extra actions are shown
-	readonly property bool signs: kind === "emoji" || kind === "symbols"
 	readonly property bool pictured: kind === "" && Settings.launcher.picture && Look.wallpaper !== "" && island.modelData.width >= 700
 	readonly property int rows: Math.max(4, Math.min(Settings.launcher.rows, Math.floor((island.tallest - begin - 44) / list.tall)))
 	readonly property int begin: island.restTall + 4
 
 	implicitWidth: 2 * Look.pad + (kind === "" ? Math.round(400 * Math.max(1, Look.k)) + (pictured ? 212 : 0) : 560)
-	implicitHeight: begin + (signs ? grid.implicitHeight : list.implicitHeight) + Look.pad
+	implicitHeight: begin + list.implicitHeight + Look.pad
 
 	// ---- which page ------------------------------------------------------------
 	Component.onCompleted: { turn(Ui.page); early() }
@@ -52,7 +51,7 @@ Item {
 	property int at: 0                     // the line of that program, to come back to
 
 	// ---- what is in the list -----------------------------------------------------
-	readonly property var items: about ? actions(about) : kind === "clipboard" ? clips(words.text) : kind === "files" ? files(FileFind.list) : signs ? []
+	readonly property var items: about ? actions(about) : kind === "clipboard" ? clips(words.text) : kind === "files" ? files(FileFind.list)
 		: words.text.trim() === "" ? Apps.usual.map(a => ({ name: a.name, icon: a.icon || "none", app: a, run: () => { Ui.close(); Apps.start(a) } })) : Finder.find(words.text, rows)
 
 	function actions(app) {
@@ -77,7 +76,7 @@ Item {
 	function files(found) {
 		return found.map(f => ({ name: f.name, sub: f.folder, about: FileFind.day(f.when), glyph: f.glyph, picture: f.picture ? f.path : "", file: f, run: () => FileFind.open(f) }))
 	}
-	readonly property string empty: about || signs || items.length ? "" : kind === "clipboard" ? Clips.problem || (words.text !== "" ? "Nothing you copied has these words" : Clips.asked ? "Nothing copied yet" : "")
+	readonly property string empty: about || items.length ? "" : kind === "clipboard" ? Clips.problem || (words.text !== "" ? "Nothing you copied has these words" : Clips.asked ? "Nothing copied yet" : "")
 		: kind === "files" ? (FileFind.busy ? "" : words.text !== "" ? "No file by that name" : "No files yet") : ""
 
 	// small pictures for the lines you see
@@ -90,20 +89,18 @@ Item {
 	function pick(i) { if (!i) return; const again = sure; i.run(); if (again || !i.asks) sure = false }
 	function key(e) {
 		const n = words.text === "", ctrl = e.modifiers & Qt.ControlModifier
-		const l = signs ? grid : list
-		if (e.key === Qt.Key_Down) l.move(signs ? 10 : 1)
-		else if (e.key === Qt.Key_Up) l.move(signs ? -10 : -1)
-		else if (e.key === Qt.Key_Tab) l.move(1)
-		else if (e.key === Qt.Key_Backtab) l.move(-1)
-		else if (e.key === Qt.Key_PageDown) l.flip(1)
-		else if (e.key === Qt.Key_PageUp) l.flip(-1)
-		else if (e.key === Qt.Key_Left && (n || signs)) { if (signs) l.move(-1); else l.flip(-1) }
-		else if (e.key === Qt.Key_Right && (n || signs)) { if (signs) l.move(1); else l.flip(1) }
-		else if (e.key === Qt.Key_Home && n) l.go(0)
-		else if (e.key === Qt.Key_End && n) l.go(1e6)
+		if (e.key === Qt.Key_Down) list.move(1)
+		else if (e.key === Qt.Key_Up) list.move(-1)
+		else if (e.key === Qt.Key_Tab) list.move(1)
+		else if (e.key === Qt.Key_Backtab) list.move(-1)
+		else if (e.key === Qt.Key_PageDown) list.flip(1)
+		else if (e.key === Qt.Key_PageUp) list.flip(-1)
+		else if (e.key === Qt.Key_Left && n) list.flip(-1)
+		else if (e.key === Qt.Key_Right && n) list.flip(1)
+		else if (e.key === Qt.Key_Home && n) list.go(0)
+		else if (e.key === Qt.Key_End && n) list.go(1e6)
 		else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-			if (signs) { if (grid.chosen) Glyphs.put(kind, grid.chosen[0]) }
-			else if (kind === "files" && FileFind.busy) hurry = true
+			if (kind === "files" && FileFind.busy) hurry = true
 			else if (ctrl && list.chosen?.file) FileFind.folder(list.chosen.file)
 			else pick(list.chosen)
 		}
@@ -143,7 +140,6 @@ Item {
 	}
 	Pages {
 		id: list
-		visible: !root.signs
 		x: root.width - Look.pad - width
 		y: root.begin
 		width: root.implicitWidth - 2 * Look.pad - (root.pictured ? 212 : 0)
@@ -156,19 +152,6 @@ Item {
 		items: root.items
 		onPicked: i => root.pick(i)
 		onAsked: i => root.ask(i)
-	}
-	Loader {
-		id: grid
-		readonly property var chosen: item?.chosen ?? null
-		function move(n) { item?.move(n) }
-		function flip(n) { item?.flip(n) }
-		function go(n) { item?.go(n) }
-		active: root.signs
-		visible: active
-		x: Look.pad
-		y: root.begin
-		width: parent.width - 2 * Look.pad
-		sourceComponent: GlyphGrid { kind: root.kind; text: words.text; onPicked: s => Glyphs.put(root.kind, s) }
 	}
 	Column {
 		visible: root.empty !== ""

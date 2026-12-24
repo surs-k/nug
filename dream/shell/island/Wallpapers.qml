@@ -1,6 +1,6 @@
-// The wallpapers, and nothing else: those of the theme you wear first, then the others,
-// theme by theme. One of another theme brings its colours with it. Search, and the way
-// to add a picture, wait behind the magnifier. How it works is in parts/Browse.qml.
+// The wallpapers of the theme you wear, and nothing else; the other themes are in Looks.
+// A new picture that fits another theme takes you there with it. Search, and the way to
+// add a picture, wait behind the magnifier. How it works is in parts/Browse.qml.
 
 import QtQuick
 import qs.core
@@ -13,28 +13,25 @@ Browse {
 	wide: upright ? 252 : 400
 	tall: upright ? 448 : 250
 
-	property bool same: false              // your colours stay, whatever the picture
+	property string look: Settings.look.name          // the theme whose pictures these are
 	property var order: []                 // stays as it was when you came, so nothing moves away under you
 	all: order.map(k => Papers.list.find(p => p.path === k)).filter(p => p)
 	key: p => p.path
 	title: p => p.name
-	group: p => p.look || p.at
+	group: p => ""
 	start: Papers.now?.path ?? ""
-	words: p => p.name + " " + p.look + " " + (Papers.told[p.small] ?? "")
-	wearing: p => Papers.hung(p, same, was)
+	words: p => p.name + " " + (Papers.told[p.small] ?? "")
+	wearing: p => Papers.hung(p, p.look !== look, was)
 	empty: "No picture like that"
 
 	Component.onCompleted: { sort(); Papers.refresh() }
 	function sort() {
-		const now = Papers.ordered().map(p => p.path), here = order.filter(k => now.includes(k))
+		// one from another theme only when you had hung it yourself, or it would be gone from the wall
+		const its = Papers.of(look).map(p => p.path)
+		const now = Papers.now && !its.includes(Papers.now.path) ? its.concat([Papers.now.path]) : its, here = order.filter(k => now.includes(k))
 		if (!order.length) { order = now; return }
-		// a new one goes to those of its theme, the others keep their place
-		const out = [...here], find = k => Papers.list.find(p => p.path === k)
-		for (const k of now) if (!out.includes(k)) {
-			let at = -1
-			for (let i = 0; i < out.length; i++) if (group(find(out[i])) === group(find(k))) at = i
-			if (at < 0) out.push(k); else out.splice(at + 1, 0, k)
-		}
+		// a new one goes to the end, the others keep their place
+		const out = here.concat(now.filter(k => !here.includes(k)))
 		if (JSON.stringify(out) !== JSON.stringify(order)) order = out
 	}
 	Connections { target: Papers; function onListChanged() { root.sort() } }
@@ -46,9 +43,7 @@ Browse {
 
 	// ---- what can be done with one -----------------------------------------------------------
 	choices: p => {
-		const out = [], worn = was.name ?? Settings.original("look.name")
-		if (same) out.push({ icon: "palette", text: "Use its own colours", does: () => { root.same = false; root.show() } })
-		else if (p.look !== worn && Look.looks[p.look]) out.push({ icon: "palette", text: "Keep my colours", does: () => { root.same = true; root.show() } })
+		const out = []
 		out.push({ icon: "drive_file_move", text: p.own ? "Move to another theme" : "Add to another theme", more: () => Hues.themes.filter(t => t.name !== p.look).map(t => ({ text: t.name, colours: [t.base, t.accent], does: () => root.shift(p, t.name) })) })
 		if (p.own) {
 			out.push({ icon: "edit", text: "Rename", ask: { text: p.name, does: t => { root.settle(); Papers.rename(p, t, q => { if (q) root.turnTo(q.path) }) } } })
@@ -68,7 +63,7 @@ Browse {
 		if (next) turnTo(key(next))
 		Papers.remove(p)
 	}
-	function told(p, words) { chosen = p.path; sort(); fill(); soonShow(); say(words) }
+	function told(p, words) { if (p.look) look = p.look; chosen = p.path; sort(); fill(); soonShow(); say(words) }
 	function soonShow() { turnTo(chosen) }
 	function say(words) { note = words; hush.restart() }
 	Timer { id: hush; interval: 5000; onTriggered: root.note = "" }

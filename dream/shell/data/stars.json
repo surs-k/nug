@@ -35,7 +35,7 @@
 		},
 		{
 			"id": "gemini", "name": "Gemini", "as": "two people", "turn": 62, "size": 236,
-			"opens": "Signal", "do": "run signal-desktop", "needs": "/usr/bin/signal-desktop",
+			"opens": "Vesktop", "do": "run flatpak run dev.vencord.Vesktop", "needs": "/var/lib/flatpak/exports/bin/dev.vencord.Vesktop",
 			"stars": [[2891, 113.65, 31.888, 1.98, 0.03], [2697, 107.785, 30.245, 4.41, 1.26], [2473, 100.983, 25.131, 2.98, 1.4], [2286, 95.74, 22.514, 2.88, 1.64], [2990, 116.329, 28.026, 1.14, 1.0], [2905, 113.98, 26.896, 4.06, 1.54], [2777, 110.031, 21.982, 3.53, 0.34], [2650, 106.027, 20.57, 3.79, 0.79], [2421, 99.428, 16.399, 1.93, 0.0]],
 			"links": [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7], [7, 8], [1, 5]]
 		},

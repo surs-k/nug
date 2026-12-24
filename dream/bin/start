@@ -97,6 +97,11 @@ system 'busctl', '--user', '--quiet', 'call', 'org.freedesktop.systemd1', '/org/
 	'org.freedesktop.systemd1.Manager', 'StartTransientUnit', 'ssa(sv)a(sa(sv))', $unit, 'fail', 3,
 	'PIDs', 'au', 1, $pid, 'Slice', 's', 'app-graphical.slice', 'CollectMode', 's', 'inactive-or-failed', 0;
 
+	# Ai - a program that ends while this still waits has to be gone at once: as long as
+	#      it is only half gone, a recording that was stopped looked as if it ran on
+$SIG{CHLD} = 'IGNORE';
+waitpid $pid, 1;
+
 	# Ai - over before systemd knew of it: then nobody else clears the place away
 	#      one that is in use can't be removed
 sleep 1;

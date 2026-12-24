@@ -3,6 +3,8 @@ Description=Dream: a terminal that stands ready, so new windows open at once
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+# it starts anew with every new theme (bin/dress), also when you try many in a row
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=%h/.local/share/dream/bin/dream terminal

@@ -1,5 +1,7 @@
-// A list in pages. One line is chosen: the wheel, the arrow keys and the pointer
-// move it, and after the last line comes the next page. The dots are the pages.
+// A list in pages. One line is chosen: the wheel and the arrow keys move it, and after
+// the last line comes the next page. The pointer chooses nothing by lying there, it only
+// clicks: a hand on the mouse would pull the line away while you scroll. The dots are
+// the pages.
 
 import QtQuick
 import qs.core
@@ -69,13 +71,9 @@ Item {
 			hoverEnabled: true
 			cursorShape: under(mouseY) ? Qt.PointingHandCursor : Qt.ArrowCursor
 			acceptedButtons: Qt.LeftButton | Qt.RightButton
-			property point last: Qt.point(-1, -1)
 			property int turned: 0
 			function at(y) { return root.page * root.rows + Math.max(0, Math.min(root.rows - 1, Math.floor(y / root.tall))) }
 			function under(y) { return root.items[at(y)] ?? null }
-			// only a pointer that really moves chooses, not a list that moves under it
-			onEntered: last = mapToItem(null, mouseX, mouseY)
-			onPositionChanged: e => { const p = mapToItem(null, e.x, e.y); if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) < 2) return; last = p; if (under(e.y)) root.index = at(e.y) }
 			onClicked: e => { const i = under(e.y); if (!i) return; root.index = at(e.y); if (e.button === Qt.RightButton) root.asked(i); else root.picked(i) }
 			onWheel: e => { turned += e.angleDelta.y || e.angleDelta.x; const n = Math.trunc(turned / 120); if (n) { turned -= n * 120; root.move(-n) } }
 		}
