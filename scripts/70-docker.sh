@@ -780,7 +780,7 @@ case "\$CMD" in
 		fi
 		;;
 	password)
-		grep -m1 'Temporary password' < <(sudo journalctl _UID="\$(id -u $SVC)" --no-pager -o cat 2> /dev/null) \\
+		grep -am1 'Temporary password' < <(sudo journalctl _UID="\$(id -u $SVC)" --no-pager -o cat 2> /dev/null) \\
 			|| echo "no first password found; it shows once, at Odysseus's very first start"
 		;;
 	*)

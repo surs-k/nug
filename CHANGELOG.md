@@ -70,6 +70,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- `odysseus password` could say "binary file matches" in place of the password.
+- Arch's weekly refresh of pacman's keys was refused when nobody answered OpenSnitch's question, and with old keys updates get refused one day. It has a rule now, for root's copy of that program only.
 - A fresh clone failed five of the Dream desktop's tests, because its three commands were not marked as programs in git.
 - The tests for which drive may be erased counted only their last line; every line counts now.
 - A changed OpenSnitch rule was deleted by OpenSnitch the moment it was replaced, so a rerun could stop or lose the rule. Rules are now written over in place.

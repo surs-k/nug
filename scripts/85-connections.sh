@@ -82,6 +82,12 @@ os_allow rebuild-network "Network: NetworkManager checks the connection works" \
 	"$(op_path /usr/bin/NetworkManager)"
 os_allow rebuild-updates "System updates: pacman fetches packages" \
 	"$(op_path /usr/bin/pacman)"
+	# Ai - Arch refreshes pacman's keys once a week, by itself, with GnuPG's
+	#      dirmngr; a question then has nobody to answer it, and with old keys
+	#      updates get refused one day (found in the VM, 23 December 2026)
+	#      only root's, the one pacman's keys belong to: yours still asks
+os_allow rebuild-keys "Update keys: refreshes the keys pacman checks packages with" \
+	"$(op_both "$(op_path /usr/bin/dirmngr)" "$(op_user 0)")"
 os_allow rebuild-aur "AUR: yay looks up AUR packages" \
 	"$(op_path /usr/bin/yay)"
 os_allow rebuild-aur-downloads "AUR downloads: git and curl, only when yay started them" \
@@ -91,9 +97,9 @@ os_allow rebuild-flatpak "Flatpak: installs and updates Flatpak apps" \
 os_allow rebuild-vpn "VPN: Mullvad reaches its servers" \
 	"$(op_path /usr/bin/mullvad-daemon)"
 
-OSHELPERS=(rebuild-name-lookups rebuild-clock rebuild-network rebuild-updates
+OSHELPERS=(rebuild-name-lookups rebuild-clock rebuild-network rebuild-updates rebuild-keys
 	rebuild-aur rebuild-aur-downloads rebuild-flatpak rebuild-vpn)
-note "the system's own helpers go online without asking: name lookups, clock, network, updates, AUR, Flatpak, VPN"
+note "the system's own helpers go online without asking: name lookups, clock, network, updates and their keys, AUR, Flatpak, VPN"
 
 	# Ai - nobody is there to answer for Tailscale when you reach in from
 	#      away, and a no lasts until the next restart, so it may always go
