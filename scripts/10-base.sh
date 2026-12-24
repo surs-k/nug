@@ -312,7 +312,7 @@ while IFS= read -r f; do
 			# Ai - given once, a later one never reaches the machine
 		configs/zshrc)                                continue ;;
 		configs/*)                                    st=60-uprefs ;;
-		scripts/stack.sh|stacks/*)                    st=70-docker ;;
+		scripts/stack.sh|scripts/comfyui*.sh|stacks/*)                    st=70-docker ;;
 		scripts/remote.sh)                            st=80-remote ;;
 		scripts/[1-9][0-9]-*.sh)                      st="${f#scripts/}"; st="${st%.sh}" ;;
 		*) continue ;;

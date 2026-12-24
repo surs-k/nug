@@ -143,6 +143,14 @@ else
 	done
 fi
 
+if id -u comfyui &> /dev/null; then
+	os_allow_comfyui
+	OSHELPERS+=(rebuild-comfyui)
+	note "ComfyUI goes online without asking, under its own account"
+else
+	$SUDO rm -f "$OSRULES/rebuild-comfyui.json"
+fi
+
 	# Ai - the laptop streams from the PC with Moonlight, and its first try
 	#      would come to a question; left unanswered that is a no, and a no
 	#      lasts until the next restart, so the laptop could not reach the PC

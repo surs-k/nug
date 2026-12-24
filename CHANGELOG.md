@@ -9,6 +9,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- ComfyUI under an account of its own, `comfyui`, by its own installer, comfy-cli, instead of Docker. It opens with `comfyui`, from the launcher, or with Super+Shift+C; LibreWolf opens once it is ready, and Ctrl+C in its window, or closing it, stops it. Custom nodes reach ComfyUI's own files and nothing of yours. Models, input, output and workflows are in `/home/ai/comfyui`, yours to use like any folder. Proven in the test VM on the processor, not yet on an NVIDIA card.
+- ComfyUI keeps itself up to date: when you open it and its last update is over a week old, the version you have is set aside and it updates first; if the new one will not install or start, the old one comes back by itself. ComfyUI: previous version in the launcher goes back later. Nothing runs at night.
 - `backup`: your copies in one command. `backup` says how old each one is, `backup now` makes one, also as Back up now in the launcher and without the admin password, `backup check` compares 20 files, and `backup drive` sets up a USB drive that renews itself: plug it in, wait for the message, unplug it. That drive is locked, opens on any Linux computer with its passphrase, keeps 4 weeks and 6 months, and is asked for after 30 days.
 - The nightly copy takes the whole system disk too, and the services' data. One system point stays on the SSD, which the next copy builds on.
 - A copy that does not finish says so: a message in your session, once, also the next morning, and a line in the health check and the report. In October 2026, 21 nights in a row ended half done and nothing told you.
@@ -37,6 +39,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- Choosing ComfyUI no longer brings in Docker; only Portainer, Invidious and Jellyfin need it. Its Docker stack is gone; an old container of it is taken away, its files stay.
 - btrbk's list is written fresh by every run of `50-bkp-net`; it was written once and never again. The newest copy is always kept on the backup drive: a second copy on the same day was made on the data disk only and never sent.
 - Pika Backup is no longer installed: btrbk makes the copies, and the report reads those. A Pika you have stays.
 - Bluetooth is on, your call, 23 December; a device still gets in only after you pair it, and the machine stays hidden from others. The report no longer calls a running Bluetooth a finding, only a machine that shows itself to others.
@@ -64,6 +67,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A changed OpenSnitch rule was deleted by OpenSnitch the moment it was replaced, so a rerun could stop or lose the rule. Rules are now written over in place.
 - A second run of `rebuild` called a working search broken: OpenSnitch asked about the look at this machine itself, and about systemd's helper that hands a visit on to search. Both have a rule now, the first only while the run lasts.
 - Bluetooth comes on once on machines installed before 23 December too.
 - A copy stopped half way is cleared before the next one.

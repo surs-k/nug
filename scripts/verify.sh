@@ -598,6 +598,18 @@ if [[ -x /usr/local/bin/odysseus ]]; then
 	fi
 fi
 
+	# Ai - ComfyUI has no doorbell, it runs while its window is open; while it
+	#      does, only this PC may reach it
+if [[ -x /usr/local/bin/comfyui ]]; then
+	if [[ ! -e /var/lib/comfyui/updated || "$(systemctl show -P User comfyui.service 2>/dev/null)" != comfyui ]]; then
+		line bad "ComfyUI is only half installed" "typing comfyui will fail" "rebuild --only 70-docker"
+	elif [[ -n "$(ss -Hltn 'sport = :8188' 2>/dev/null | awk '$4 != "127.0.0.1:8188"')" ]]; then
+		line bad "Something on port 8188 can be reached from outside this PC" "ComfyUI should answer this PC only" "ss -ltnp 'sport = :8188'"
+	else
+		line ok "ComfyUI is installed under its own account, and runs while its window is open" "" "systemctl status comfyui"
+	fi
+fi
+
 if have docker && (( ROOT_OK )) && systemctl is-active --quiet docker 2>/dev/null; then
 	WIDE="$(root timeout 10 docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '0\.0\.0\.0:|\[::\]:' | awk '{print $1}' | tr '\n' ' ')"
 	TOTAL="$(root timeout 10 docker ps -q 2>/dev/null | wc -l)"

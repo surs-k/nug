@@ -308,6 +308,14 @@ fi
 
 od_wanted() { contains "${WANT_STACKS:-searxng}" odysseus || contains "${WANT_STACKS:-}" all; }
 
+	# Ai - ComfyUI needs the card, so its key does too; 70-docker comes later
+	#      than this stage, so its launcher entry only counts on a rerun, for
+	#      the test VM without a card
+cu_wanted() {
+	contains "${WANT_STACKS:-}" comfyui || contains "${WANT_STACKS:-}" all || return 1
+	[[ "${HAS_NVIDIA:-no}" == yes || -f /usr/share/applications/rebuild-comfyui.desktop ]]
+}
+
 if with_hyde; then
 
 	## Backup
@@ -486,15 +494,24 @@ LUAEOF
 		# Ai - Super+O opens Odysseus's window, the same as its launcher entry
 		#      (70-docker), only when Odysseus is one of the services; HyDE leaves
 		#      Super+O free (your call 15 December)
-	if od_wanted; then
-		cat >> "$LUA" << 'LUAEOF'
--- rebuild ai start
-
+		#      Super+Shift+C does the same for ComfyUI, free in HyDE too
+	if od_wanted || cu_wanted; then
+		printf -- '-- rebuild ai start\n\n' >> "$LUA"
+		if od_wanted; then
+			cat >> "$LUA" << 'LUAEOF'
 -- Super+O: Odysseus in a window of its own; Ctrl+C there empties the graphics card
 hl.bind("SUPER + O", hl.dsp.exec_cmd("gtk-launch rebuild-odysseus"), { description = "[Rebuild] odysseus" })
 
--- rebuild ai end
 LUAEOF
+		fi
+		if cu_wanted; then
+			cat >> "$LUA" << 'LUAEOF'
+-- Super+Shift+C: ComfyUI in a window of its own; Ctrl+C there stops it
+hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("gtk-launch rebuild-comfyui"), { description = "[Rebuild] comfyui" })
+
+LUAEOF
+		fi
+		printf -- '-- rebuild ai end\n' >> "$LUA"
 	fi
 
 
@@ -1125,8 +1142,14 @@ if with_hyde; then
 	check "zoom block"         grep -q 'rebuild zoom end' "$LUA"
 	check "zoom once"          sh -c "test \"\$(grep -c 'rebuild zoom start' '$LUA')\" = 1"
 	if od_wanted; then
-		check "odysseus key"       grep -q 'rebuild ai end' "$LUA"
-		check "odysseus key once"  sh -c "test \"\$(grep -c 'rebuild ai start' '$LUA')\" = 1"
+		check "odysseus key"       grep -q 'gtk-launch rebuild-odysseus' "$LUA"
+	fi
+	if cu_wanted; then
+		check "comfyui key"        grep -q 'gtk-launch rebuild-comfyui' "$LUA"
+	fi
+	if od_wanted || cu_wanted; then
+		check "ai block"           grep -q 'rebuild ai end' "$LUA"
+		check "ai block once"      sh -c "test \"\$(grep -c 'rebuild ai start' '$LUA')\" = 1"
 	fi
 	check "kando only on use"  grep -q 'exec_cmd("screen-zoom menu")' "$LUA"
 	if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then

@@ -1213,7 +1213,16 @@ os_rule() {   # allow or deny, rule name, what it is in plain words, what it mat
 	if ! $SUDO cmp -s "$tmp" "$OSRULES/$name.json"; then
 		[[ -n "$OS_LAST" ]] || OS_FROM="$($SUDO stat -c %s "$OSLOG" 2> /dev/null || echo 0)"
 		OS_LAST="$name"
-		$SUDO install -D -m "$mode" -o root -g root "$tmp" "$OSRULES/$name.json"
+			# Ai - a rule that is there is written over in place: install takes
+			#      the old file away first, and OpenSnitch, seeing it go,
+			#      deletes whatever has that name, the new one too (loader.go,
+			#      deleteRule in 1.7.2; seen in the VM, 23 December 2026)
+		if $SUDO test -f "$OSRULES/$name.json"; then
+			$SUDO cp --no-preserve=all "$tmp" "$OSRULES/$name.json"
+			$SUDO chmod "$mode" "$OSRULES/$name.json"
+		else
+			$SUDO install -D -m "$mode" -o root -g root "$tmp" "$OSRULES/$name.json"
+		fi
 	fi
 	rm -f "$tmp"
 }
@@ -1245,6 +1254,17 @@ os_settle() {
 
 os_allow_tailnet() {
 	os_allow rebuild-tailnet "Tailscale: reaches your own devices" "$(op_path /usr/bin/tailscaled)"
+}
+
+	# Ai - ComfyUI fetches itself, its nodes and models with several programs,
+	#      Python, git and curl, so the rule holds to its account, which runs
+	#      nothing else, to https, and to 8188, ComfyUI's own page, which
+	#      70-docker looks at: the watcher asks about 127.0.0.1 too
+	#      from your account the same programs still ask; 70-docker needs it
+	#      before its first download
+os_allow_comfyui() {
+	os_allow rebuild-comfyui "ComfyUI: fetches itself, its nodes and models, only as comfyui and only over https" \
+		"$(op_both "$(op_user "$(id -u comfyui)")" "$(op_ports '^(443|8188)$')")"
 }
 
 	# Ai - does the boot menu start on its own, and does its seal match

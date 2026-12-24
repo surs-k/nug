@@ -41,9 +41,9 @@ note "services: ${WANT:-none}"
 
 	# Ai - Docker runs as root, so it is only the fallback now, your call
 	#      10 December: it comes in only for a service that has no rootless
-	#      setup yet; search has one
+	#      setup yet; search, Odysseus and ComfyUI have one
 NEED_DOCKER=no
-for s in portainer invidious comfyui jellyfin; do
+for s in portainer invidious jellyfin; do
 	contains "$WANT" "$s" && NEED_DOCKER=yes
 done
 
@@ -829,6 +829,332 @@ fi
 
 
 
+#    ComfyUI
+
+
+	# Ai - ComfyUI, which makes pictures, by its own installer, comfy-cli,
+	#      instead of a stranger's Docker image, your calls 15 December
+	#      it runs under an account of its own, comfyui, apart from search and
+	#      Odysseus too: custom nodes are code from strangers, and there they
+	#      reach ComfyUI's own files and nothing of yours
+	#      nothing runs at night: when you open it and its last update is over
+	#      a week old, it updates first, and goes back by itself if the new
+	#      version won't start; how is in scripts/comfyui-run.sh
+	#      without an NVIDIA card it is left out; COMFY_CPU=1 in front of the
+	#      stage puts it on the processor, for the test VM only
+
+CU=comfyui
+CU_HOME=/var/lib/comfyui
+CU_SHARE=/home/ai/comfyui
+CU_RUN=/usr/local/libexec/rebuild-comfyui
+CU_UNIT=/etc/systemd/system/comfyui.service
+CU_BACK=/etc/systemd/system/comfyui-previous.service
+CU_POLKIT=/etc/polkit-1/rules.d/50-rebuild-comfyui.rules
+CU_ENTRY=/usr/share/applications/rebuild-comfyui.desktop
+CU_URL=http://127.0.0.1:8188
+
+CU_HERE=no
+if contains "$WANT" "comfyui"; then
+	if [[ "${HAS_NVIDIA:-no}" == yes || "${COMFY_CPU:-0}" == 1 ]]; then
+		CU_HERE=yes
+	else
+		section "ComfyUI"
+		note "skipping comfyui, it needs an NVIDIA card and this machine has none"
+	fi
+fi
+
+as_cu() { $SUDO runuser -u "$CU" -- env -C / HOME="$CU_HOME" "$@"; }
+
+	# Ai - opened for a moment and stopped again, unless you have it open
+	#      the update waits for you: tried, touched now, puts it off a day
+	#      whether its page answers is looked at too, but only said: a curl
+	#      question you left unanswered in the watcher refuses that look until
+	#      the next restart, and nothing is wrong with ComfyUI then
+cu_opens() {
+	local rc=0 mine=no
+	if ! systemctl is-active --quiet comfyui.service; then
+		mine=yes
+		as_cu touch "$CU_HOME/tried"
+		$SUDO systemctl start comfyui.service || return 1
+	fi
+	[[ "$(ss -Hltn 'sport = :8188' | awk '{print $4}')" == 127.0.0.1:8188 ]] || rc=1
+	as_cu curl -fsS -o /dev/null --max-time 10 "$CU_URL/system_stats" && CU_SAID=yes
+	[[ "$mine" == no ]] || $SUDO systemctl stop comfyui.service
+	return "$rc"
+}
+CU_SAID=no
+cu_fenced()   { [[ "$(systemctl show -P ProtectHome,ProtectSystem,NoNewPrivileges comfyui.service | sort | tr '\n' ' ')" == "strict tmpfs yes " ]]; }
+	# Ai - asked as each account, in the folder the other one writes in
+cu_shared()   { as_cu test -w "$CU_SHARE/output" && test -w "$CU_SHARE/output" && test -w "$CU_SHARE/models"; }
+cu_no_home()  { ! as_cu test -r "$HOME" && ! as_cu test -x "$HOME"; }
+
+if [[ "$CU_HERE" == yes ]]; then
+	section "ComfyUI"
+
+
+## Account
+
+		# Ai - uv brings the Python that comfy-cli and ComfyUI run on, acl lets
+		#      two accounts share a folder, jq reads comfy-cli's answers
+	pac uv git acl jq
+
+	if id -u "$CU" &> /dev/null; then
+		note "the $CU account already exists"
+	else
+		run "make the $CU account" $SUDO useradd --system --no-create-home \
+			--home-dir "$CU_HOME" --shell /usr/bin/nologin --comment "ComfyUI" "$CU"
+	fi
+
+		# Ai - 10 GB that changes weekly lives in a subvolume of its own, which
+		#      keeps it out of the system's rewind points
+	if [[ ! -e "$CU_HOME" ]]; then
+		if [[ "$(stat -f -c %T /var/lib)" == btrfs ]]; then
+			run "keep ComfyUI out of rewind points" $SUDO btrfs subvolume create "$CU_HOME"
+		else
+			$SUDO mkdir "$CU_HOME"
+		fi
+	fi
+	$SUDO chown "$CU:$CU" "$CU_HOME"
+	$SUDO chmod 755 "$CU_HOME"
+
+
+## Folders
+
+		# Ai - models, input, output and user, which holds your workflows, are
+		#      yours, and ComfyUI's account may read and write in them: an ACL
+		#      names both accounts, also for every file either one adds later,
+		#      so you need no group and no new login
+		#      what the Docker ComfyUI kept in basedir is used where it is
+	$SUDO install -d -o "$USERNAME" -g "$(id -gn "$USERNAME")" -m 755 "$CU_SHARE"
+	for d in models input output user; do
+		if [[ ! -e "$CU_SHARE/$d" && -d "$CU_SHARE/basedir/$d" ]]; then
+			$SUDO ln -s "basedir/$d" "$CU_SHARE/$d"
+			note "using the $d the old ComfyUI left in basedir"
+		fi
+		[[ -e "$CU_SHARE/$d" ]] || $SUDO mkdir "$CU_SHARE/$d"
+		D="$(readlink -f "$CU_SHARE/$d")"
+		$SUDO chown -R "$USERNAME:$(id -gn "$USERNAME")" "$D"
+		$SUDO chmod -R u+rwX,g+rwX,o-rwx "$D"
+		$SUDO setfacl -R -m "u:$CU:rwX,u:$USERNAME:rwX" "$D"
+		$SUDO find "$D" -type d -exec setfacl -d -m "u:$CU:rwx,u:$USERNAME:rwx,o::---" {} +
+	done
+	for d in run basedir/custom_nodes; do
+		[[ -d "$CU_SHARE/$d" ]] || continue
+		note "the old ComfyUI's $CU_SHARE/$d is no longer used, delete it when you like"
+	done
+
+
+## Docker's copy
+
+		# Ai - the Docker ComfyUI, from before, would fight for port 8188; its
+		#      container goes, its files stay
+	if command -v docker &> /dev/null && $SUDO docker info &> /dev/null; then
+		OLD="$(capture $SUDO docker ps -a --format '{{.Names}}')"
+		if [[ $'\n'"$OLD"$'\n' == *$'\n'comfyui$'\n'* ]]; then
+			soft "remove docker's old comfyui" $SUDO docker rm -f comfyui
+		fi
+	fi
+	$SUDO rm -f "$STACKS_DIR/comfyui/compose.yaml" "$STACKS_DIR/comfyui/.env"
+	[[ ! -d "$STACKS_DIR/comfyui" ]] || $SUDO rmdir --ignore-fail-on-non-empty "$STACKS_DIR/comfyui"
+
+
+## Install
+
+		# Ai - its downloads come to a question in the connection watcher when
+		#      it is already here; at first install it is not, and 85-connections
+		#      writes the same rule
+	if pacman -Qq opensnitch &> /dev/null; then
+		os_allow_comfyui
+		os_settle
+	fi
+
+	$SUDO install -D -m 755 "$SCRIPTS/comfyui-run.sh" "$CU_RUN"
+	$SUDO install -m 755 "$SCRIPTS/comfyui.sh" /usr/local/bin/comfyui
+
+	CU_FOR=nvidia
+	CU_ARGS=""
+	[[ "${HAS_NVIDIA:-no}" == yes ]] || { CU_FOR=cpu; CU_ARGS=--cpu; }
+
+	if [[ -e "$CU_HOME/updated" ]]; then
+		note "ComfyUI is already installed, it updates when you open it"
+	else
+		note "ComfyUI and its Python parts are several GB, this takes a while"
+	fi
+		# Ai - build, for its 30 minutes a try; pip keeps what it has already
+		#      downloaded, so a second try goes on from there
+	run "install ComfyUI" limited build ComfyUI \
+		$SUDO runuser -u "$CU" -- env -C / HOME="$CU_HOME" \
+		"$CU_RUN" install "$COMFY_CLI" "$CU_FOR"
+
+
+## Service
+
+		# Ai - the fence, line by line the one Arch put around its own
+		#      llama.cpp service, which uses the same card:
+		#        files    all of the system read only, /home hidden but for the
+		#                 four folders above, backups and games out of sight
+		#        card     every device is closed but NVIDIA's; /dev is the real
+		#                 one, so the driver's files stay where CUDA looks
+		#                 modprobe@nvidia_uvm loads CUDA's own driver part first,
+		#                 the fence would not let ComfyUI load it itself
+		#        network  it can listen on 8188 only, and ComfyUI gives the
+		#                 address, 127.0.0.1; it goes out to the internet for
+		#                 models and nodes, never to devices at home or on the
+		#                 tailnet
+		#      Type=notify: started means ComfyUI is up; no time limit there,
+		#      an update may come first, and comfyui-run.sh has its own limits
+	$SUDO tee "$CU_UNIT" > /dev/null << EOF
+# rebuild, 70-docker: ComfyUI, under its own account, $CU
+# started and stopped by the comfyui command, never by itself
+
+[Unit]
+Description=ComfyUI
+Wants=modprobe@nvidia_uvm.service
+After=modprobe@nvidia_uvm.service network.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=$CU
+Group=$CU
+UMask=0002
+WorkingDirectory=$CU_HOME
+Environment=COMFY_ARGS=$CU_ARGS
+ExecStart=$CU_RUN serve
+TimeoutStartSec=infinity
+TimeoutStopSec=30
+KillMode=mixed
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$CU_HOME
+ProtectHome=tmpfs
+BindPaths=$CU_SHARE
+InaccessiblePaths=-/mnt -/games -/srv -/run/media
+PrivateTmp=yes
+
+DevicePolicy=closed
+DeviceAllow=char-nvidia rw
+DeviceAllow=char-nvidiactl rw
+DeviceAllow=char-nvidia-uvm rw
+
+SocketBindDeny=any
+SocketBindAllow=tcp:8188
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+CapabilityBoundingSet=
+ProtectProc=invisible
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+EOF
+
+	$SUDO tee "$CU_BACK" > /dev/null << EOF
+# rebuild, 70-docker: puts back the ComfyUI from before the last update
+# started by: comfyui previous
+
+[Unit]
+Description=ComfyUI, back to the previous version
+Conflicts=comfyui.service
+After=comfyui.service
+
+[Service]
+Type=oneshot
+User=$CU
+Group=$CU
+ExecStart=$CU_RUN previous
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$CU_HOME
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+EOF
+
+		# Ai - you start and stop these two services without the admin
+		#      password; any other service, or anything else done to these,
+		#      asks for it as before (polkit(8), org.freedesktop.systemd1)
+	$SUDO tee "$CU_POLKIT" > /dev/null << EOF
+// rebuild, 70-docker: $USERNAME starts and stops ComfyUI without a password
+polkit.addRule(function(action, subject) {
+	if (action.id != "org.freedesktop.systemd1.manage-units" || subject.user != "$USERNAME")
+		return polkit.Result.NOT_HANDLED;
+	var unit = action.lookup("unit"), verb = action.lookup("verb");
+	if (unit == "comfyui.service" && (verb == "start" || verb == "stop"))
+		return polkit.Result.YES;
+	if (unit == "comfyui-previous.service" && verb == "start")
+		return polkit.Result.YES;
+	return polkit.Result.NOT_HANDLED;
+});
+EOF
+	$SUDO chmod 644 "$CU_POLKIT"
+
+	run "load ComfyUI's service" $SUDO systemctl daemon-reload
+
+
+## Launcher
+
+		# Ai - a window that runs comfyui, so Ctrl+C there, or closing it,
+		#      stops ComfyUI; Super+Shift+C (60-uprefs, and Dream's keys) opens
+		#      the same; when it did not open, the window waits for Enter so
+		#      the reason can be read
+		#      the full path, since the trial's own comfyui in ~/.local/bin
+		#      would come first; kitty would ask before closing a window with
+		#      something running in it, and here closing is the way to stop
+	cu_entry() {
+		$SUDO tee "$1" > /dev/null << APPEOF
+[Desktop Entry]
+Type=Application
+Name=$2
+GenericName=AI pictures
+Comment=$3
+Exec=kitty -o confirm_os_window_close=0 --title ComfyUI bash -c "/usr/local/bin/comfyui $4 || read -r -p 'Press Enter to close ' _"
+Icon=/usr/local/share/icons/rebuild-comfyui.svg
+Terminal=false
+Categories=Graphics;
+Keywords=AI;image;picture;
+StartupNotify=false
+APPEOF
+	}
+	cu_entry "$CU_ENTRY" "ComfyUI" "Opens ComfyUI in LibreWolf; Ctrl+C in its window stops it" open
+	cu_entry "${CU_ENTRY%.desktop}-previous.desktop" "ComfyUI: previous version" \
+		"Puts back the ComfyUI from before its last update, then opens it" previous
+
+		# Ai - its own icon, from its own package, so nothing of ComfyUI is
+		#      kept in this repo
+	cu_icon() {
+		local from
+		from="$(find "$CU_HOME/ComfyUI/.venv/lib" -path '*/comfyui_frontend_package/*' -name comfy-logo-single.svg)"
+		[[ -s "$from" ]] && $SUDO install -Dm644 "$from" /usr/local/share/icons/rebuild-comfyui.svg
+	}
+	soft "comfyui's icon" cu_icon
+
+		# Ai - the December trial had its own command and folder in your home
+	if [[ -e "$HOME/.local/bin/comfyui" ]]; then
+		todo "The ComfyUI from the trial still answers to the word comfyui in a terminal.
+To use the new one there:  rm ~/.local/bin/comfyui
+Move the models and pictures you want to keep into $CU_SHARE first or later,
+they are in ~/firelink/ai/comfyui."
+	fi
+
+	note "ComfyUI opens with: comfyui, from the launcher, or with Super+Shift+C"
+	note "models go in $CU_SHARE/models, pictures come out in $CU_SHARE/output"
+fi
+
+
 #    Ollama
 
 
@@ -918,6 +1244,19 @@ shared_checks() {
 		check "odysseus launcher"    test -f /usr/share/applications/rebuild-odysseus.desktop
 		warn  "odysseus icon"        test -s /usr/local/share/icons/rebuild-odysseus.png
 	fi
+
+	if [[ "$CU_HERE" == yes ]]; then
+		check "comfyui account"      id -u "$CU"
+		check "comfyui installed"    test -e "$CU_HOME/updated"
+		check "comfyui fenced"       cu_fenced
+		check "comfyui can't reach your home" cu_no_home
+		check "comfyui folders shared" cu_shared
+		check "comfyui opens"        cu_opens
+		warn  "comfyui's page answers" test "$CU_SAID" = yes
+		check "comfyui command"      test -x /usr/local/bin/comfyui
+		check "comfyui launchers"    test -f "$CU_ENTRY" -a -f "${CU_ENTRY%.desktop}-previous.desktop"
+		warn  "comfyui icon"         test -s /usr/local/share/icons/rebuild-comfyui.svg
+	fi
 }
 
 shared_end() {
@@ -936,6 +1275,13 @@ shared_end() {
 		printf '  It starts when you open it, and stops 15 minutes after you last\n'
 		printf '  use it. Drop models (.gguf files) in %s.\n' "$MODELS"
 		printf '  First login: user admin, password from: odysseus password\n\n'
+	fi
+
+	if [[ "$CU_HERE" == yes ]]; then
+		printf '  ComfyUI:  type comfyui, or Super+Shift+C\n'
+		printf '  It runs until you press Ctrl+C in its window or close it. It updates\n'
+		printf '  when you open it, at most once a week, and goes back by itself if a\n'
+		printf '  new version will not start. Models go in %s/models.\n\n' "$CU_SHARE"
 	fi
 }
 
@@ -1025,7 +1371,7 @@ fi
 ## Ownership
 
 	# Ai - containers write bind mounted files as root unless told otherwise
-	#      that leaves your ComfyUI models and outputs undeletable from Dolphin
+	#      that leaves files you cannot delete from Dolphin
 UID_GID="$(id -u "$USERNAME"):$(id -g "$USERNAME")"
 
 save_cfg CONTAINER_UID "$UID_GID"
@@ -1309,32 +1655,6 @@ if contains "$WANT" "invidious"; then
 	note "invidious at http://127.0.0.1:3000"
 	[[ -n "$TS_IP" ]] && note "and at http://$TS_IP:3000 from your other devices"
 	note "point FreeTube at it: Settings, General, Current Invidious Instance"
-fi
-
-
-## Comfyui
-
-if contains "$WANT" "comfyui" && [[ "${HAS_NVIDIA:-no}" != yes ]]; then
-	note "skipping comfyui, it needs a GPU and this machine has none"
-
-elif contains "$WANT" "comfyui"; then
-
-	CU="$STACKS_DIR/comfyui"
-
-	$SUDO mkdir -p /home/ai/comfyui/run /home/ai/comfyui/basedir
-	$SUDO chown -R "$USERNAME:$USERNAME" /home/ai/comfyui
-
-		# Ai - the image honours these, so models and outputs come out owned by
-		#      you instead of root
-	{
-		printf 'WANTED_UID=%s\n' "$(id -u "$USERNAME")"
-		printf 'WANTED_GID=%s\n' "$(id -g "$USERNAME")"
-	} > "$CU/.env"
-
-		# Ai - loopback only, you reach it through Sunshine from the laptop
-	stack_up comfyui -f "$CU/compose.yaml" --env-file "$CU/.env"
-
-	note "comfyui at http://127.0.0.1:8188, reach it via Sunshine"
 fi
 
 
