@@ -9,6 +9,15 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- A throwaway computer: `throwaway`, or Throwaway computer in the launcher. Fedora's live system in a window, with no disk; it reaches the internet but nothing in your home. What lies in `~/Throwaway` goes in on a read-only disc. Close the window and all of it is gone. PC only.
+- The install stick has a fifth choice, repair, for a machine that no longer starts: it asks the spare passphrase and makes kernels, start files and start menu again. It erases nothing and leaves your files shut. Restart is now the sixth.
+- `remote game`: for a game in a VM. The VM's screen goes to 1280x720, which streams at 60 pictures a second; 1080p gave about 38, because a VM's processor has to pack every picture. `remote off` gives the size back. On the PC it is the same as `remote on`.
+- A monthly backup test: 200 files are read back from the copy and compared with the snapshot of the same moment. A test that fails, or is over 45 days old, says so.
+- Programs from the AUR are built from the recipe commit in `configs/aur.conf`, and HyDE's `hyprquery-git` from a fixed source commit as well; a name without one is refused. Updates still go through `yay`, which asks you.
+- The report lists the versions of what matters most, and writes all of them to `rebuild-report-packages.txt`, so two machines can be compared.
+- Dream wears the Bibata pointer, the one HyDE uses, on the login screen as well.
+- Tests that notice when a stage loses one of its parts, when a check looks for something nothing makes, and when an update forgets which stage to run again.
+
 - `remote on` also opens Sunshine's door to your own devices on the tailnet, and only there; `remote off`, or a shutdown, closes it. At home without the tailnet, Gufw's switch does that as before.
 - Security: what you host (search, Odysseus, ComfyUI, Docker's containers) reaches the internet but no device in your home or on your tailnet. A container could reach all of them before. Name lookups still work.
 - Security: nothing goes out at start before Mullvad's firewall is up; Mullvad's own start blocker is on. Should Mullvad's service ever not start, there is no internet until it does.
@@ -47,6 +56,15 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- `remote on` in a VM streams the screen you see in virt-manager, with what is open on it; before, the laptop got an empty second screen. On the PC it keeps a screen of its own, and what you open from the laptop now opens there.
+- A Moonlight stream fills the laptop's screen in Dream, and Super and its shortcuts go to the PC while it does. Ctrl+Alt+Shift+Q leaves it.
+- Dream: the wallpaper picker shows the pictures of the theme you wear, and only those. In the launcher the pointer no longer chooses a line by lying on it; a click and the wheel work as before.
+- Docker starts with the first command that needs it, not at every start of the PC, where it held up the start until the network was there.
+- The nightly copy that was missed while the PC was off waits up to eight minutes after the start, so it stays out of your login.
+- A crashed program leaves a line in the journal and no longer its whole memory on the disk, and in the rewind points.
+- Virtual machines reach none of your devices on the tailnet either.
+- Portainer is a fixed version, since it can do anything on the PC.
+- The music player's picture is shown only when it is already on this computer; Dream does not fetch one from the web.
 - Your account leaves the libvirt and input groups, your call of 21 December, from your next login: virt-manager asks the admin password for the PC's own VMs, and a program can no longer read every key you type. VMs of your own never ask.
 - The checks before each commit and on GitHub cover the Pi's scripts too.
 - Choosing ComfyUI no longer brings in Docker; only Portainer, Invidious and Jellyfin need it. Its Docker stack is gone; an old container of it is taken away, its files stay.
@@ -75,7 +93,27 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - A download or build stops trying at once when trying again cannot help: the firewall said no, the name or address is gone, a login is wanted, or a download limit was hit; the reason is on screen. Anything else keeps its three tries. Podman tries once inside each of them, so an image gets 3 tries instead of 9.
 - `rebuild` asks for the admin password only when sudo needs it, once, at the start, and keeps it for the whole run. A VM installed hands off and later given an admin password asked nothing and stopped, or asked mid-run once sudo's 5 minutes ran out.
 
+### Removed
+
+- Signal, on the PC and the laptop, with its shortcut. Your messages in `~/.config/Signal` stay.
+- Dream's picker for emoji and symbols, and the date on its lock screen.
+
 ### Fixed
+
+- Going back to a rewind point works to the end, also with the boot seal on. Three faults, all found by rehearsing it on 24 December: the rewound system started into a black screen, because a rewind point cannot be written to; a point from before an update held pacman's lock, so the start menu was never sealed again after a restore and the machine did not start; and the seal's check called a good menu bad inside a rewind point. A rewind point now has a layer in memory, a leftover lock goes at every start, and a menu that cannot be sealed is taken back.
+- With the boot seal on, a restart or a power cut in the seconds after a new rewind point could leave a start menu that is not sealed yet, and then the machine refuses to start. It happened in the test VM on 24 December, right after an update. The last sealed menu now goes back in place first and the new one is sealed beside it; a full boot partition, a removed kernel or a missing sbctl also leave you a menu that starts.
+- The boot seal signed three things it should not have: a menu entry pointing at a file it cannot look at, a fingerprint someone wrote into a remark, and a changed start line in an entry with genuine files. Someone holding the disk could have used them. All three are refused now, and a second menu placed in front of yours is moved aside.
+- An update started inside a rewind point is stopped with a hint to restore it first. It would have vanished at the next start, while its kernel stayed behind on the start area.
+- The stick's repair also helps after an update that was cut off in the middle: it brings back each kernel's recipe, its module list and drivers, the processor's own update, and Limine itself when the seal is off.
+- `60-uprefs` had lost two parts by mistake on 23 December, in the commit about backups: Idle, with the laptop's lid that locks, and Zoom, with `screen-zoom`. Both are back. A laptop installed from that state stopped in `60-uprefs`.
+- Dream's terminal showed solid boxes instead of letters: kitty 0.51.1 loses the letters it has drawn when its colours change while no terminal is open. The standing terminal now starts anew then, and other terminals keep running.
+- Dream's screen recorder: it needs no video chip any more, so it works in a VM; the area picker goes away on the second press; stop is noticed at once.
+- A new system on kept files starts with Bluetooth on again, as you chose; the note that it was done once lay in your home and outlived the system.
+- `rebuild-update` names the stage for a new `backup`, `backup-check` or `outside.sh`.
+- A Mullvad number that a program might print is blacked out in the logs before a stage ends.
+- A copied password can be cleared again by the manager it came from.
+- Libvirt's own address service no longer waits for an answer in OpenSnitch, so a new VM has a network.
+- A notification whose picture does not exist shows no pink squares.
 
 - Mullvad's plain connection never came up while OpenSnitch ran: OpenSnitch dropped the tunnel's own first packet without a question. It connects at once now.
 - Tailscale let everything on the tailnet past Gufw, and beside Mullvad no name resolved and no device of yours answered. Gufw decides there now too, and both work together.
