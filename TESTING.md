@@ -186,7 +186,8 @@ Proven between two test VMs on 21 December 2026: Moonlight in the laptop VM pair
 
 | What went wrong | What to do |
 |---|---|
-| The system won't start, or an update broke it | Restart, pick Snapshots in the start menu, choose one from before. If it works, `limine-snapper-restore` makes it the system again |
+| The system won't start, or an update broke it | Restart and tap the down arrow: Snapshots, then the second line, the one from before the update. Its desktop offers Restore now; or type `sudo limine-snapper-restore`, then r. It restarts by itself |
+| It won't start and the menu is gone or no use | Start from the install stick, pick 5, repair, and type the spare passphrase. It makes the start files and the start menu again and erases nothing. With the seal on, turn Secure Boot off in the board's setup first, and on again after |
 | A file or folder in your home is gone | Btrfs Assistant, Snapper tab, home; on the PC also copy it out of `/mnt/data-root/.btrbk` |
 | One part of the system is broken | `rebuild --only STAGE` puts that part back, your files stay |
 | You are about to reinstall | `rebuild stash` first, VMs shut down; then answer yes to keeping your files |

@@ -512,6 +512,9 @@ KEPT="$SEAL_DIR/limine.efi"
 MADE="$SEAL_DIR/made-from"
 LIMINE_EFI="$ROOT/usr/share/limine/BOOTX64.EFI"
 LOADERS=("$BOOT/EFI/limine/limine_x64.efi" "$BOOT/EFI/BOOT/BOOTX64.EFI")
+	# Ai - a copy of the menu the signed Limine carries, so there is always one
+	#      that starts, whatever another tool did to the menu itself
+SEALED="$CONF.sealed"
 
 
 ## Paths
@@ -519,6 +522,24 @@ LOADERS=("$BOOT/EFI/limine/limine_x64.efi" "$BOOT/EFI/BOOT/BOOTX64.EFI")
 	# Ai - a path line: indent, key, its boot():/ file, maybe a fingerprint
 	#      a $ before boot() marks a gzip file, fingerprinted as it is stored
 PATH_RE='^([[:space:]]*)([A-Za-z_]+)[[:space:]]*:[[:space:]]*([$]?boot[(][)]:/[^#[:space:]]+)(#[0-9A-Fa-f]*)?[[:space:]]*$'
+
+	# Ai - any other line that ends in a fingerprint
+OTHER_RE='^(.*)#[0-9A-Fa-f]{128}[[:space:]]*$'
+
+	# Ai - what the kernel is told at start; one changed word there can hand
+	#      over the system, whatever the files are
+LINE_RE='^[[:space:]]*([Kk][Ee][Rr][Nn][Ee][Ll]_)?[Cc][Mm][Dd][Ll][Ii][Nn][Ee][[:space:]]*:[[:space:]]*(.*)$'
+one_space() { local w; read -ra w <<< "$1"; printf '%s' "${w[*]-}"; }
+
+	# Ai - known: today's own line, the same one for a rewind point, or one the
+	#      last signed menu had
+line_ok() {
+	local l
+	l="$(one_space "$1")"
+	[[ -n "${OK_LINES["=$l"]:-}" || "$TRUST_NOW" == yes ]] && return 0
+	l="$(sed -E 's|/@snapshots/[0-9]+/snapshot|/@|; s| systemd\.volatile=overlay$||' <<< "$l")"
+	[[ "$l" == "$(one_space "$CMDLINE")" ]]
+}
 
 is_path_key() {
 	case "${1,,}" in
@@ -534,7 +555,50 @@ target_file() {
 
 b2() { b2sum < "$1" | cut -d' ' -f1; }
 
-declare -A SUM_OF=() OK_SUMS=()
+	# Ai - where Limine keeps its menu's fingerprint: one place, inside the part
+	#      your signature covers; the same words anywhere else in the file, or
+	#      twice, prove nothing, since bytes after that part can be added freely
+MARK='++CONFIG_B2SUM_SIGNATURE++'
+slot() { grep -aboF -e "$MARK" "$1" 2> /dev/null | cut -d: -f1; }
+carries() {
+	local at
+	at="$(slot "$LIMINE_EFI")"
+	[[ "$at" =~ ^[0-9]+$ && "$(slot "$1")" == "$at" ]] || return 1
+	[[ "$(tail -c +$(( at + ${#MARK} + 1 )) "$1" | head -c 128)" == "$2" ]]
+}
+
+	# Ai - is this file the menu that both copies of Limine carry, and are
+	#      they signed with your key? then its fingerprints were written by
+	#      this tool, in whichever rewind point the system runs now
+	#      without sbctl the copy kept on the encrypted disk answers instead
+carried() {
+	local f want
+	[[ -f "$1" ]] || return 1
+	want="$(b2 "$1")"
+	for f in "${LOADERS[@]}"; do
+		if command -v sbctl > /dev/null; then
+			carries "$f" "$want" || return 1
+			[[ "$(sbctl --disable-landlock verify "$f" 2>&1 || true)" == *"is signed"* ]] || return 1
+		else
+			cmp -s "$KEPT" "$f" && [[ "$(cat "$MADE" 2> /dev/null)" == "$want "* ]] || return 1
+		fi
+	done
+	return 0
+}
+
+	# Ai - another tool may have written the menu before this one runs; a menu
+	#      the signed Limine does not carry stops the PC at start, so however
+	#      this run ends early, the last menu that starts goes back
+keep_start() {
+	[[ "$BOOT_SEAL" == on && -z "$ROOT" ]] || return 0
+	if ! carried "$CONF" && carried "$SEALED"; then
+		cp -f "$SEALED" "$CONF.back" && mv -f "$CONF.back" "$CONF" && sync \
+			&& printf '\n  boot seal: the last menu that starts is back in place\n\n' >&2
+	fi
+	return 0
+}
+
+declare -A SUM_OF=() OK_SUMS=() OK_LINES=()
 FP=""
 REFUSED=()
 USED=()
@@ -551,7 +615,37 @@ sum_of() {
 ## Vouch
 
 load_trusted() {
-	local s _ k
+	local s _ k c line told full bare
+		# Ai - going back to an older system brings its older list along, which
+		#      does not know the files the newer rewind points start from
+	for c in "$CONF" "$SEALED"; do
+		carried "$c" || continue
+			# Ai - a refused entry stays in the signed menu without its
+			#      fingerprints, so its start line says nothing; only a line whose
+			#      files all have one was looked at and found right
+			#      the extra "/" at the end closes the last entry
+		told="" full=0 bare=0
+		while IFS= read -r line; do
+			if [[ "$line" =~ ^[[:space:]]*/ ]]; then
+				if [[ -n "$told" ]] && (( full > 0 && bare == 0 )); then
+					OK_LINES["=$told"]=1
+				fi
+				told="" full=0 bare=0
+			elif [[ "$line" =~ $LINE_RE ]]; then
+				told="$(one_space "${BASH_REMATCH[2]}")"
+			elif [[ "$line" =~ $PATH_RE ]] && is_path_key "${BASH_REMATCH[2]}"; then
+				[[ "$line" =~ $PATH_RE ]]
+				s=${BASH_REMATCH[4]#\#}
+				if [[ "$s" =~ ^[0-9a-f]{128}$ ]]; then
+					OK_SUMS[$s]=1
+					full=$(( full + 1 ))
+				else
+					bare=$(( bare + 1 ))
+				fi
+			fi
+		done < <(cat "$c"; printf '\n/\n')
+		break
+	done
 	if [[ -f "$TRUSTED" ]]; then
 		while read -r s _; do
 			if [[ "$s" =~ ^[0-9a-f]{128}$ ]]; then
@@ -616,18 +710,40 @@ vouch() {
 	# Ai - every path line gets a fresh fingerprint, or none when nothing
 	#      vouches for its file, an old one is never carried over
 seal_paths() {
-	local in=$1 out=$2 line pad key target
+	local in=$1 out=$2 line pad key target n=0 entry=0
+	local -A strange=()
 	: > "$out"
+		# Ai - an entry's files get their fingerprints only when its start line
+		#      is one this tool knows, and that line comes after them
 	while IFS= read -r line || [[ -n "$line" ]]; do
+		n=$(( n + 1 ))
+		if [[ "$line" =~ ^[[:space:]]*/ ]]; then
+			entry=$n
+		elif [[ "$line" =~ $LINE_RE ]] && ! line_ok "${BASH_REMATCH[2]}"; then
+			strange[$entry]=1
+		fi
+	done < "$in"
+	n=0 entry=0
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		n=$(( n + 1 ))
+		[[ ! "$line" =~ ^[[:space:]]*/ ]] || entry=$n
 		if [[ "$line" =~ $PATH_RE ]] && is_path_key "${BASH_REMATCH[2]}"; then
 			pad=${BASH_REMATCH[1]} key=${BASH_REMATCH[2]} target=${BASH_REMATCH[3]}
-			if vouch "$target"; then
+			if [[ -n "${strange[$entry]:-}" ]]; then
+				line="$pad$key: $target"
+				REFUSED+=("an entry with a start line nobody here wrote: $target")
+			elif vouch "$target"; then
 				line="$pad$key: $target#$FP"
 				USED+=("$FP $target")
 			else
 				line="$pad$key: $target"
 				REFUSED+=("$target")
 			fi
+		elif [[ "$line" =~ $OTHER_RE ]]; then
+				# Ai - a fingerprint this tool did not write, on a file it cannot
+				#      look at or a line that starts nothing: never signed
+			line="${BASH_REMATCH[1]}"
+			REFUSED+=("$(printf '%s' "${line#"${line%%[![:space:]]*}"}" | cut -c1-80)")
 		fi
 		printf '%s\n' "$line" >> "$out"
 	done < "$in"
@@ -712,14 +828,32 @@ make_loader() {
 }
 
 	# Ai - both copies, the boot entry's and the firmware's fallback path
-put_loader() {
+	#      written beside the old ones first, while the old pair still starts;
+	#      what is left then is renaming, so a full disk stops it in time
+ready_loader() {
 	local f
 	[[ -n "$LOADER_NEW" ]] || return 0
 	for f in "${LOADERS[@]}"; do
 		mkdir -p "$(dirname "$f")"
-		cp -f "$LOADER_NEW" "$f.new"
+		if ! { cp -f "$LOADER_NEW" "$f.new" && cmp -s "$LOADER_NEW" "$f.new"; }; then
+			rm -f "${LOADERS[@]/%/.new}"
+			printf 'boot seal: no room for the new Limine on the boot partition\n' >&2
+			return 1
+		fi
+	done
+	sync
+}
+put_loader() {
+	local f
+	if [[ -z "$LOADER_NEW" ]]; then
+		cmp -s "$CONF" "$SEALED" || cp -f "$CONF" "$SEALED"
+		return 0
+	fi
+	for f in "${LOADERS[@]}"; do
 		mv -f "$f.new" "$f"
 	done
+	sync
+	cp -f "$CONF" "$SEALED"
 	sync
 	install -d -m 755 "$SEAL_DIR"
 	cp -f "$LOADER_NEW" "$KEPT"
@@ -757,7 +891,7 @@ seal_check() {
 			cmp -s "$KEPT" "$f" || same=0
 		done
 	else
-		same=0
+		carried "$conf" || same=0
 	fi
 
 	if (( bare )); then
@@ -808,6 +942,21 @@ fi
 
 	# Ai - the snapshot tool runs this after every save, and a stage may run it
 	#      at the same moment, so only one copy writes at a time
+trap '(( $? == 0 )) || keep_start' EXIT
+
+	# Ai - Limine takes the first menu it finds, and these places come before
+	#      ours; a good copy there with a changed menu in ours is a trick to
+	#      get the changed one sealed here, so then ours goes back as well
+if [[ "$BOOT_SEAL" == on && -z "$ROOT" ]]; then
+	for c in EFI/limine EFI/BOOT boot/limine boot limine; do
+		if [[ -f "$BOOT/$c/limine.conf" ]]; then
+			mv -f "$BOOT/$c/limine.conf" "$BOOT/$c/limine.conf.disabled"
+			printf 'boot seal: a second menu in %s, put there by something else, is moved aside\n' "$c" >&2
+			keep_start
+		fi
+	done
+fi
+
 if command -v flock > /dev/null && [[ -d /run/lock ]]; then
 	exec 9> /run/lock/limine-header-fix.lock
 	flock -w 60 9 || { printf 'another copy is still writing, giving up\n' >&2; exit 1; }
@@ -846,8 +995,20 @@ WORK="$(mktemp -d)"
 NEW="$(mktemp "$BOOT/.limine.conf.XXXXXX")"
 
 # shellcheck disable=SC2329  # the trap on the next line runs it
-cleanup_tmp() { rm -rf "$WORK"; rm -f "$NEW"; }
+cleanup_tmp() { local rc=$?; rm -rf "$WORK"; rm -f "$NEW"; (( rc == 0 || rc == 3 )) || keep_start; }
 trap cleanup_tmp EXIT
+
+	# Ai - the rewind tool has just written this menu and no Limine carries it
+	#      yet; sealing takes seconds, and a restart or a power cut in those
+	#      seconds would find a PC that refuses to start
+	#      so the last menu that starts goes back first, and the new one is
+	#      worked on beside it
+SRC="$CONF"
+if [[ "$BOOT_SEAL" == on && -z "$ROOT" && -f "$CONF" ]] && ! cmp -s "$CONF" "$SEALED"; then
+	cp -f "$CONF" "$WORK/menu"
+	SRC="$WORK/menu"
+	keep_start 2> /dev/null
+fi
 
 : > "$WORK/hdr"
 : > "$WORK/keep"
@@ -856,10 +1017,10 @@ trap cleanup_tmp EXIT
 KEEPSNAP=0
 [[ "$SNAPTOOL" == yes ]] && KEEPSNAP=1
 
-if [[ -f "$CONF" ]]; then
+if [[ -f "$SRC" ]]; then
 	awk -v osname="$OS_NAME" -v kname="$KERNEL_NAME" -v sname="$SPARE_NAME" -v keepsnap="$KEEPSNAP" \
 		-v hdrfile="$WORK/hdr" -v keepfile="$WORK/keep" -v restfile="$WORK/rest" \
-		"$SPLIT_AWK" "$CONF"
+		"$SPLIT_AWK" "$SRC"
 fi
 
 	# Ai - blank lines at either end of a piece are dropped, the gaps between
@@ -959,7 +1120,7 @@ cat "$WORK/sealed" > "$NEW"
 
 	# Ai - the new file has to pass the same check, or it is not written at all
 	#      a menu that cannot start is never put in place of one that can
-if ! REPORT="$(check_conf "$NEW" "$CONF")"; then
+if ! REPORT="$(check_conf "$NEW" "$SRC")"; then
 	printf '\n  refusing to write, the result would not start on its own\n\n' >&2
 	printf '%s\n\n' "$REPORT" >&2
 	exit 1
@@ -981,8 +1142,8 @@ fi
 	# Ai - with the seal on, the Limine for the new menu is made before the
 	#      menu is saved, so a menu never goes in without a Limine that
 	#      carries it; if that fails, the old menu and Limine stay as a pair
-if [[ "$BOOT_SEAL" == on ]] && ! make_loader "$NEW"; then
-	printf '\n  boot seal: nothing written, the menu and Limine stay as they were\n\n' >&2
+if [[ "$BOOT_SEAL" == on ]] && ! { make_loader "$NEW" && ready_loader; }; then
+	printf '\n  boot seal: Limine was not renewed for this menu\n\n' >&2
 	exit 1
 fi
 

@@ -87,3 +87,67 @@ setup() {
 	write_psk "$BATS_TEST_TMPDIR/iwd" net '  a\b c\d'
 	[ "$(sed -n '2s/^[^=]*=//p' "$BATS_TEST_TMPDIR/iwd/net.psk")" = '\s\sa\\b c\\d' ]
 }
+
+
+#    Repair
+
+
+@test "repair takes the one system disk, and never guesses between two" {
+	# shellcheck source=../scripts/rescue.sh
+	source "$HERE/scripts/rescue.sh"
+	run part cryptsystem <<< $'/dev/sda1 EFI\n/dev/sda2 cryptsystem\n/dev/sdb1 cryptdata\n/dev/sdc '
+	[ "$output" = /dev/sda2 ]
+	run part cryptsystem <<< $'/dev/sda2 cryptsystem\n/dev/sdb2 cryptsystem'
+	[ "$status" -ne 0 ]
+	[ -z "$output" ]
+	run part cryptsystem <<< $'/dev/sda1 other'
+	[ "$status" -ne 0 ]
+}
+
+@test "repair brings back a missing kernel and knows when a start file is missing" {
+	source "$HERE/scripts/rescue.sh"
+	local r="$BATS_TEST_TMPDIR/sys" k
+	mkdir -p "$r/boot"
+	run complete "$r"
+	[ "$status" -ne 0 ]
+	for k in linux linux-lts; do
+		mkdir -p "$r/usr/lib/modules/1-$k"
+		echo "$k" > "$r/usr/lib/modules/1-$k/pkgbase"
+		echo "kernel $k" > "$r/usr/lib/modules/1-$k/vmlinuz"
+	done
+	kernels "$r"
+	[ "$(cat "$r/boot/vmlinuz-linux-lts")" = "kernel linux-lts" ]
+	echo x > "$r/boot/initramfs-linux.img"
+	run complete "$r"
+	[ "$status" -ne 0 ]
+	echo x > "$r/boot/initramfs-linux-lts.img"
+	run complete "$r"
+	[ "$status" -eq 0 ]
+}
+
+@test "repair writes a kernel's missing recipe, and takes the newest of two" {
+	source "$HERE/scripts/rescue.sh"
+	local r="$BATS_TEST_TMPDIR/sys" v
+	mkdir -p "$r/boot" "$r/etc/mkinitcpio.d" "$r/usr/share/mkinitcpio"
+	echo 'ALL_kver="/boot/vmlinuz-%PKGBASE%"' > "$r/usr/share/mkinitcpio/hook.preset"
+	for v in 7.3.9-arch1-1 7.3.10-arch1-1; do
+		mkdir -p "$r/usr/lib/modules/$v"
+		echo linux > "$r/usr/lib/modules/$v/pkgbase"
+		echo "kernel $v" > "$r/usr/lib/modules/$v/vmlinuz"
+	done
+	kernels "$r"
+	[ "$(cat "$r/boot/vmlinuz-linux")" = "kernel 7.3.10-arch1-1" ]
+	presets "$r"
+	[ "$(cat "$r/etc/mkinitcpio.d/linux.preset")" = 'ALL_kver="/boot/vmlinuz-linux"' ]
+}
+
+@test "repair sees an everyday entry that is still refused, not an old rewind point" {
+	source "$HERE/scripts/rescue.sh"
+	local c="$BATS_TEST_TMPDIR/limine.conf"
+	printf '/+Arch Linux\n    //Linux\n        path: boot():/vmlinuz-linux#ab\n    //Snapshots\n     ///1\n     path: boot():/old\n' > "$c"
+	run everyday_ok "$c"
+	[ "$status" -eq 0 ]
+	sed -i 's/#ab//' "$c"
+	run everyday_ok "$c"
+	[ "$status" -ne 0 ]
+}

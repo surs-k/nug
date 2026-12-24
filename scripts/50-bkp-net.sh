@@ -375,8 +375,10 @@ if [[ "$SNAPBOOT" == yes ]]; then
 #!/bin/sh
 # rebuild, 50-bkp-net: limine-snapper-sync runs this after it saves the boot
 # menu, holding the boot partition lock. Mid pacman the kernel files are half
-# written, so the menu tool waits for pacman in the background instead.
+# written, so the menu tool runs once more after pacman, in the background; the
+# run now is for a power cut in between, when an unsealed menu would not start.
 if [ -e /var/lib/pacman/db.lck ]; then
+	/usr/local/bin/limine-header-fix --quiet > /dev/null 2>&1 || true
 	/usr/bin/systemd-run --quiet --no-block --collect \
 		--unit=rebuild-menu-after-pacman --description='Boot menu, after pacman' \
 		/bin/sh -c 'n=0; while [ -e /var/lib/pacman/db.lck ] && [ $n -lt 900 ]; do sleep 2; n=$((n + 1)); done; exec /usr/bin/flock -w 300 /run/lock/boot-partition.lock /usr/local/bin/limine-header-fix --quiet' \
@@ -400,7 +402,65 @@ LIMIT_USAGE_PERCENT=80
 KERNEL_CMDLINE[default]="$CMDLINE_NOW"
 COMMANDS_BEFORE_SAVE=""
 COMMANDS_AFTER_SAVE="$MENU_AFTER"
+SNAPSHOT_KERNEL_PARAMETERS+=systemd.volatile=overlay
 EOF
+
+		# Ai - a rewind point is read-only, and the login screen, Mullvad and
+		#      others stop when they cannot write: it started into a black
+		#      screen. systemd can lay a thin layer in memory over it, gone at
+		#      the next start, but Arch leaves that part out of the start files
+		#      only the rewind entries ask for it, the everyday start does not
+		#      a point from before an update holds pacman's lock, since pacman was
+		#      at work just then: the menu helper above waited for it, the menu
+		#      kept its old seal, and the restored system did not start at all
+		#      a lock that is there at start is always a leftover
+	printf '# rebuild, 50-bkp-net: no pacman runs yet when this is read\nr! /var/lib/pacman/db.lck\n' \
+		| $SUDO tee /etc/tmpfiles.d/rebuild-pacman-lock.conf > /dev/null
+	$SUDO install -d -m 755 /etc/systemd/system/systemd-remount-fs.service.d
+	printf '# rebuild, 50-bkp-net: a rewind point has no disk options to set again\n[Unit]\nConditionKernelCommandLine=!systemd.volatile=overlay\n' \
+		| $SUDO tee /etc/systemd/system/systemd-remount-fs.service.d/rewind.conf > /dev/null
+		#      an update in there would fill memory and be gone at the next
+		#      start, but its kernel would stay on the real start area
+	$SUDO install -d -m 755 /etc/pacman.d/hooks
+	$SUDO tee /etc/pacman.d/hooks/00-rebuild-rewind.hook > /dev/null << 'EOF'
+# rebuild, 50-bkp-net
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Is this a rewind point? Then restore it first...
+When = PreTransaction
+Exec = /bin/sh -c '! grep -qw systemd.volatile=overlay /proc/cmdline || { echo "This is a rewind point, nothing installed here lasts. Press Restore now, or: sudo limine-snapper-restore"; exit 1; }'
+AbortOnFail
+EOF
+	REWIND_HOOK=/etc/initcpio/install/rebuild-rewind
+	HOOK_NEW="$(cat << 'EOF'
+#!/bin/bash
+# rebuild, 50-bkp-net: lets a rewind point start with a desktop
+build() {
+	add_module overlay
+	add_binary /usr/lib/systemd/systemd-volatile-root
+	add_systemd_unit systemd-volatile-root.service
+}
+help() {
+	echo "A layer in memory over a read-only rewind point, for systemd.volatile=overlay"
+}
+EOF
+)"
+	if [[ "$(cat "$REWIND_HOOK" 2> /dev/null)" != "$HOOK_NEW" ]] \
+		|| ! grep -Eq '^HOOKS=.*\brebuild-rewind\b' /etc/mkinitcpio.conf; then
+		$SUDO install -d -m 755 "${REWIND_HOOK%/*}"
+		printf '%s\n' "$HOOK_NEW" | $SUDO tee "$REWIND_HOOK" > /dev/null
+		grep -Eq '^HOOKS=.*\brebuild-rewind\b' /etc/mkinitcpio.conf \
+			|| $SUDO sed -i -E 's/^(HOOKS=\(.*[^ ]) *\)/\1 rebuild-rewind)/' /etc/mkinitcpio.conf
+			# Ai - soft: the seal's hook also fails here when an old rewind point
+			#      has lost its files; the checks below look at what counts
+		soft "rebuild start files" $SUDO mkinitcpio -P
+	fi
 fi
 
 
@@ -1198,10 +1258,14 @@ snapshot_entries() {
 if [[ "$SNAPBOOT" == yes ]]; then
 	check "approved version" sh -c "pacman -Q limine-snapper-sync | grep -qx 'limine-snapper-sync $LSS_VER'"
 	check "version held"     grep -Eq '^IgnorePkg.*\blimine-snapper-sync\b' /etc/pacman.conf
+	check "monthly backup test" systemctl is-enabled --quiet rebuild-backup-check.timer
 	check "snapshot folder"  grep -Eq '^[[:space:]]*//[+]?Snapshots' /boot/limine.conf
 	warn  "snapshot entries" snapshot_entries
 	warn  "sync watcher"     systemctl is-active --quiet limine-snapper-sync.service
 	warn  "restore tool"     command -v limine-snapper-restore
+	check "rewind points can write" sh -c "$SUDO lsinitcpio /boot/initramfs-linux.img | grep -c systemd-volatile-root > /dev/null"
+	check "no updates in there" test -f /etc/pacman.d/hooks/00-rebuild-rewind.hook
+	check "no leftover lock"   grep -qs '^r! /var/lib/pacman/db.lck' /etc/tmpfiles.d/rebuild-pacman-lock.conf
 	check "rewind check"     test -x /usr/local/bin/rewind-check
 	check "check after update" test -f /etc/pacman.d/hooks/zzz-rewind-check.hook
 	check "daily check"      systemctl is-enabled --quiet rewind-check.timer

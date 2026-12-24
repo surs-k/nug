@@ -110,15 +110,17 @@ menu() {
 		printf '    2  Wi-Fi     connect, when there is no cable\n'
 		printf '    3  install\n'
 		printf '    4  shell     the plain Arch prompt; type menu to come back\n'
-		printf '    5  restart   after the install; the stick can come out first\n\n'
+		printf '    5  repair    a machine that no longer starts; erases nothing\n'
+		printf '    6  restart   after the install; the stick can come out first\n\n'
 		if online; then printf '  Online\n\n'; else printf '  Not online: pick 2, or plug in a cable\n\n'; fi
-		read -rp "  Pick 1-5: " c
+		read -rp "  Pick 1-6: " c
 		case "$c" in
 			1) bash "$S/stick-check.sh"; pause ;;
 			2) wifi; pause ;;
 			3) bash "$S/iso.sh"; pause ;;
 			4) return 0 ;;
-			5) systemctl reboot ;;
+			5) bash "$S/rescue.sh"; pause ;;
+			6) systemctl reboot ;;
 		esac
 	done
 }
