@@ -19,8 +19,9 @@ SCREEN="SUNSHINE"
 usage() {
 	cat << 'USAGEEOF'
 
-  remote on       make the virtual screen, start Sunshine
-  remote off      stop Sunshine, remove the virtual screen
+  remote on       make the virtual screen, start Sunshine, and let your
+                  own devices on the tailnet reach it
+  remote off      undo all three
   remote status   say whether it is running
 
 USAGEEOF
@@ -56,6 +57,10 @@ screen_up() {
 }
 
 
+	# Ai - 80-remote's service holds the two firewall rules, tailnet only
+DOOR=rebuild-remote-door.service
+
+
 #    Main
 
 
@@ -65,9 +70,16 @@ case "${1:-status}" in
 		screen_up || hyprctl output create headless "$SCREEN" > /dev/null
 		systemctl --user start "$U"
 		printf 'Sunshine is on, connect from the laptop with Moonlight\n'
-		printf 'Its door opens in Gufw if it is closed: Rules, +, Preconfigured, Sunshine\n' ;;
+		if ! systemctl start --no-ask-password "$DOOR"; then
+			printf 'Its door could not be opened, look at: systemctl status %s\n' "$DOOR" >&2
+		elif [[ -d /sys/class/net/tailscale0 ]]; then
+			printf 'Your own devices on the tailnet can reach it until: remote off\n'
+		fi
+		printf 'At home without the tailnet, open it in Gufw: Rules, +, Preconfigured, Sunshine\n' ;;
 
 	off|down|stop)
+			# Ai - the door first, so it closes even when Sunshine won't stop
+		systemctl stop --no-ask-password "$DOOR" 2> /dev/null || true
 		U="$(unit)" || { printf 'Sunshine is not installed\n'; exit 0; }
 		systemctl --user stop "$U" || true
 		if screen_up; then

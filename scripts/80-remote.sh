@@ -117,6 +117,45 @@ section "Headless"
 	#      remote on makes it and starts Sunshine, remote off undoes both
 $SUDO install -m 755 "$SCRIPTS/remote.sh" /usr/local/bin/remote
 
+	# Ai - remote on also opens Sunshine's door, remote off closes it, your
+	#      call 21 December 2026: to your own devices on the tailnet only,
+	#      never to the network at home; at home the switch in Gufw does that
+	#      a small service holds the two rules, so they go at every shutdown
+	#      too; you start and stop it without the admin password, also over
+	#      ssh, and nothing else (polkit(8), org.freedesktop.systemd1)
+	#      its settings page, 47990, stays closed
+DOOR=/etc/systemd/system/rebuild-remote-door.service
+DOOR_TCP="in on tailscale0 to any port 47984,47989,48010 proto tcp"
+DOOR_UDP="in on tailscale0 to any port 47998:48000 proto udp"
+$SUDO tee "$DOOR" > /dev/null << EOF
+# rebuild, 80-remote: Sunshine's door for your own devices on the tailnet
+# opened by: remote on      closed by: remote off, and at shutdown
+
+[Unit]
+Description=Sunshine's door on the tailnet
+After=ufw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/ufw allow $DOOR_TCP
+ExecStart=/usr/bin/ufw allow $DOOR_UDP
+ExecStop=-/usr/bin/ufw delete allow $DOOR_TCP
+ExecStop=-/usr/bin/ufw delete allow $DOOR_UDP
+EOF
+$SUDO tee /etc/polkit-1/rules.d/50-rebuild-remote.rules > /dev/null << EOF
+// rebuild, 80-remote: $USERNAME opens and closes Sunshine's door, only that
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "$USERNAME"
+		&& action.lookup("unit") == "rebuild-remote-door.service"
+		&& (action.lookup("verb") == "start" || action.lookup("verb") == "stop"))
+		return polkit.Result.YES;
+	return polkit.Result.NOT_HANDLED;
+});
+EOF
+$SUDO chmod 644 /etc/polkit-1/rules.d/50-rebuild-remote.rules
+run "load the door's service" $SUDO systemctl daemon-reload
+
 	# Ai - earlier versions made the screen at every login, so that goes
 if [[ -f "$HOME/.config/systemd/user/rebuild-headless.service" ]]; then
 	systemctl --user disable rebuild-headless.service 2>/dev/null || true
@@ -238,6 +277,7 @@ check "capture pinned"    grep -q '^capture = wlr' "$SUN_CONF"
 check "uinput rule"       grep -q 'uinput.*uaccess' "$SUN_RULE"
 check "keys stay private" not_in_group input
 check "remote command"    test -x /usr/local/bin/remote
+check "remote opens the tailnet only" sh -c "! grep 'ufw allow' $DOOR | grep -qv 'in on tailscale0'"
 
 sun_off_at_login() {
 	! systemctl --user is-enabled --quiet "$SUN_UNIT" 2>/dev/null

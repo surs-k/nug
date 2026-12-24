@@ -9,6 +9,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- `remote on` also opens Sunshine's door to your own devices on the tailnet, and only there; `remote off`, or a shutdown, closes it. At home without the tailnet, Gufw's switch does that as before.
 - Security: what you host (search, Odysseus, ComfyUI, Docker's containers) reaches the internet but no device in your home or on your tailnet. A container could reach all of them before. Name lookups still work.
 - Security: nothing goes out at start before Mullvad's firewall is up; Mullvad's own start blocker is on. Should Mullvad's service ever not start, there is no internet until it does.
 - Security: Mullvad takes orders from your account only. The services' account could switch the VPN off before.
