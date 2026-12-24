@@ -216,12 +216,16 @@ if [[ "$(answer MACHINE)" == laptop ]]; then
 		if (( AGE <= 2 )); then pass "Home rewind"
 		else fail "Home rewind" "the newest rewind point of your home is $AGE days old"; fi
 	fi
-elif [[ -f /var/log/btrbk.log ]]; then
-	AGE=$(( ( $(date +%s) - $(stat -c %Y /var/log/btrbk.log) ) / 86400 ))
-	if (( AGE <= 2 )); then pass "Backups"
-	else fail "Backups" "btrbk has not run in $AGE days"; fi
+elif command -v backup > /dev/null; then
+		# Ai - how the last copy ended, not only that one ran: in October 21
+		#      nights in a row ended half done and this said all was well
+	WRONG="$(backup health)"
+	if [[ -z "$WRONG" ]]; then pass "Backups"
+	else
+		while IFS= read -r w; do fail "Backups" "$w"; done <<< "$WRONG"
+	fi
 else
-	fail "Backups" "btrbk has never run"
+	fail "Backups" "the backup command is gone, try: rebuild --only 50-bkp-net"
 fi
 
 

@@ -99,12 +99,78 @@ sx_opens() { curl -fsS -o /dev/null --max-time 180 http://127.0.0.1:8080/healthz
 
 svc_bus() { $SUDO test -S "/run/user/$SVC_UID/bus"; }
 
+	# Ai - @services, mounted where the account lives; what an earlier install
+	#      kept there on the system disk moves over, without the images, which
+	#      are downloaded again; the old folder goes only when both are equal
+svc_area() {
+	local top=/mnt/data-root/@services uuid old
+	mountpoint -q "$SVC_HOME" && return 0
+	mountpoint -q /mnt/data-root || { note "no data disk, the services' data stays on the system disk"; return 0; }
+
+	$SUDO test -d "$top" || run "an area for the services' data" $SUDO btrfs subvolume create "$top"
+
+	if $SUDO test -d "$SVC_HOME" && [[ -n "$($SUDO ls -A "$SVC_HOME")" ]] && [[ -z "$($SUDO ls -A "$top")" ]]; then
+		old="$(id -u "$SVC" 2> /dev/null || true)"
+		if [[ -n "$old" ]]; then
+			$SUDO loginctl disable-linger "$SVC" || true
+			$SUDO systemctl stop "user@$old.service" || true
+		fi
+		pac rsync
+		run "move the services' data to the data disk" $SUDO rsync -aHAX --numeric-ids \
+			--exclude=/.local/share/containers "$SVC_HOME/" "$top/"
+		if [[ -n "$($SUDO rsync -aHAXnci --numeric-ids --exclude=/.local/share/containers "$SVC_HOME/" "$top/")" ]]; then
+			flag "the services' data did not move whole, it stays on the system disk"
+			return 1
+		fi
+		$SUDO btrfs subvolume delete "$SVC_HOME/.local/share/containers" > /dev/null 2>&1 || true
+		$SUDO find "$SVC_HOME" -mindepth 1 -delete
+	fi
+
+	uuid="$($SUDO blkid -s UUID -o value /dev/mapper/cryptdata)"
+	[[ -n "$uuid" ]] || { printf 'no cryptdata UUID\n' >&2; return 1; }
+	awk -v at="$SVC_HOME" '$2 == at { f = 1 } END { exit !f }' /etc/fstab \
+		|| printf 'UUID=%s %s btrfs subvol=/@services,noatime,compress=zstd:1 0 0\n' "$uuid" "$SVC_HOME" \
+			| $SUDO tee -a /etc/fstab > /dev/null
+	$SUDO mkdir -p "$SVC_HOME"
+	run "reload systemd" $SUDO systemctl daemon-reload
+	run "mount the services' area" $SUDO mount "$SVC_HOME"
+	run "copy it every night too" write_btrbk_conf
+}
+
+	# Ai - after a reinstall the account can get other numbers than the ones
+	#      on the kept files, its own and the range its containers use; the
+	#      files get today's numbers then, and the images, which carry the old
+	#      ones inside, are downloaded again
+svc_owns() {
+	local sub was
+	sub="$(awk -F: -v u="$SVC" '$1 == u { print $2; exit }' /etc/subuid)"
+	[[ -n "$sub" ]] || return 0
+	was="$($SUDO cat "$SVC_HOME/.rebuild-ids" 2> /dev/null || true)"
+	[[ "$was" == "$SVC_UID $(id -g "$SVC") $sub" ]] && return 0
+	if [[ "$was" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]]; then
+		$SUDO btrfs subvolume delete "$SVC_HOME/.local/share/containers" > /dev/null 2>&1 \
+			|| $SUDO rm -rf "${SVC_HOME:?}/.local/share/containers"
+			# shellcheck disable=SC2086  # three numbers, three words
+		run "give the kept data to today's account" $SUDO python3 -I "$REPO/scripts/renumber.py" \
+			"$SVC_HOME" $was "$SVC_UID" "$(id -g "$SVC")" "$sub"
+	else
+		$SUDO chown "$SVC:$SVC" "$SVC_HOME"
+	fi
+	$SUDO chmod 700 "$SVC_HOME"
+	printf '%s %s %s\n' "$SVC_UID" "$(id -g "$SVC")" "$sub" | $SUDO tee "$SVC_HOME/.rebuild-ids" > /dev/null
+}
+
 if contains "$WANT" "searxng"; then
 
 
 ## Account
 
 	pac podman crun
+
+		# Ai - what the services keep has an area of its own on the data disk:
+		#      a reinstall that keeps your files keeps your chats, going back to
+		#      an older system leaves them alone, and the nightly copy takes them
+	svc_area
 
 	if id -u "$SVC" &> /dev/null; then
 		note "the $SVC account already exists"
@@ -118,6 +184,7 @@ if contains "$WANT" "searxng"; then
 	fi
 
 	SVC_UID="$(id -u "$SVC")"
+	svc_owns
 	SVC_RUN=(runuser -u "$SVC" -- env -C / HOME="$SVC_HOME" XDG_RUNTIME_DIR="/run/user/$SVC_UID")
 	[[ -n "$SUDO" ]] && SVC_RUN=("$SUDO" "${SVC_RUN[@]}")
 

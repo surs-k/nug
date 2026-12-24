@@ -168,8 +168,8 @@ fi
 
 ## Backups
 
-	# Ai - the backup drive's key and mount lines, and btrbk's config with
-	#      its target, so daily backups carry on after the reinstall
+	# Ai - the backup drive's key and mount lines, so the nightly copies carry
+	#      on after the reinstall; what is copied, rebuild writes fresh
 if $SUDO test -f /etc/cryptsetup-keys.d/backup.key; then
 	$SUDO install -d -m 700 "$STASH/backup"
 	$SUDO cp -a /etc/cryptsetup-keys.d/backup.key "$STASH/backup/"
@@ -185,22 +185,27 @@ else
 	from_last backup "backup drive key" || info "no backup drive set up"
 fi
 
-if [[ -f /etc/btrbk/btrbk.conf ]]; then
-	$SUDO cp -a /etc/btrbk/btrbk.conf "$STASH/btrbk.conf"
-	pass "btrbk config"
-else
-	from_last btrbk.conf "btrbk config" || true
+	# Ai - the key that opens the drive you unplug, so it still renews itself
+if $SUDO test -f /etc/cryptsetup-keys.d/outside.key; then
+	$SUDO install -d -m 700 "$STASH/backup"
+	$SUDO cp -a /etc/cryptsetup-keys.d/outside.key "$STASH/backup/"
+	pass "the unplugged drive's key"
 fi
 
 
 ## Hosted
 
-	# Ai - what your hosted services keep lives on the system disk: Odysseus's
-	#      chats and account, search's settings
-	#      it is copied so nothing is lost; no stage puts it back yet, that is
-	#      on the plan as rework (audit, 20 December 2026)
+	# Ai - what your hosted services keep: Odysseus's chats and account,
+	#      search's settings; it has its own area on the data disk, @services,
+	#      which a reinstall that keeps your files keeps too
+	#      a machine from before that has it on the system disk, so there it is
+	#      copied and nothing is lost
 SVC_HOME=/var/lib/selfhost
 KEEP=()
+if mountpoint -q "$SVC_HOME"; then
+	info "hosted services' data is on the data disk, it stays there"
+	SVC_HOME=/nonexistent
+fi
 for d in odysseus searxng; do
 	if $SUDO test -d "$SVC_HOME/$d"; then KEEP+=("$d"); fi
 done

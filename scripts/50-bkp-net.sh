@@ -561,6 +561,10 @@ mountpoint -q /mnt/data-root || $SUDO mount /mnt/data-root
 ## Drive
 
 BKEY=/etc/cryptsetup-keys.d/backup.key
+OKEY=/etc/cryptsetup-keys.d/outside.key
+if stashed backup/outside.key && ! $SUDO test -f "$OKEY"; then
+	$SUDO install -D -m 600 "$STASH/backup/outside.key" "$OKEY"
+fi
 
 	# Ai - the internal backup drive, unlocked by a key file on the system
 	#      disk, which the reinstall wiped, so the stash puts it back
@@ -763,50 +767,26 @@ fi
 	#      config below is written exactly as it reads
 if ! laptop; then
 
-	# Ai - the stashed config already has the backup target in it
-if stashed btrbk.conf && ! grep -q 'rebuild managed' /etc/btrbk/btrbk.conf 2>/dev/null; then
-	$SUDO install -m 644 "$STASH/btrbk.conf" /etc/btrbk/btrbk.conf
-	note "btrbk config put back from the stash"
+	# Ai - the system disk's top, so the system itself is copied too; it is
+	#      mounted only while a copy is made, by root alone, and nothing in
+	#      it can run or act as another user: old points hold old programs
+if ! grep -q '[[:space:]]/mnt/system-root[[:space:]]' /etc/fstab; then
+	SYS_UUID="$($SUDO blkid -s UUID -o value /dev/mapper/cryptsystem)"
+	[[ -n "$SYS_UUID" ]] || { printf 'no cryptsystem UUID\n' >&2; exit 1; }
+	printf 'UUID=%s /mnt/system-root btrfs subvol=/,noatime,nosuid,nodev,noexec,noauto,nofail,x-systemd.automount,x-systemd.idle-timeout=2min 0 0\n' "$SYS_UUID" \
+		| $SUDO tee -a /etc/fstab > /dev/null
+	$SUDO install -d -m 700 /mnt/system-root
+	run "reload systemd" $SUDO systemctl daemon-reload
 fi
+run "system disk opens for a copy" $SUDO systemctl start mnt-system\\x2droot.automount
+$SUDO mkdir -p /mnt/system-root/.btrbk
+$SUDO chmod 700 /mnt/system-root /mnt/system-root/.btrbk
 
-if [[ -f /etc/btrbk/btrbk.conf ]] && grep -q 'rebuild managed' /etc/btrbk/btrbk.conf; then
-	note "btrbk.conf already managed"
+run "what btrbk copies" write_btrbk_conf
+if grep -q '^  target ' /etc/btrbk/btrbk.conf; then
+	note "copies go to the backup drive, the system too"
 else
-	[[ -f /etc/btrbk/btrbk.conf ]] && $SUDO cp /etc/btrbk/btrbk.conf /etc/btrbk/btrbk.conf.bak-rebuild
-
-	$SUDO tee /etc/btrbk/btrbk.conf > /dev/null << 'EOF'
-	# Ai - rebuild managed
-	#      snapshots only, on the same disk
-	#      this is not a backup, it is an undo button
-	#      for a real backup, plug in a second disk and fill in the target below
-
-transaction_log            /var/log/btrbk.log
-lockfile                   /var/lock/btrbk.lock
-timestamp_format           long
-
-snapshot_preserve_min      2d
-snapshot_preserve          14d 8w
-
-target_preserve_min        no
-target_preserve            20d 10w 6m
-
-snapshot_dir               .btrbk
-
-volume /mnt/data-root
-  subvolume @home
-  subvolume @ai
-  subvolume @docker
-  subvolume @vms
-  subvolume @games/modding
-EOF
-
-		# Ai - backups go to the second drive only when one is mounted
-	if findmnt -n /mnt/backup > /dev/null; then
-		$SUDO sed -i 's|^volume /mnt/data-root$|volume /mnt/data-root\n  target /mnt/backup|' /etc/btrbk/btrbk.conf
-		note "daily backups go to /mnt/backup"
-	else
-		note "no backup drive at /mnt/backup, snapshots stay on the data disk only"
-	fi
+	note "no backup drive, snapshots stay on the data disk only"
 fi
 
 $SUDO mkdir -p /mnt/data-root/.btrbk
@@ -814,6 +794,104 @@ $SUDO mkdir -p /mnt/data-root/.btrbk
 	# Ai - one command proves the newest home copy on the drive reads back
 	#      the same as your files: sudo backup-check
 run "backup check command" $SUDO install -m 755 "$REPO/scripts/backup-check.sh" /usr/local/bin/backup-check
+
+
+	# Ai - one command for the copies, see scripts/backup.sh
+run "backup command" $SUDO install -m 755 "$REPO/scripts/backup.sh" /usr/local/bin/backup
+$SUDO install -D -m 755 "$REPO/scripts/outside.sh" /usr/local/lib/rebuild/outside.sh
+
+
+## Alarm
+
+	# Ai - however a copy ends, a note of it is written, and your session says
+	#      so when it went wrong; in October 2026 21 nights in a row ended half
+	#      done and nothing told you
+	#      a half made copy goes first, and it waits for the unplugged drive
+	#      it only uses the disk and processor when nothing else wants them
+$SUDO install -d /etc/systemd/system/btrbk.service.d
+$SUDO tee /etc/systemd/system/btrbk.service.d/rebuild.conf > /dev/null << 'EOF'
+# rebuild: say how it ended, and stay out of the way
+[Service]
+ExecStartPre=/usr/bin/flock /run/lock/rebuild-outside.lock true
+ExecStartPre=-/usr/bin/btrbk -q clean
+ExecStopPost=/usr/local/bin/backup record last
+Nice=19
+IOSchedulingClass=idle
+EOF
+
+	# Ai - Back up now without the admin password: starting this one service,
+	#      from your own seat, and nothing else
+$SUDO install -d -m 750 -o root -g polkitd /etc/polkit-1/rules.d
+$SUDO tee /etc/polkit-1/rules.d/50-rebuild-backup.rules > /dev/null << EOF
+// rebuild: $USERNAME may start a backup without the admin password
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.freedesktop.systemd1.manage-units"
+		&& action.lookup("unit") == "btrbk.service"
+		&& action.lookup("verb") == "start"
+		&& subject.user == "$USERNAME" && subject.local) {
+		return polkit.Result.YES;
+	}
+});
+EOF
+$SUDO chmod 644 /etc/polkit-1/rules.d/50-rebuild-backup.rules
+
+mkdir -p "$HOME/.config/systemd/user"
+cat > "$HOME/.config/systemd/user/rebuild-backup-tell.path" << 'EOF'
+[Unit]
+Description=Watch how the backups end
+
+[Path]
+PathChanged=/var/lib/rebuild-backup
+
+[Install]
+WantedBy=default.target
+EOF
+cat > "$HOME/.config/systemd/user/rebuild-backup-tell.service" << 'EOF'
+[Unit]
+Description=Say when a backup went wrong
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup tell
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+$SUDO install -d -m 755 /var/lib/rebuild-backup
+run "reload user systemd" systemctl --user daemon-reload
+run "watch the backups" systemctl --user enable --now rebuild-backup-tell.path
+run "look once at login" systemctl --user enable rebuild-backup-tell.service
+
+
+## Unplugged drive
+
+	# Ai - a USB drive that backup drive set up copies by itself when it is
+	#      plugged in, from the backup drive's copies; the newest is always
+	#      kept, with 4 weeks and 6 months behind it
+$SUDO tee /etc/btrbk/outside.conf > /dev/null << 'EOF'
+# rebuild managed: the copies on the drive you unplug
+transaction_log            /var/log/btrbk-outside.log
+timestamp_format           long
+archive_preserve_min       latest
+archive_preserve           4w 6m
+EOF
+$SUDO tee /etc/systemd/system/rebuild-outside.service > /dev/null << 'EOF'
+[Unit]
+Description=Renew the copy on the unplugged drive
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup plugged
+Nice=19
+IOSchedulingClass=idle
+EOF
+$SUDO tee /etc/udev/rules.d/70-rebuild-outside.rules > /dev/null << 'EOF'
+# rebuild: a drive named outside was plugged in
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_PART_ENTRY_NAME}=="outside", TAG+="systemd", ENV{SYSTEMD_WANTS}+="rebuild-outside.service"
+EOF
+run "reload systemd" $SUDO systemctl daemon-reload
+run "notice the unplugged drive" $SUDO udevadm control --reload
 
 
 ## Timer
@@ -830,7 +908,7 @@ run "enable daily snapshots" $SUDO systemctl enable --now btrbk.timer
 if $SUDO test -s /var/log/btrbk.log && [[ -n "$($SUDO ls -A /mnt/data-root/.btrbk 2> /dev/null)" ]]; then
 	note "home snapshots are already being made"
 else
-	soft "first home snapshot" $SUDO btrbk run
+	soft "first copy" $SUDO systemctl start btrbk.service
 fi
 
 fi	# the PC only, from Config
@@ -1052,6 +1130,9 @@ if laptop; then
 	check "it catches up"      sh -c '[ "$(systemctl show -p Persistent --value snapper-timeline.timer)" = yes ]'
 else
 	check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
+	check "btrbk's list reads" $SUDO btrbk -q -n run
+	check "backup command"     test -x /usr/local/bin/backup
+	check "backup alarm"       systemctl --user is-enabled --quiet rebuild-backup-tell.path
 fi
 check "menu starts alone"  menu_starts
 if [[ "$SNAPBOOT" == yes ]]; then

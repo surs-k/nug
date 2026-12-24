@@ -76,11 +76,10 @@ EOF
 #    Flatpak list
 
 
-@test "the real list keeps Krita, Pika Backup and Prism to the PC, Moonlight to the laptop" {
+@test "the real list keeps Krita and Prism to the PC, Moonlight to the laptop" {
 	run flat_list "$HERE/configs/flatpaks.conf"
 	[ "$status" -eq 0 ]
 	grep -qx 'org.kde.krita|Krita|pc' <<< "$output"
-	grep -qx 'org.gnome.World.PikaBackup|Pika Backup|pc' <<< "$output"
 	grep -qx 'org.prismlauncher.PrismLauncher|Prism Launcher|pc' <<< "$output"
 	grep -qx 'com.moonlight_stream.Moonlight|Moonlight|laptop' <<< "$output"
 	grep -qx 'io.freetubeapp.FreeTube|FreeTube|' <<< "$output"

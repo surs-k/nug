@@ -123,13 +123,18 @@ fi
 	#      could never say which container is asking, all of them look like
 	#      pasta from outside; only rootless Podman uses it, and the services
 	#      here are its only containers
-HOSTED_RULES=(rebuild-hosted-images rebuild-hosted-traffic)
+	#      a visit to search or Odysseus is handed on by systemd's own helper,
+	#      socket-proxyd, from this machine to this machine; without a rule the
+	#      first visit asked about a name nobody knows, and waited for a no
+HOSTED_RULES=(rebuild-hosted-images rebuild-hosted-traffic rebuild-hosted-doorbell)
 
 if SH_UID="$(id -u selfhost 2> /dev/null)"; then
 	os_allow rebuild-hosted-images "Hosted services: Podman fetches their images and updates, only as selfhost and only over https" \
 		"$(op_all "$(op_path /usr/bin/podman)" "$(op_user "$SH_UID")" "$(op_port 443)")"
 	os_allow rebuild-hosted-traffic "Hosted services: search and Odysseus go online through Podman's network helper, pasta" \
 		"$(op_paths '^/usr/bin/pas(st|ta)(\.avx2)?$')"
+	os_allow rebuild-hosted-doorbell "Hosted services: systemd hands your visit on to search or Odysseus, on this machine only" \
+		"$(op_both "$(op_path /usr/lib/systemd/systemd-socket-proxyd)" "$(op_ips '^(127\.[0-9.]+|::1)$')")"
 	OSHELPERS+=("${HOSTED_RULES[@]}")
 	note "the services you host go online without asking"
 else

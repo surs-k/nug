@@ -18,7 +18,7 @@ RULES="${OSRULES:-/etc/opensnitchd/rules}"
 from="$(stat -c %s "$LOG" 2> /dev/null || echo 0)"
 last=""
 
-for name in 000-rebuild-run-docker 000-rebuild-run; do
+for name in 000-rebuild-run-docker 000-rebuild-run-here 000-rebuild-run; do
 	[[ -e "$RULES/$name.json" ]] || continue
 	rm -f "${RULES:?}/${name:?}.json"
 	last="$name"

@@ -1739,6 +1739,11 @@ run_guard() {
 		#      earlier run could not take away
 	os_allow "$GUARD_RULE" "This run of rebuild: its own downloads, until it ends" \
 		"$(op_both "$(op_env REBUILD_NET "$REBUILD_NET")" "$(op_ports '^(80|443)$')")" true
+		# Ai - and to this machine itself, where the stages look whether search
+		#      or Odysseus opens; that question went unanswered on a second
+		#      run, and the stage called a working search broken
+	os_allow "$GUARD_RULE-here" "This run of rebuild: looking at its own services, until it ends" \
+		"$(op_both "$(op_env REBUILD_NET "$REBUILD_NET")" "$(op_ips '^(127\.[0-9.]+|::1)$')")" true
 	os_settle
 	note "OpenSnitch lets this run's own downloads through until it ends"
 }
@@ -2143,3 +2148,58 @@ on_err() {
 }
 
 trap on_err ERR
+
+
+#    Copies
+
+
+	# Ai - btrbk's settings, printed; written fresh by every run of the
+	#      install, so an area that joined later is copied too
+	#      $1 yes when there is a backup drive, then the data disk's areas
+	#      the undo points on your disks: 14 days and 8 weeks of your files;
+	#      of the system only the newest, which the next copy builds on,
+	#      because Snapper keeps the system's own
+	#      on the backup drive the newest is always kept, or a second copy on
+	#      one day, made with Back up now, would never be sent there
+btrbk_conf() {
+	local drive=$1 a
+	shift
+	printf '%s\n' \
+		'# rebuild managed: written fresh by rebuild, changes here do not stay' \
+		'transaction_log            /var/log/btrbk.log' \
+		'lockfile                   /var/lock/btrbk.lock' \
+		'timestamp_format           long' '' \
+		'snapshot_preserve_min      2d' \
+		'snapshot_preserve          14d 8w' '' \
+		'target_preserve_min        latest' \
+		'target_preserve            20d 10w 6m' '' \
+		'snapshot_dir               .btrbk' '' \
+		'volume /mnt/data-root'
+	[[ "$drive" != yes ]] || printf '  target /mnt/backup\n'
+	for a in "$@"; do printf '  subvolume %s\n' "$a"; done
+		# Ai - without a second drive a copy of the system on its own disk
+		#      would add nothing to Snapper's
+	[[ "$drive" == yes ]] || return 0
+	printf '%s\n' '' \
+		'volume /mnt/system-root' \
+		'  snapshot_preserve_min    latest' \
+		'  snapshot_preserve        no' \
+		'  target /mnt/backup' \
+		'  subvolume @'
+}
+
+	# Ai - puts it in place, with every area that is on the data disk today
+write_btrbk_conf() {
+	local a areas=() drive=no tmp
+	for a in @home @ai @docker @vms @games/modding @services; do
+		$SUDO test -d "/mnt/data-root/$a" && areas+=("$a")
+	done
+	awk '$1 !~ /^#/ && $2 == "/mnt/backup" { f = 1 } END { exit !f }' /etc/fstab && drive=yes
+	tmp="$(mktemp)"
+	btrbk_conf "$drive" "${areas[@]}" > "$tmp"
+	if [[ -f /etc/btrbk/btrbk.conf ]] && ! grep -q 'rebuild managed' /etc/btrbk/btrbk.conf; then
+		$SUDO cp /etc/btrbk/btrbk.conf /etc/btrbk/btrbk.conf.bak-rebuild
+	fi
+	$SUDO install -D -m 644 -o root -g root "$tmp" /etc/btrbk/btrbk.conf
+	rm -f "$tmp"
+}

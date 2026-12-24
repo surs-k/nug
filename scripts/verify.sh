@@ -786,72 +786,9 @@ fi
 
 ## Copies
 
-	# Ai - Pika Backup makes both copies of your files, as the plan says:
-	#      one to the HDD inside, under /mnt/backup, and one to the external
-	#      drive you unplug after; Pika's own files say when each copy last
-	#      finished and how often it runs, read the way Pika 0.8.4 writes
-	#      them; they also name the drives, so only the kind of copy, its
-	#      schedule and its age ever come out
-PIKA=org.gnome.World.PikaBackup
-PIKA_CONF="$HOME/.var/app/$PIKA/config/pika-backup"
-
-	# Ai - one line per kind of copy: inside or external, 1 when it has a
-	#      schedule, how often, and seconds since it last finished, -1 for
-	#      never; the freshest copy of each kind speaks for it
-pika_copies() {
-	python3 -I - "$PIKA_CONF" << 'PYEOF' 2>/dev/null
-import json, os, re, sys
-from datetime import datetime, timezone
-
-def load(name, empty):
-    try:
-        with open(os.path.join(sys.argv[1], name), encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return empty
-
-def main():
-    configs = load("backup.json", [])
-    runs = load("history.json", {})
-    now = datetime.now(timezone.utc)
-    best = {}
-    for c in configs:
-        repo = c.get("repo") or {}
-        if repo.get("type") != "Local":
-            continue
-        where = os.path.join(repo.get("mount_path") or "/", repo.get("path") or "")
-        if where == "/mnt/backup" or where.startswith("/mnt/backup/"):
-            kind = "inside"
-        elif repo.get("removable"):
-            kind = "external"
-        else:
-            continue
-        plan = c.get("schedule") or {}
-        every = plan.get("frequency") or "Daily"
-        if isinstance(every, dict):
-            every = next(iter(every), "Daily")
-        if every not in ("Hourly", "Daily", "Weekly", "Monthly"):
-            every = "Daily"
-        age = -1
-        done = ((runs.get(c.get("id")) or {}).get("last_completed") or {}).get("end")
-        if done:
-            end = datetime.fromisoformat(re.sub(r"\.\d+", "", done, count=1))
-            if end.tzinfo is None:
-                end = end.astimezone()
-            age = max(0, int((now - end).total_seconds()))
-        old = best.get(kind)
-        if old is None or (age >= 0 and (old[2] < 0 or age < old[2])):
-            best[kind] = (1 if plan.get("enabled") else 0, every, age)
-    return best
-
-try:
-    for kind, (on, every, age) in sorted(main().items()):
-        print(kind, on, every, age)
-except Exception:
-    print("unreadable")
-PYEOF
-}
-
+	# Ai - btrbk copies every area to the HDD inside each night, and the drive
+	#      you unplug clones that when it is plugged in; both are read from
+	#      btrbk's log and the notes beside it, which never wakes the drives
 age_words() {
 	local s=$1
 	if (( s < 3600 )); then printf '%d min' $(( s / 60 ))
@@ -859,59 +796,43 @@ age_words() {
 	else printf '%d days' $(( s / 86400 )); fi
 }
 
-	# Ai - a copy counts as late at twice its interval, two days at least
-copy_line() {
-	local where=$1 rec=$2 none=$3 fine=$4 on every age secs often late
-	if [[ -z "$rec" ]]; then
-		line look "Pika has no copy set up for $where" "$none" "open Pika Backup"
-		return
-	fi
-	read -r _ on every age <<< "$rec"
-	case "$every" in
-		Hourly)  secs=3600;    often="every hour" ;;
-		Weekly)  secs=604800;  often="weekly" ;;
-		Monthly) secs=2678400; often="monthly" ;;
-		*)       secs=86400;   often="daily" ;;
-	esac
-	late=$(( 2 * secs > 172800 ? 2 * secs : 172800 ))
-	if (( ! on )); then
-		line look "Pika's copy to $where has no schedule" \
-			"it copies only when you start it; turn its schedule on in Pika Backup" "open Pika Backup"
-	elif (( age < 0 )); then
-		line look "Pika has not finished a copy to $where yet" \
-			"nothing is safe there until one runs to the end; start one from Pika Backup" "open Pika Backup"
-	elif (( age > late )); then
-		line look "Pika's last copy to $where is $(age_words "$age") old" \
-			"it is set to copy $often; Pika Backup shows what stopped it" "open Pika Backup"
-	else
-		line ok "Pika copied your files to $where $(age_words "$age") ago" "it copies $often; $fine" "open Pika Backup"
-	fi
-}
-
 if [[ "$MACHINE" == laptop ]]; then
 	line ok "No copies are made on the laptop: your files live on the PC" \
 		"the laptop is for reaching the PC; keep what matters there, where the copies are made" ""
-elif ! have flatpak || ! flatpak info "$PIKA" > /dev/null 2>&1; then
-	line look "Pika Backup is not installed, so nothing copies your files to other drives" \
-		"the plan has it make both copies: to the HDD inside and to the external drive" \
-		"flatpak info $PIKA"
-elif ! have python3; then
-	line look "Could not read Pika's copies" "python3 is missing" "open Pika Backup"
+elif ! have backup; then
+	line look "Nothing copies your files to another drive" \
+		"a dead home disk would take them with it; rebuild --only 50-bkp-net sets it up" "command -v backup"
+elif ! grep -q '^  target ' /etc/btrbk/btrbk.conf 2> /dev/null; then
+	line look "There is no backup drive, so a dead home disk takes your files with it" \
+		"with one in the PC, rebuild --only 50-bkp-net copies to it every night" "grep target /etc/btrbk/btrbk.conf"
 else
-	COPIES="$(pika_copies)"
-	if [[ "$COPIES" == unreadable ]]; then
-		line look "Could not read Pika's copies" \
-			"its files are not in the shape Pika 0.8.4 writes" "open Pika Backup"
+	AREAS="$(backup areas)"
+	WRONG="$(backup health)"
+	OLDEST="$(awk -F'|' '$2 > m { m = $2 } END { print m + 0 }' <<< "$AREAS")"
+	MISSED=""
+	while read -r _ a; do
+		a="${a##*/}"
+		grep -qF "/mnt/backup/$a." /var/log/btrbk.log 2> /dev/null || MISSED+="$a "
+	done < <(grep '^  subvolume ' /etc/btrbk/btrbk.conf)
+	if [[ -z "$AREAS" ]]; then
+		line look "No copy has reached the backup drive yet" "make one now: backup now" "backup"
+	elif [[ -n "$WRONG" ]]; then
+		line bad "Backups: $(head -n1 <<< "$WRONG")" "your files are fine, but a dead disk would cost you what is newer than the last copy" "backup"
+	elif [[ -n "$MISSED" ]]; then
+		line look "Never copied to the backup drive yet: ${MISSED% }" "make a copy now: backup now" "backup"
 	else
-		copy_line "the HDD inside" "$(grep '^inside ' <<< "$COPIES")" \
-			"until it has one, a dead home disk takes your files with it; set it up once in Pika Backup" \
-			"a dead home disk does not take your files with it"
-		copy_line "the external drive" "$(grep '^external ' <<< "$COPIES")" \
-			"the copy you unplug is safe from what hits the PC itself; set it up once in Pika Backup, with the drive plugged in" \
-			"Pika reminds you when the next one is due"
+		line ok "Your files and the system are on the backup drive, the oldest part $(age_words "$OLDEST") old" \
+			"$(wc -l <<< "$AREAS") areas; a dead disk does not take them with it" "backup"
+	fi
+	if [[ -s /var/lib/rebuild-backup/outside-ok ]]; then
+		read -r OUT_AT _ < /var/lib/rebuild-backup/outside-ok
+		line ok "The drive you unplug was renewed $(age_words $(( $(date +%s) - OUT_AT ))) ago" \
+			"after 30 days you are reminded to plug it in" "backup"
+	else
+		line look "No copy lies outside the PC" \
+			"a drive you unplug is safe from what hits the PC itself: plug in an empty USB drive and type: backup drive" "backup"
 	fi
 fi
-
 
 
 #    Performance

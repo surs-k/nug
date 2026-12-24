@@ -342,8 +342,6 @@ else
 		#      take the screen away under this run
 	run  "login screen at start" $SUDO systemctl enable sddm.service
 	run  "network at start"      $SUDO systemctl enable NetworkManager.service
-		# Ai - if you turned it off since, running this stage again leaves it off
-	stage_is_done 60-uprefs || soft "bluetooth at start" $SUDO systemctl enable bluetooth.service
 
 
 	## Terminal

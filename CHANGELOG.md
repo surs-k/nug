@@ -9,6 +9,11 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- `backup`: your copies in one command. `backup` says how old each one is, `backup now` makes one, also as Back up now in the launcher and without the admin password, `backup check` compares 20 files, and `backup drive` sets up a USB drive that renews itself: plug it in, wait for the message, unplug it. That drive is locked, opens on any Linux computer with its passphrase, keeps 4 weeks and 6 months, and is asked for after 30 days.
+- The nightly copy takes the whole system disk too, and the services' data. One system point stays on the SSD, which the next copy builds on.
+- A copy that does not finish says so: a message in your session, once, also the next morning, and a line in the health check and the report. In October 2026, 21 nights in a row ended half done and nothing told you.
+- What search and Odysseus keep has an area of its own on the data disk, `@services`: a reinstall that keeps your files keeps your chats, and going back to an older system leaves them alone. Data from an earlier install moves over by itself, and gets the account's new numbers after a reinstall.
+- The copies are places in Dolphin: Earlier versions and Backup drive. The drive stays asleep until you click it.
 - Dream, your own desktop, in `dream/`: one island in the middle of the top edge that shows the time and grows into the week, the calendar, Home, the launcher, notifications, sound and everything else; four themes, one of them a night sky whose constellations open things when you link their stars; pictures that sort themselves into themes by colour; a performance view with your internet speed and a way to quit programs; its own lock screen, login screen and Settings. Every change of yours lives in `~/.config/dream`, which an update never touches. `desktop add dream` installs it or brings it up to date, `desktop remove dream` takes it away, `dream help` lists its commands. Guide: `dream/README.md`. Proven in the test VM only, not yet on an NVIDIA card or two screens.
 - The installer asks which desktop you want, Dream, HyDE or both, saved as `WANT_DREAM` and `WANT_HYDE`; a machine installed before the question keeps HyDE. `vm-test.sh run --dream` tests an install without HyDE.
 - `rehearse.sh`: install day tried first in a VM that holds a copy of this PC's own files, with disks of the same kind, size and name. `outside.sh`: a copy of the newest backup on a drive you unplug.
@@ -32,6 +37,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- btrbk's list is written fresh by every run of `50-bkp-net`; it was written once and never again. The newest copy is always kept on the backup drive: a second copy on the same day was made on the data disk only and never sent.
+- Pika Backup is no longer installed: btrbk makes the copies, and the report reads those. A Pika you have stays.
 - Bluetooth is on, your call, 23 December; a device still gets in only after you pair it, and the machine stays hidden from others. The report no longer calls a running Bluetooth a finding, only a machine that shows itself to others.
 - When the health check finds something, the next terminal says so in one line, once. It printed the whole list in every new terminal until the next check, up to 12 hours later.
 - `rebuild --from 80-remote` asks about Sunshine again on a PC where it was turned down, so it can come later; `--only 35-tailnet` already did so for Tailscale. A machine installed hands-off asks nothing and says which line of `~/.install-config` to change instead.
@@ -57,6 +64,9 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A second run of `rebuild` called a working search broken: OpenSnitch asked about the look at this machine itself, and about systemd's helper that hands a visit on to search. Both have a rule now, the first only while the run lasts.
+- Bluetooth comes on once on machines installed before 23 December too.
+- A copy stopped half way is cleared before the next one.
 - A health check that ran while the computer was switching off found everything stopped and left false alarms behind. It says nothing at such a moment now.
 - The install hung at "build limine-snapper-sync" on a machine that asks for the admin password, as the laptop did on 22 December: makepkg 7.1 asks for it again, and under the build's time limit no key reaches the question. Builds now use the password given at the start. The test VMs never ask for one, so they never showed it.
 - A VM that streams to the laptop sent its answers into Mullvad's tunnel, so Moonlight heard nothing. `80-remote` gives such a VM a route that keeps answers to home networks numbered 192.168 out of the tunnel; everything else stays in it, and a real PC gets no such route.
