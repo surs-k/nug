@@ -75,7 +75,19 @@ wait_for 20 $SUDO virsh version
 
 ## Groups
 
-run "add user to groups" $SUDO usermod -aG libvirt,kvm "$USERNAME"
+	# Ai - kvm lets your own VMs use the processor directly, nothing more
+	#      the libvirt group is left out, your call 21 December 2026: Arch's
+	#      libvirt lets its members run the PC's own VMs with no password, and
+	#      whoever can do that can read and change any file as root (tried in
+	#      a VM, 23 December: root's folder listed, no password asked)
+	#      virt-manager asks the admin password for those instead, and keeps
+	#      it a few minutes; VMs under QEMU/KVM User session never ask
+run "add user to kvm" $SUDO usermod -aG kvm "$USERNAME"
+
+if in_group libvirt; then
+	run "leave the libvirt group" $SUDO gpasswd -d "$USERNAME" libvirt
+	note "virt-manager asks the admin password for the PC's own VMs from your next login"
+fi
 
 
 ## Ordering
@@ -237,7 +249,7 @@ fi
 section "Verify"
 
 check "kvm device"       test -c /dev/kvm
-check "user in libvirt"  says '(^| )libvirt( |$)' id -nG "$USERNAME"
+check "libvirt asks the admin password" not_in_group libvirt
 check "default defined"  says '^default *$' $SUDO virsh net-list --all --name
 check "default running"  says '^default *$' $SUDO virsh net-list --name
 check "virbr0 gateway"   says "${SUBNET//./\\.}\.1/" ip -br addr show virbr0
@@ -257,5 +269,6 @@ stage_done
 section "End"
 
 printf '  Virtualisation ready.\n'
-printf '  The libvirt and kvm groups apply at your next login.\n'
+printf '  virt-manager asks the admin password for the PC'"'"'s own VMs.\n'
+printf '  Your groups change at your next login.\n'
 printf '  Nothing later in the run needs them, so there is no reboot here.\n\n'

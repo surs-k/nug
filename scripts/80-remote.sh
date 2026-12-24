@@ -75,16 +75,35 @@ printf 'capture = wlr\noutput_name = SUNSHINE\n' >> "$SUN_CONF"
 
 ## Input
 
-	# Ai - the virtual keyboard and mouse are a uinput device
-$SUDO tee /etc/udev/rules.d/60-sunshine.rules > /dev/null << 'EOF'
+	# Ai - Sunshine makes a virtual keyboard, mouse and controller; its package
+	#      brings the rule that hands them to whoever sits at the screen
+	#      an earlier version wrote a shorter file of the same name in /etc,
+	#      which hid the package's one and with it the controller's part
+	#      only a package without the rule gets one written here
+SUN_RULE=/usr/lib/udev/rules.d/60-sunshine.rules
+SUN_RULE_OURS=/etc/udev/rules.d/60-sunshine.rules
+
+if grep -q 'uinput.*uaccess' "$SUN_RULE" 2> /dev/null; then
+	$SUDO rm -f "$SUN_RULE_OURS"
+else
+	SUN_RULE="$SUN_RULE_OURS"
+	$SUDO tee "$SUN_RULE" > /dev/null << 'EOF'
 KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"
+KERNEL=="uhid", TAG+="uaccess"
 EOF
+fi
 
 run "reload udev rules" $SUDO udevadm control --reload-rules
 run "trigger udev"      $SUDO udevadm trigger
 soft "load uinput"      $SUDO modprobe uinput
 
-run "add user to input" $SUDO usermod -aG input "$USERNAME"
+	# Ai - not the input group, your call 21 December 2026: every program of
+	#      yours could then read every key you type, the admin password too;
+	#      the rule above gives Sunshine what it needs
+if in_group input; then
+	run "leave the input group" $SUDO gpasswd -d "$USERNAME" input
+	note "programs can no longer read every key, from your next login"
+fi
 
 
 
@@ -216,8 +235,8 @@ section "Verify"
 check "sunshine present"  command -v sunshine
 check "unit exists"       says '[Ss]unshine' systemctl --user list-unit-files
 check "capture pinned"    grep -q '^capture = wlr' "$SUN_CONF"
-check "uinput rule"       test -f /etc/udev/rules.d/60-sunshine.rules
-check "user in input"     says '(^| )input( |$)' id -nG "$USERNAME"
+check "uinput rule"       grep -q 'uinput.*uaccess' "$SUN_RULE"
+check "keys stay private" not_in_group input
 check "remote command"    test -x /usr/local/bin/remote
 
 sun_off_at_login() {

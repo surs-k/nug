@@ -68,9 +68,52 @@ if stashed mullvad && ! $SUDO test -f /etc/mullvad-vpn/device.json; then
 	note "Mullvad login and settings put back from the stash"
 fi
 
+	# Ai - Mullvad takes orders (disconnect, lockdown off, log in) from any
+	#      account on the machine unless told which group may give them; the
+	#      account your services run under could switch the VPN off (tried in
+	#      a VM, 23 December 2026)
+	#      now only accounts that may use sudo, which is yours; the app and
+	#      the mullvad command work as before
+	#      source: github.com/mullvad/mullvadvpn-app, README, Environment variables
+MV_GROUP=/etc/systemd/system/mullvad-daemon.service.d/50-rebuild-group.conf
+MV_GROUP_WANT=$'[Service]\nEnvironment=MULLVAD_MANAGEMENT_SOCKET_GROUP=wheel'
+if [[ "$($SUDO cat "$MV_GROUP" 2> /dev/null)" != "$MV_GROUP_WANT" ]]; then
+	$SUDO mkdir -p "${MV_GROUP%/*}"
+	printf '%s\n' "$MV_GROUP_WANT" | $SUDO tee "$MV_GROUP" > /dev/null
+	run "reload systemd" $SUDO systemctl daemon-reload
+		# Ai - a restart keeps traffic blocked until the VPN is back
+	soft "Mullvad takes orders from you only" $SUDO systemctl try-restart mullvad-daemon
+fi
+
+	# Ai - Mullvad's start blocker, switched on further down, is started
+	#      again by systemd whenever anything asks for the service, a rerun of
+	#      this stage or Tailscale, and then it cut the internet of a running
+	#      VPN that knew nothing of it (seen in a VM, 23 December 2026)
+	#      so first it is held to moments the service is not running
+MV_EARLY=/etc/systemd/system/mullvad-early-boot-blocking.service.d/50-rebuild-only-at-start.conf
+MV_EARLY_WANT=$'[Service]\nExecCondition=/usr/bin/sh -c \'! systemctl is-active --quiet mullvad-daemon.service\''
+if [[ "$($SUDO cat "$MV_EARLY" 2> /dev/null)" != "$MV_EARLY_WANT" ]]; then
+	$SUDO mkdir -p "${MV_EARLY%/*}"
+	printf '%s\n' "$MV_EARLY_WANT" | $SUDO tee "$MV_EARLY" > /dev/null
+	run "reload systemd" $SUDO systemctl daemon-reload
+fi
+
 run "enable daemon" $SUDO systemctl enable --now mullvad-daemon
 
 wait_for 60 $SUDO mullvad status
+
+	# Ai - at start the network can be up before Mullvad's service has put its
+	#      firewall in place, and programs get out in that gap (3 s of it in
+	#      a VM with a slow start, 23 December 2026, none with this on)
+	#      Mullvad ships a small unit for it, switched off: it blocks
+	#      everything but the home network before any network is up, and the
+	#      service takes over from there; 0.06 s at start, the clock still
+	#      sets itself as soon as before
+	#      should Mullvad's service ever not start, there is no internet
+	#      until it does, or until:
+	#      sudo systemctl disable mullvad-daemon , then a restart
+soft "no traffic at start before the VPN is ready" \
+	$SUDO systemctl enable mullvad-early-boot-blocking.service
 
 
 ## Login
@@ -244,6 +287,78 @@ fi
 
 
 
+#    Accounts
+
+
+section "Accounts"
+
+	# Ai - su on Arch asks for a password but never counts wrong ones, so from
+	#      the services' account your PIN, short on purpose, could be tried
+	#      without end (tried in a VM, 23 December 2026)
+	#      now only accounts in wheel, yours, may use su at all, and it counts
+	#      wrong tries like the login screen: after 3 the PIN rests 10 minutes
+	#      the first line is Arch's own, only switched on; root is let through
+	#      by the line above it, so the scripts are not affected
+	#      sudo has its own settings and is not touched
+	#      source: man pam_wheel, man pam_faillock
+su_guarded() {
+	local f
+	for f in /etc/pam.d/su /etc/pam.d/su-l; do
+		grep -Eq '^auth[[:space:]]+sufficient[[:space:]]+pam_rootok\.so' "$f" \
+			&& grep -Eq '^auth[[:space:]]+required[[:space:]]+pam_wheel\.so use_uid' "$f" \
+			&& grep -Eq '^auth[[:space:]]+include[[:space:]]+system-auth' "$f" || return 1
+	done
+}
+
+if su_guarded; then
+	note "su already limited"
+else
+	soft "limit su to you, and count wrong tries" $SUDO sed -E -i \
+		-e 's/^#(auth[[:space:]]+required[[:space:]]+pam_wheel\.so use_uid)/\1/' \
+		-e 's/^(auth[[:space:]]+)required([[:space:]]+)pam_unix\.so[[:space:]]*$/\1include \2system-auth/' \
+		/etc/pam.d/su /etc/pam.d/su-l
+fi
+
+
+
+#    Kernel
+
+
+section "Kernel"
+
+	# Ai - what the system audit (Lynis, 23 December 2026) found worth changing
+	#      on a desktop; its other wishes are for servers, or cost games or
+	#      VMs something, and keep Arch's setting
+	#      kptr_restrict: only root sees where things sit in the kernel's
+	#      memory, which attacks on it want to know first
+	#      ldisc_autoload: a normal program can't make the kernel load drivers
+	#      for old serial lines
+	#      send_redirects: this PC routes for its VMs, and never tells other
+	#      devices at home to change their routes
+	#      source: kernel.org/doc, admin-guide/sysctl and networking/ip-sysctl
+KERN_CONF=/etc/sysctl.d/60-rebuild-audit.conf
+$SUDO tee "$KERN_CONF" > /dev/null << 'EOF'
+# rebuild, 30-security: from the system audit
+kernel.kptr_restrict = 1
+dev.tty.ldisc_autoload = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+EOF
+soft "apply the audit's kernel settings" $SUDO sysctl -q -p "$KERN_CONF"
+
+	# Ai - network protocols nothing here speaks: any program could make the
+	#      kernel load them just by asking, sctp and rds did in the VM, and
+	#      old code nobody uses is where holes stay
+$SUDO tee /etc/modprobe.d/rebuild-unused-protocols.conf > /dev/null << 'EOF'
+# rebuild, 30-security: never loaded, see the system audit
+install dccp /usr/bin/false
+install sctp /usr/bin/false
+install rds /usr/bin/false
+install tipc /usr/bin/false
+EOF
+
+
+
 #    Chip
 
 
@@ -322,7 +437,11 @@ else
 	check "mullvad logged in" mullvad_logged_in
 	check "mullvad connected" connected
 fi
+warn  "nothing out before the VPN" systemctl is-enabled --quiet mullvad-early-boot-blocking.service
 check "lan sharing on"    says '[Aa]llow' $SUDO mullvad lan get
+check "services can't steer the VPN" says "MULLVAD_MANAGEMENT_SOCKET_GROUP=wheel" systemctl show mullvad-daemon -p Environment
+check "su limited"        su_guarded
+check "kernel settings"   says '= 1$' sysctl kernel.kptr_restrict
 check "ufw active"        says 'Status: active' $SUDO ufw status
 check "no door open for good" lacks 'tailscale0 to any port 47984' $SUDO ufw show added
 check "chip check"        test -x /usr/local/bin/chip-check

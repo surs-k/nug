@@ -410,7 +410,9 @@ fi
 
 for g in docker libvirt; do
 	if grep -qx "$g" < <(id -nG 2>/dev/null | tr ' ' '\n'); then
-		line info "Your account is in the $g group" "that group can do almost anything root can; normal for using $g without sudo" "id -nG"
+		line look "Your account is in the $g group" \
+			"every program you run can then do anything root can, without the admin password; leaving it means $g asks" \
+			"sudo gpasswd -d \$USER $g"
 	fi
 done
 
@@ -487,6 +489,14 @@ if have mullvad; then
 		line look "Lockdown is off: when the VPN is switched off, traffic goes out bare" \
 			"the install leaves this to you; turn it on in the Mullvad app once settled" \
 			"mullvad lockdown-mode get"
+	fi
+
+	if systemctl is-enabled --quiet mullvad-early-boot-blocking.service 2>/dev/null; then
+		line ok "Nothing goes out at start before the VPN is ready" "" "systemctl is-enabled mullvad-early-boot-blocking"
+	else
+		line look "At start, programs can go out before the VPN is ready" \
+			"Mullvad's own start blocker is off; rebuild --only 30-security turns it on" \
+			"systemctl is-enabled mullvad-early-boot-blocking"
 	fi
 
 	if grep -qi 'block' <<< "$(timeout 8 mullvad dns get 2>/dev/null)"; then
@@ -622,6 +632,17 @@ if have docker && (( ROOT_OK )) && systemctl is-active --quiet docker 2>/dev/nul
 	fi
 fi
 
+	# Ai - 85-connections puts the fence up; without it a hosted container
+	#      reaches every device at home
+if id -u selfhost > /dev/null 2>&1 || id -u comfyui > /dev/null 2>&1 || have dockerd; then
+	if systemctl is-active --quiet rebuild-hosted-fence.service 2>/dev/null; then
+		line ok "What you host reaches the internet, not your home network" "" "systemctl status rebuild-hosted-fence"
+	else
+		line look "What you host can reach every device in your home network" \
+			"rebuild --only 85-connections fences it off" "systemctl status rebuild-hosted-fence"
+	fi
+fi
+
 if have bluetoothctl && grep -q 'Discoverable: yes' < <(timeout 5 bluetoothctl show 2>/dev/null); then
 	line look "Bluetooth shows this machine to others" "anything nearby can see its name; it is only needed while you pair from the other side" "bluetoothctl discoverable off"
 fi
@@ -632,6 +653,15 @@ fi
 
 if systemctl is-active --quiet tailscaled 2>/dev/null; then
 	line info "Tailscale is running" "your devices reach each other through Tailscale's network; chosen at install" "tailscale status"
+	if (( ROOT_OK )); then
+		if grep -q '"NetfilterMode": 1' <<< "$(root timeout 8 tailscale debug prefs 2>/dev/null)"; then
+			line ok "Gufw decides what your tailnet reaches here" "" "sudo tailscale debug prefs | grep Netfilter"
+		else
+			line look "Your tailnet gets past Gufw" \
+				"every listening program here answers your other devices; rebuild --only 35-tailnet closes that" \
+				"sudo tailscale debug prefs | grep Netfilter"
+		fi
+	fi
 fi
 
 if systemctl --user is-active --quiet syncthing 2>/dev/null; then

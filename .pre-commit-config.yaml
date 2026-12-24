@@ -29,7 +29,7 @@ repos:
         language: system
         pass_filenames: false
         # Only when something they look at changes; they take about 10 s.
-        files: '^(scripts/(00-lib|run|20-desktop|25-shell|desktop|stick|stick-menu|backup|backup-check|outside|comfyui-run|pi)\.sh|scripts/[^/]+\.py|dream/|pi/|tests/)'
+        files: '^(scripts/(00-lib|run|20-desktop|25-shell|desktop|stick|stick-menu|backup|backup-check|outside|comfyui-run|pi|85-connections)\.sh|scripts/[^/]+\.py|dream/|pi/|tests/)'
 
       - id: gitleaks
         name: gitleaks, secrets in this commit

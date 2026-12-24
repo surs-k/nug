@@ -157,6 +157,109 @@ else
 	$SUDO rm -f "$OSRULES/rebuild-comfyui.json"
 fi
 
+	# Ai - what you host may use the internet, but not your home: a hosted
+	#      container could reach the router, every other device at home and
+	#      on the tailnet, and from selfhost your VMs and this PC's own SSH
+	#      too, and pasta's rule above lets it out without a question (tried
+	#      in a VM, 23 December 2026, Podman's and Docker's both)
+	#      so the accounts that host, and Docker's containers, may not start
+	#      a connection to a home, tailnet or link address; answers to your
+	#      own devices still go out, 127.0.0.1, where search, Odysseus and the
+	#      models meet, stays open, and so do Docker's own inner networks
+	#      name lookups may go to the router: without the VPN it is the one
+	#      that answers them, and Docker's plain network asks it directly
+	#      its own small table beside ufw's rules, which it cannot loosen, only
+	#      tighten; the unit puts it back at every start, before the network
+HOSTFENCE=/etc/rebuild-hosted-fence.nft
+HOSTFENCE_UNIT=/etc/systemd/system/rebuild-hosted-fence.service
+
+	# Ai - numbers of the hosting accounts, comma separated, only those there
+hosting_uids() {
+	local a u out=""
+	for a in selfhost comfyui; do
+		u="$(id -u "$a" 2> /dev/null)" && out="${out:+$out, }$u"
+	done
+	printf '%s' "$out"
+}
+
+fence_rules() {   # the accounts' numbers, may be empty
+	local home4='10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255'
+	local home6='fc00::/7, fe80::/10, ff00::/8'
+	cat << EOF
+# rebuild, 85-connections: what you host stays out of your home network
+table inet rebuild_hosted
+delete table inet rebuild_hosted
+table inet rebuild_hosted {
+	chain home {
+		ct state established,related accept
+		meta l4proto { tcp, udp } th dport 53 accept
+		ip daddr { $home4 } counter reject with icmp admin-prohibited
+		ip6 daddr { $home6 } counter reject with icmpv6 admin-prohibited
+	}
+	chain docker_out {
+		oifname "docker0" accept
+		oifname "br-*" accept
+		jump home
+	}
+	chain docker {
+		type filter hook forward priority 10; policy accept;
+		iifname "docker0" jump docker_out
+		iifname "br-*" jump docker_out
+	}
+EOF
+	[[ -z "$1" ]] || cat << EOF
+	chain accounts {
+		type filter hook output priority 10; policy accept;
+		meta skuid != { $1 } return
+		ip daddr 127.0.0.0/8 accept
+		ip6 daddr ::1 accept
+		jump home
+	}
+EOF
+	printf '}\n'
+}
+
+HOSTING="$(hosting_uids)"
+FENCED=no
+if [[ -n "$HOSTING" ]] || command -v dockerd > /dev/null; then
+	FENCED=yes
+	fence_rules "$HOSTING" | $SUDO tee "$HOSTFENCE" > /dev/null
+	$SUDO tee "$HOSTFENCE_UNIT" > /dev/null << EOF
+# rebuild, 85-connections: see $HOSTFENCE
+
+[Unit]
+Description=Keep the hosted services out of the home network
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f $HOSTFENCE
+ExecStop=/usr/bin/nft delete table inet rebuild_hosted
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	run  "check the fence's rules" $SUDO nft -c -f "$HOSTFENCE"
+	run  "reload systemd" $SUDO systemctl daemon-reload
+	soft "fence at every start" $SUDO systemctl enable rebuild-hosted-fence.service
+	soft "hosted services stay out of the home network" $SUDO systemctl restart rebuild-hosted-fence.service
+elif [[ -f "$HOSTFENCE_UNIT" ]]; then
+	soft "take the hosted fence down" $SUDO systemctl disable --now rebuild-hosted-fence.service
+	$SUDO rm -f "$HOSTFENCE_UNIT" "$HOSTFENCE"
+	run "reload systemd" $SUDO systemctl daemon-reload
+fi
+
 	# Ai - the laptop streams from the PC with Moonlight, and its first try
 	#      would come to a question; left unanswered that is a no, and a no
 	#      lasts until the next restart, so the laptop could not reach the PC
@@ -192,6 +295,46 @@ if laptop; then
 else
 	$SUDO rm -f "$OSRULES/$MOON_RULE.json" "$OSRULES/$MOON_REST.json"
 fi
+
+	# Ai - the VPN tunnel itself: once connected, the kernel sends the
+	#      tunnel's packets, not a program, and OpenSnitch drops a first
+	#      packet it can place with no program while its window is open and
+	#      set to deny (applyDefaultAction in daemon/main.go, 1.7.2), without
+	#      asking and without a line in its window
+	#      so Mullvad's plain connection never came up beside it, seen in a VM
+	#      on 23 December 2026: 14 s of trying with OpenSnitch on, connected
+	#      in under a second with it off, or with this
+	#      no rule can name a packet without a program, so this goes in its
+	#      firewall file: let through UDP that carries Mullvad's own mark
+	#      (0x6d6f6c65); it is also on UDP from a program you start with
+	#      mullvad-exclude, which TCP from such a program still asks about
+	#      source: github.com/evilsocket/opensnitch/wiki/System-rules
+OSFW=/etc/opensnitchd/system-fw.json
+OSFW_ID=rebuild-vpn-tunnel
+# shellcheck disable=SC2016  # jq's own $
+OSFW_JQ='(.SystemRules[].Chains[] | select(.Name == "output" and .Table == "mangle").Rules) |=
+	(map(select(.UUID != $id)) + [{UUID: $id, Enabled: true, Position: "0",
+		Description: "VPN: the tunnel itself, let through by the rebuild install",
+		Expressions: [
+			{Statement: {Op: "", Name: "udp", Values: [{Key: "dport", Value: "1-65535"}]}},
+			{Statement: {Op: "", Name: "meta", Values: [{Key: "mark", Value: "1836018789"}]}}],
+		Target: "accept", TargetParameters: ""}])'
+os_vpn_tunnel() {
+	local new
+	new="$(mktemp)"
+		# Ai - an odd or empty file stays as it is, and the check below says so
+	if $SUDO cat "$OSFW" 2> /dev/null | jq --arg id "$OSFW_ID" "$OSFW_JQ" > "$new" 2> /dev/null \
+		&& grep -q "$OSFW_ID" "$new"; then
+		if ! $SUDO cat "$OSFW" | jq . | cmp -s - "$new"; then
+			$SUDO install -m 644 -o root -g root "$new" "$OSFW"
+			soft "OpenSnitch reads the VPN's rule" $SUDO systemctl try-restart opensnitchd
+		fi
+	else
+		flag "OpenSnitch's firewall file has another shape, the VPN may be slow to connect beside it"
+	fi
+	rm -f "$new"
+}
+os_vpn_tunnel
 
 os_helpers_ok() {
 	local n
@@ -406,6 +549,11 @@ check "quick stop in use"     grep -q '^ExecStop=/usr/local/libexec/rebuild-open
 warn  "watcher window at login" test -f "$HOME/.config/autostart/opensnitch_ui.desktop"
 check "unanswered denied"      grep -qx 'default_action=0' "$HOME/.config/opensnitch/settings.conf"
 check "helpers allowed"        os_helpers_ok
+warn  "the VPN's own packets pass" $SUDO grep -q "$OSFW_ID" "$OSFW"
+if [[ "$FENCED" == yes ]]; then
+	check "hosted services fenced" $SUDO nft list table inet rebuild_hosted
+	check "fenced at every start"  systemctl is-enabled --quiet rebuild-hosted-fence.service
+fi
 if laptop; then
 	check "moonlight's other tries refused" $SUDO jq -e '.action == "deny" and .enabled' "$OSRULES/$MOON_REST.json"
 fi

@@ -61,6 +61,7 @@ pac tailscale inotify-tools
 
 TS_UNIT=/usr/lib/systemd/system/tailscaled.service
 TS_DROP=/etc/systemd/system/tailscaled.service.d/mullvad-exclude.conf
+TS_NFT=/etc/rebuild-tailnet.nft
 
 if command -v mullvad-exclude > /dev/null; then
 
@@ -69,12 +70,48 @@ if command -v mullvad-exclude > /dev/null; then
 
 	$SUDO mkdir -p "$(dirname "$TS_DROP")"
 
+		# Ai - the exclusion lets out only Tailscale's own packets; what your
+		#      programs send to your devices still met Mullvad's firewall, so
+		#      on the VPN nothing got through (seen in a VM, 23 December 2026)
+		#      these rules put Mullvad's two marks on traffic to and from
+		#      tailnet addresses, the way its split tunneling guide describes
+		#      100.64.0.0/24 is left out: Mullvad's DNS blockers live there
+		#      nothing for a tailnet address may leave by any other road, so
+		#      with Tailscale stopped it is dropped, not sent out in the open
+		#      source: mullvad.net/en/help/split-tunneling-with-linux-advanced
+	$SUDO tee "$TS_NFT" > /dev/null << 'EOF'
+# rebuild, 35-tailnet: lets your own devices past Mullvad, and only them
+table inet rebuild_tailnet
+delete table inet rebuild_tailnet
+table inet rebuild_tailnet {
+	chain out {
+		type route hook output priority -100; policy accept;
+		ip daddr 100.64.0.0/24 return
+		ip daddr 100.64.0.0/10 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+		ip6 daddr fd7a:115c:a1e0::/48 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+	}
+	chain in {
+		type filter hook input priority -100; policy accept;
+		iifname "tailscale0" ct mark set 0x00000f41
+	}
+	chain leave {
+		type filter hook postrouting priority 0; policy accept;
+		oifname { "lo", "tailscale0" } return
+		ip daddr 100.64.0.0/24 return
+		ip daddr 100.64.0.0/10 drop
+		ip6 daddr fd7a:115c:a1e0::/48 drop
+	}
+}
+EOF
+	run "check the tailnet rules" $SUDO nft -c -f "$TS_NFT"
+
 	$SUDO tee "$TS_DROP" > /dev/null << EOF
 [Unit]
 After=mullvad-daemon.service
 Wants=mullvad-daemon.service
 
 [Service]
+ExecStartPre=/usr/bin/nft -f $TS_NFT
 ExecStart=
 ExecStart=$(command -v mullvad-exclude) ${TS_EXEC}
 EOF
@@ -102,9 +139,16 @@ tailnet_up() {
 }
 
 	# Ai - accept-dns stays off, magicdns fights systemd-resolved and mullvad
+	#      nodivert keeps Tailscale's own rules out of the firewall: by
+	#      default it lets in everything on the tailnet before ufw is asked,
+	#      so every listening program answered your devices, and it drops the
+	#      answers of Mullvad's DNS blockers, so on the VPN no name resolved
+	#      (both seen in a VM, 23 December 2026)
+	#      source: tailscale.com/kb/1593/netfilter-modes
 if tailnet_up; then
 	note "already logged in"
 	soft "keep dns local" $SUDO tailscale set --accept-dns=false
+	run "keep Gufw in charge on the tailnet" $SUDO tailscale set --netfilter-mode=nodivert
 
 else
 		# Ai - tailscale up blocks silently while it reaches the control server,
@@ -115,7 +159,7 @@ else
 
 	TS_OUT="$(mktemp)"
 
-	$SUDO tailscale up --accept-dns=false --timeout=300s > "$TS_OUT" 2>&1 &
+	$SUDO tailscale up --accept-dns=false --netfilter-mode=nodivert --timeout=300s > "$TS_OUT" 2>&1 &
 	TS_PID=$!
 
 	TS_URL=""
@@ -192,6 +236,10 @@ section "Verify"
 
 check "tailscaled active"  systemctl is-active --quiet tailscaled
 check "tailnet up"         tailnet_up
+check "gufw decides on the tailnet" says '"NetfilterMode": 1' $SUDO tailscale debug prefs
+if command -v mullvad-exclude > /dev/null; then
+	check "tailnet passes the VPN" $SUDO nft list table inet rebuild_tailnet
+fi
 
 warn  "tailscale excluded" sh -c 'systemctl show tailscaled -p ExecStart | grep -q mullvad-exclude'
 warn  "dns still working"  resolves_now

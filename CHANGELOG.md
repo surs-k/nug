@@ -9,6 +9,11 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- Security: what you host (search, Odysseus, ComfyUI, Docker's containers) reaches the internet but no device in your home or on your tailnet. A container could reach all of them before. Name lookups still work.
+- Security: nothing goes out at start before Mullvad's firewall is up; Mullvad's own start blocker is on. Should Mullvad's service ever not start, there is no internet until it does.
+- Security: Mullvad takes orders from your account only. The services' account could switch the VPN off before.
+- Security: `su` works for your account only and counts wrong tries. The services' account could try your PIN without end before.
+- Security: three kernel settings and four unused network protocols, from the system audit (Lynis 3.1.7).
 - The Raspberry Pi that wakes the PC, in `pi/`. `bash ~/rebuild/scripts/pi.sh write FOLDER` fills in a Raspberry Pi OS Lite card; it asks for the Wi-Fi, your public keys and the PC's network card, and the answers go onto the card only. `ssh pi wake` wakes the sleeping PC and says when it is on. Keys only, a laptop key that can do nothing but wake, updates by themselves, a firewall that lets in SSH from home and your Tailscale devices only, and Tailscale waiting for you to join it. The steps of the day are in `pi/README.md`. Proven on a stand-in in the test VM on 23 December 2026, not yet on a real Pi.
 - The PC's network card can be woken over the network, from its next start. Not on the laptop.
 - ComfyUI under an account of its own, `comfyui`, by its own installer, comfy-cli, instead of Docker. It opens with `comfyui`, from the launcher, or with Super+Shift+C; LibreWolf opens once it is ready, and Ctrl+C in its window, or closing it, stops it. Custom nodes reach ComfyUI's own files and nothing of yours. Models, input, output and workflows are in `/home/ai/comfyui`, yours to use like any folder. Proven in the test VM on the processor, not yet on an NVIDIA card.
@@ -41,6 +46,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- Your account leaves the libvirt and input groups, your call of 21 December, from your next login: virt-manager asks the admin password for the PC's own VMs, and a program can no longer read every key you type. VMs of your own never ask.
 - The checks before each commit and on GitHub cover the Pi's scripts too.
 - Choosing ComfyUI no longer brings in Docker; only Portainer, Invidious and Jellyfin need it. Its Docker stack is gone; an old container of it is taken away, its files stay.
 - btrbk's list is written fresh by every run of `50-bkp-net`; it was written once and never again. The newest copy is always kept on the backup drive: a second copy on the same day was made on the data disk only and never sent.
@@ -70,6 +76,9 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- Mullvad's plain connection never came up while OpenSnitch ran: OpenSnitch dropped the tunnel's own first packet without a question. It connects at once now.
+- Tailscale let everything on the tailnet past Gufw, and beside Mullvad no name resolved and no device of yours answered. Gufw decides there now too, and both work together.
+- Sunshine's own rule for a controller was hidden by an older, shorter one of the installer's.
 - `odysseus password` could say "binary file matches" in place of the password.
 - Arch's weekly refresh of pacman's keys was refused when nobody answered OpenSnitch's question, and with old keys updates get refused one day. It has a rule now, for root's copy of that program only.
 - A fresh clone failed five of the Dream desktop's tests, because its three commands were not marked as programs in git.

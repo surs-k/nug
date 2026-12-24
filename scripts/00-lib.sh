@@ -1287,6 +1287,10 @@ menu_starts() {
 says()  { local want=$1 out; shift; out="$("$@" 2> /dev/null)" || return 1; grep -qE -- "$want" <<< "$out"; }
 lacks() { local want=$1 out; shift; out="$("$@" 2> /dev/null)" || return 1; ! grep -qE -- "$want" <<< "$out"; }
 
+	# Ai - your groups as the system has them now, not as this login got them
+in_group()     { says "(^| )$1( |\$)" id -nG "$USERNAME"; }
+not_in_group() { lacks "(^| )$1( |\$)" id -nG "$USERNAME"; }
+
 require_stage() {
 	[[ -f "$MARKERS/$1" ]] || { printf 'Run %s first\n' "$1" >&2; exit 1; }
 }
