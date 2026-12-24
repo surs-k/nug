@@ -411,11 +411,15 @@ aur_setup() {
 		'# AUR packages this PC may have' \
 		'' \
 		'yay-bin          installs from the AUR' \
-		'   wlogout       HyDE needs it' \
+		"   wlogout       @$(printf 'a%.0s' {1..40})  HyDE needs it" \
 		'# old-name       a note, not a name' > "$AUR_LIST"
-		# Ai - a stand-in yay: it writes what it was asked to build, and builds nothing
-	printf '#!/usr/bin/env bash\necho "$@" >> yay-ran\n' > bin/yay
-	chmod +x bin/yay
+		# Ai - stand-ins: they write what was asked of them, and build nothing
+		#      git answers with the commit in ./head when asked where it is
+	printf '#!/usr/bin/env bash\necho "$@" >> "%s/yay-ran"\n' "$PWD" > bin/yay
+	printf '#!/usr/bin/env bash\n[[ $1 == clone ]] && mkdir -p "$4"\n[[ "$*" == *rev-parse* ]] && cat "%s/head"\nexit 0\n' "$PWD" > bin/git
+	printf '#!/usr/bin/env bash\necho "$@" >> "%s/built"\n' "$PWD" > bin/makepkg
+	printf '#!/usr/bin/env bash\nexit 1\n' > bin/pacman
+	chmod +x bin/yay bin/git bin/makepkg bin/pacman
 }
 
 @test "aur list: a listed name and its -debug pass; notes and reasons don't count" {
@@ -432,17 +436,33 @@ aur_setup() {
 
 @test "aur list: a name not on the list is refused, and yay never runs" {
 	aur_setup
-	run -0 stage 'aur yay-bin vscodium-bin || echo refused'
+	run -0 stage 'aur wlogout vscodium-bin || echo refused'
 	shows 'refused'
 	shows 'vscodium-bin is not on the AUR list'
 	[[ ! -e yay-ran ]]
 }
 
-@test "aur list: a listed name goes on to yay" {
+@test "aur list: a listed name is built from its pinned recipe, never by yay" {
 	aur_setup
-	run -0 stage 'aur yay-bin && echo built'
-	shows 'built'
-	grep -q 'yay-bin' yay-ran
+	printf 'a%.0s' {1..40} > ./head
+	run -0 stage 'aur wlogout && echo done'
+	shows 'done'
+	[[ -s built && ! -e yay-ran ]]
+}
+
+@test "aur list: another recipe than the pinned one is not built" {
+	aur_setup
+	printf 'b%.0s' {1..40} > ./head
+	run -0 stage 'aur wlogout || echo refused'
+	shows 'refused'
+	[[ ! -e built ]]
+}
+
+@test "aur list: a name without a pinned recipe is refused" {
+	aur_setup
+	run -0 stage 'aur yay-bin || echo refused'
+	shows 'yay-bin has no recipe pinned'
+	[[ ! -e built && ! -e yay-ran ]]
 }
 
 @test "aur list: with no list file, nothing is built" {
@@ -703,6 +723,14 @@ IN
 	hides "85 skipped"
 	run stage 'STAGE=run; record_fail "85 skipped"; STOP_RECORDED=1; exit 1'
 	shows "85 skipped"
+}
+
+@test "logs: a number like Mullvad's is blacked out when a stage ends, also when it failed" {
+	run stage 'printf "got 1111222233334444 and 1111 2222 3333 4444 1111-2222-3333-4444\n12345678901234567 a1111222233334444f 2026-12-23\n" >&3; false'
+	local log; log="$(echo logs/stage*.log)"
+	run -1 grep -E '1111 ?-?2222[ -]?3333[^4]?4444( |$)' "$log"
+	[[ "$(grep -o 'number hidden' "$log" | wc -l)" == 3 ]]
+	grep -q '^12345678901234567 a1111222233334444f 2026-12-23$' "$log"
 }
 
 @test "stash marks: a part waits until it is back, and only when it is there" {

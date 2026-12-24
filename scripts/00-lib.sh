@@ -1015,33 +1015,95 @@ aur_listed() {
 	awk -v n="${1%-debug}" '!/^[[:space:]]*(#|$)/ && $1 == n { f = 1 } END { exit !f }' "$AUR_LIST"
 }
 
+	# Ai - the recipe a name is pinned to, the @ word on its line
+aur_pin() {
+	awk -v n="$1" '!/^[[:space:]]*(#|$)/ && $1 == n && $2 ~ /^@[0-9a-f]{40}$/ { print substr($2, 2); exit }' "$AUR_LIST"
+}
+
+	# Ai - and the commit of its source, for a -git package: the src: word
+aur_src() {
+	awk -v n="$1" '!/^[[:space:]]*(#|$)/ && $1 == n && $3 ~ /^src:[0-9a-f]{40}$/ { print substr($3, 5); exit }' "$AUR_LIST"
+}
+
+	# Ai - a -git recipe takes whatever its project holds that day; this writes
+	#      the commit into it, and refuses when that did not work
+aur_hold() {   # recipe's folder, name
+	local src
+	[[ "$2" == *-git ]] || return 0
+	src="$(aur_src "$2")"
+	if [[ -z "$src" ]]; then
+		printf '%s has no src: commit in configs/aur.conf\n' "$2" >&2
+		return 1
+	fi
+	sed -i -E "s|(git\+[^\"'# ]+)([\"'])|\1#commit=$src\2|" "$1/PKGBUILD"
+	grep -q "#commit=$src" "$1/PKGBUILD" && return 0
+	printf '%s: its source could not be held to the commit in configs/aur.conf\n' "$2" >&2
+	return 1
+}
+
+	# Ai - some makers sign what they publish; makepkg wants their key and does
+	#      not fetch it. The recipe names it by its full fingerprint, so any key
+	#      server will do, and it stays in the build's own folder
+aur_keys() {   # recipe's folder
+	local -a keys
+	mapfile -t keys < <(awk '$1 == "validpgpkeys" && $3 ~ /^[0-9A-F]{40}$/ { print $3 }' "$1/.SRCINFO" 2> /dev/null || true)
+	(( ${#keys[@]} )) || return 0
+	gpg --batch -q --keyserver hkps://keyserver.ubuntu.com --recv-keys "${keys[@]}" \
+		|| gpg --batch -q --keyserver hkps://keys.openpgp.org --recv-keys "${keys[@]}"
+}
+
+	# Ai - builds that recipe and no newer one. The commit names every file in the
+	#      recipe, and the recipe names the fingerprint of what it downloads, so a
+	#      stranger who takes over a package can't reach an install
+	#      what a build needs comes from Arch's own repos, never from the AUR
+	#      on the disk, not in /tmp: that is memory, and Claude's app alone needs
+	#      more than 1 GB of it
+aur_build() {
+	local p=$1 pin=$2 dir rc=0
+	mkdir -p "$HOME/.cache/rebuild"
+	rm -rf "$HOME/.cache/rebuild"/aur.*
+	dir="$(mktemp -d "$HOME/.cache/rebuild/aur.XXXXXX")"
+	mkdir -m 700 "$dir/gpg"
+	limited download "$p" git clone -q "https://aur.archlinux.org/$p.git" "$dir/$p" \
+		&& git -C "$dir/$p" -c advice.detachedHead=false checkout -q "$pin" \
+		&& [[ "$(git -C "$dir/$p" rev-parse HEAD)" == "$pin" ]] \
+		&& aur_hold "$dir/$p" "$p" \
+		&& ( export GNUPGHOME="$dir/gpg"; aur_keys "$dir/$p" \
+			&& cd "$dir/$p" && limited build "$p" makepkg -si --needed --noconfirm --rmdeps --cleanbuild ) || rc=$?
+	gpgconf --homedir "$dir/gpg" --kill all 2> /dev/null || true
+	rm -rf "${dir:?}"
+	return "$rc"
+}
+
 aur() {
-	local p
+	local p pin rc
 	for p in "$@"; do
 		if ! aur_listed "$p"; then
 			WHY="$p is not on the AUR list, configs/aur.conf, so it was not built"
 			flag "$WHY"
 			return 1
 		fi
+		if [[ -z "$(aur_pin "$p")" ]]; then
+			WHY="$p has no recipe pinned in configs/aur.conf, so it was not built"
+			flag "$WHY"
+			return 1
+		fi
 	done
 
-	printf '\n  aur build  %s\n\n' "$*"
-	printf 'yay -S %s\n' "$*" >&3
-		# Ai - --noconfirm alone is not enough, yay still stops to ask whether
-		#      you want to see the diff, view the PKGBUILD or edit it, and the
-		#      default answer to those is not always the one that continues
-	local rc=0
-
-	WHY=""
-
-	limited build "$*" yay -S --needed --noconfirm --answerdiff=None --answerclean=None \
-		--answeredit=None --removemake "$@" 2> >(tee -a "$LOG" >&2) || rc=$?
-
-		# Ai - an AUR build that fails otherwise reaches the summary as the whole
-		#      yay command line, which says everything except which package
-	(( rc == 0 )) || WHY="building $* from the AUR failed, exit $rc"
-
-	return "$rc"
+	for p in "$@"; do
+			# Ai - one that is there stays as it is; updates are yay's, and it asks you
+		if installed "$p"; then note "$p already installed"; continue; fi
+		pin="$(aur_pin "$p")"
+		printf '\n  aur build  %s, recipe %s\n\n' "$p" "${pin:0:10}"
+		printf 'aur build %s %s\n' "$p" "$pin" >&3
+		rc=0
+		WHY=""
+		aur_build "$p" "$pin" 2> >(tee -a "$LOG" >&2) || rc=$?
+		if (( rc )); then
+			WHY="building $p from the AUR failed, exit $rc"
+			return "$rc"
+		fi
+	done
 }
 
 
@@ -1262,6 +1324,18 @@ os_allow_tailnet() {
 	#      70-docker looks at: the watcher asks about 127.0.0.1 too
 	#      from your account the same programs still ask; 70-docker needs it
 	#      before its first download
+	# Ai - why each of the three, see 85-connections, Rules
+# shellcheck disable=SC2034  # 85-connections uses it
+HOSTED_RULES=(rebuild-hosted-images rebuild-hosted-traffic rebuild-hosted-doorbell)
+os_allow_hosted() {
+	os_allow rebuild-hosted-images "Hosted services: Podman fetches their images and updates, only as selfhost and only over https" \
+		"$(op_all "$(op_path /usr/bin/podman)" "$(op_user "$(id -u selfhost)")" "$(op_port 443)")"
+	os_allow rebuild-hosted-traffic "Hosted services: search and Odysseus go online through Podman's network helper, pasta" \
+		"$(op_paths '^/usr/bin/pas(st|ta)(\.avx2)?$')"
+	os_allow rebuild-hosted-doorbell "Hosted services: systemd hands your visit on to search or Odysseus, on this machine only" \
+		"$(op_both "$(op_path /usr/lib/systemd/systemd-socket-proxyd)" "$(op_ips '^(127\.[0-9.]+|::1)$')")"
+}
+
 os_allow_comfyui() {
 	os_allow rebuild-comfyui "ComfyUI: fetches itself, its nodes and models, only as comfyui and only over https" \
 		"$(op_both "$(op_user "$(id -u comfyui)")" "$(op_ports '^(443|8188)$')")"
@@ -2075,6 +2149,26 @@ verify_done() {
 #    Traps
 
 
+## Numbers
+
+	# Ai - a Mullvad account number is the whole login, and these logs may be sent
+	#      to someone who helps. The number is never written on purpose; should a
+	#      program ever repeat it, it is blacked out before the stage is over
+	#      16 digits standing alone, in one piece or in fours
+	#      written into the same file, so what still writes to it goes on
+hide_numbers() {
+		# Ai - a colour right before it ends in a letter, so that counts too
+	local f t re='(^|[^0-9A-Za-z]|'$'\e''\[[0-9;]*m)[0-9]{4}([ -]?[0-9]{4}){3}($|[^0-9A-Za-z])'
+	for f in "$LOGDIR"/*; do
+		[[ -f "$f" && -w "$f" ]] || continue
+		grep -qaE "$re" "$f" || continue
+		t="$(mktemp "$f.XXXXXX")" || continue
+		sed -E ":a; s/$re/\\1[number hidden]\\3/; ta" "$f" > "$t" && cat "$t" > "$f"
+		rm -f "$t"
+	done
+}
+
+
 ## Exit
 
 cleanup() {
@@ -2115,6 +2209,8 @@ cleanup() {
 	if [[ "$STAGE" != run && -z "${REBUILD_RUN:-}" ]]; then
 		show_todos
 	fi
+
+	hide_numbers || true
 
 	return "$rc"
 }

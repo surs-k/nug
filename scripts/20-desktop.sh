@@ -215,6 +215,14 @@ if with_hyde; then
 	fi
 
 
+	## AUR
+
+		# Ai - HyDE's installer builds what it finds on the AUR that day; with
+		#      these two there already, from the recipes pinned in
+		#      configs/aur.conf, it has nothing left to build
+	aur hyprquery-git wlogout || flag "HyDE's own installer builds what is missing from the AUR"
+
+
 	## Install
 
 		# Ai - this one stays loud, it is long and silence looks like a hang
