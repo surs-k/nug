@@ -561,6 +561,12 @@ for _ in \$(seq 1 60); do
 	sleep 2
 done
 chmod 600 /root/.install-config
+	# Ai - the stick and the laptop's disk are both on USB, and whichever is
+	#      found first is sda, so the disk is looked up: the one that is fixed
+if grep -qx MACHINE=laptop /root/.install-config; then
+	disk="\$(lsblk -dnpo NAME,TYPE,RM | awk '\$2 == "disk" && \$3 == 0 && \$1 ~ /^.dev.sd/ {print \$1}')"
+	[[ -b "\$disk" ]] && printf 'AUTO_LAPTOP_DISK=%s\n' "\$disk" >> /root/.install-config
+fi
 export REBUILD_AUTO=1 TERM=dumb
 bash /root/rebuild/scripts/iso.sh
 rc=\$?
