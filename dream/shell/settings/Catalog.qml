@@ -1,0 +1,178 @@
+pragma Singleton
+
+// Every page of the Settings window and every row on it. The search reads the
+// same list, so a new setting is one line here and its default in defaults.json.
+//   name    its words                     about  one quiet line under them
+//   words   more words the search finds it by
+//   path    where it is in the settings   now    () => what counts while nothing is set
+//   when    () => is it there at all
+// and how it is set, one of
+//   flip: true                            a switch
+//   pick: [[value, "Word"], …]            a few to choose from
+//   slide: [from, to, step], say: v => …  a line with a knob, and the words beside it
+//   choose: () => [{ value, text }, …]    a long list
+//   press: "Word", does: () => …          a button
+//   block: "Accent"                       a piece of its own, the file Accent.qml here
+// A group with bare: true has no card around it.
+
+import QtQuick
+import Quickshell
+import qs.core
+
+Singleton {
+	id: root
+
+	readonly property var pages: [
+		{ id: "look", name: "Look", icon: "palette", words: "theme style", groups: [
+			{ bare: true, rows: [{ name: "Looks", block: "Looks", words: "theme style colours dark light mood glass night pastel forest" }] },
+			{ name: "Colour and picture", rows: [
+				{ name: "Accent colour", block: "Accent", words: "highlight blue green red orange purple pink" },
+				{ name: "Wallpaper", block: "PaperGrid", words: "background picture image photo desktop file" }
+			] },
+			{ name: "Letters and shapes", rows: [
+				{ name: "Text size", path: "look.textScale", pick: [[1, "Normal"], [1.1, "Large"], [1.25, "Larger"]], words: "letters font bigger smaller read" },
+				{ name: "Corners", path: "look.round", now: () => Look.l.round, slide: [0, 20, 2], say: v => v === 0 ? "Square" : v + " px", words: "round radius sharp" },
+				{ name: "See-through", path: "look.glass", now: () => Look.l.glass, slide: [0, 0.4, 0.02], back: v => 1 - v, say: v => v === 0 ? "Solid" : Math.round(v * 100) + " %", words: "glass transparent opacity blur" },
+				{ name: "Movement", path: "look.motion", pick: [["normal", "Normal"], ["calm", "Calm"], ["off", "Off"]], words: "animation motion speed slow fast" },
+				...(Look.sky ? [{ name: "Links until it opens", path: "sky.links", slide: [2, 6, 1], about: "How many stars you link", words: "constellation star sky draw" }, { name: "What the constellations open", press: "Change", does: () => Sky.change(), about: "Or right click one", words: "constellation star sky program shortcut" }] : [])
+			] },
+			{ rows: [{ name: "Save as a look of my own", block: "SaveLook", words: "keep name new theme" }] }
+		] },
+		{ id: "island", name: "Island", icon: "toolbar", words: "bar panel time", groups: [
+			{ rows: [
+				{ name: "Where it is", path: "island.side", pick: [["top", "Top"], ["bottom", "Bottom"]], words: "position place edge" },
+				{ name: "Height", path: "island.height", slide: [28, 44, 4], say: v => v + " px", words: "size thick" },
+				{ name: "Opens when you rest on it", path: "island.hover", flip: true, words: "hover pointer mouse glance" },
+				{ name: "Workspaces under the time", path: "island.spaces", pick: [["auto", "When hidden"], ["always", "Always"], ["never", "Never"]], about: "When one with windows is out of sight", words: "dots marks numbers virtual desktops" },
+				{ name: "Shows the music that plays", path: "island.music", flip: true, about: "The cover, beside the time", words: "song media player" },
+				{ name: "Windows", path: "island.overWindows", pick: [[false, "Leave it room"], [true, "Go under it"]], words: "over reserve space" }
+			] },
+			{ name: "Tiles in Home", rows: [{ name: "Tiles in Home", block: "Tiles", bare: true, words: "switches order network vpn bluetooth quiet night awake game" }] },
+			{ name: "Pieces beside the island", rows: [{ name: "Pieces beside the island", block: "Sides", bare: true, words: "corner left right workspaces title tray battery sound updates computer processor memory" }] },
+			{ name: "The time", rows: [
+				{ name: "Clock", path: "clock.hours24", pick: [[false, "12 hours"], [true, "24 hours"]], words: "am pm" },
+				{ name: "Seconds", path: "clock.seconds", flip: true, words: "clock time" },
+				{ name: "The week starts on", path: "clock.mondayFirst", pick: [[true, "Monday"], [false, "Sunday"]], words: "calendar first day" }
+			] }
+		] },
+		{ id: "launcher", name: "Launcher", icon: "apps", words: "find start programs", groups: [
+			{ rows: [
+				{ name: "Rows", path: "launcher.rows", slide: [5, 10, 1], say: v => v + " rows", words: "list length programs" },
+				{ name: "Picture beside the list", path: "launcher.picture", flip: true, words: "wallpaper" }
+			] },
+			{ name: "The program for each thing", rows: [
+				{ name: "Terminal", path: "apps.terminal", choose: () => Programs.of("TerminalEmulator"), words: "default app kitty console" },
+				{ name: "Files", path: "apps.files", choose: () => Programs.of("FileManager"), words: "default app dolphin folder" },
+				{ name: "Web browser", path: "apps.browser", choose: () => Programs.of("WebBrowser"), words: "default app internet mullvad" },
+				{ name: "Text editor", path: "apps.editor", choose: () => Programs.of("TextEditor"), none: "The computer decides", words: "default app write" }
+			] },
+			{ name: "Opening things", rows: [
+				{ name: "Keep a terminal ready", path: "speed.terminal", flip: true, about: "Opens at once, takes about 60 MB", words: "fast quick speed kitty memory" },
+				{ name: "Get your programs ready after login", path: "speed.warm", flip: true, about: "Reads their files into spare memory, never on battery", words: "fast quick speed start preload" },
+				{ name: "Hints in the terminal", path: "terminal.hints", pick: [["sometimes", "Sometimes"], ["always", "Always"], ["never", "Never"]], words: "tips line learn" },
+				{ name: "Picture of the system in new terminals", path: "terminal.picture", flip: true, about: "Makes each one open slower", words: "fastfetch logo" }
+			] },
+			{ name: "Hidden programs", rows: [{ name: "Hidden programs", block: "Hidden", bare: true, words: "show again bring back" }] }
+		] },
+		{ id: "notifications", name: "Notifications", icon: "notifications", words: "pop-ups messages", groups: [
+			{ rows: [
+				{ name: "Stay for", path: "notifications.seconds", slide: [2, 15, 1], say: v => v + " s", about: "Important ones stay until you close them", words: "time seconds long" },
+				{ name: "Quiet", path: "notifications.quiet", flip: true, about: "Only important ones pop up, the rest wait in the list", words: "do not disturb silent mute" },
+				{ name: "Quiet while something fills the screen", path: "notifications.quietInFullscreen", flip: true, about: "During a game or a film", words: "fullscreen do not disturb" }
+			] },
+			{ name: "Each program", rows: [{ name: "Each program", block: "Voices", bare: true, words: "important normal silent mute app" }] }
+		] },
+		{ id: "windows", name: "Windows", icon: "select_window", apart: true, words: "gaps frames", groups: [
+			{ bare: true, rows: [{ name: "Windows", block: "WindowsSketch", hide: true }] },
+			{ rows: [
+				{ name: "Space between", path: "windows.gap", now: () => Look.l.gap, slide: [0, 32, 2], say: v => v === 0 ? "None" : v + " px", words: "gap distance margin" },
+				{ name: "Frame", path: "windows.border", slide: [0, 6, 1], say: v => v === 0 ? "None" : v + " px", words: "border edge line outline" },
+				{ name: "The windows you are not in", path: "windows.others", slide: [0.5, 1, 0.05], say: v => v === 1 ? "Solid" : Math.round(v * 100) + " %", words: "opacity transparent others inactive solid see-through" },
+				{ name: "Blur", path: "windows.blur", flip: true, about: "Behind windows and panels you can see through", words: "glass frost" },
+				{ name: "Shadow", path: "windows.shadow", flip: true }
+			] }
+		] },
+		{ id: "keys", name: "Keys", icon: "keyboard", words: "shortcuts hotkeys", groups: [{ bare: true, rows: [{ name: "Keys", block: "KeyTable", hide: true }] }] },
+		{ id: "screens", name: "Screens", icon: "monitor", words: "display", groups: [{ bare: true, rows: [
+			{ name: "Where each screen stands", block: "Screens", words: "monitor display resolution speed hertz scale size turn rotate off position" }
+		] }] },
+		{ id: "input", name: "Mouse and keyboard", icon: "mouse", words: "pointer layout touchpad", groups: [
+			{ name: "Keyboard", rows: [
+				{ name: "Layout", value: () => Layouts.now, choose: () => Layouts.list, set: v => Layouts.set(v), changed: () => Settings.changed("input.layout") || Settings.changed("input.variant"), reset: () => Layouts.set("auto"), words: "language letters colemak qwerty dvorak" },
+				{ name: "Try it", block: "TryKeys", words: "test type" }
+			] },
+			{ name: "Mouse", rows: [
+				{ name: "Speed", path: "input.mouseSpeed", slide: [-1, 1, 0.1], say: v => Math.abs(v) < 0.01 ? "Normal" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 10), mark: 0, words: "pointer fast slow sensitivity" },
+				{ name: "Straight movement", path: "input.flatMouse", flip: true, about: "The pointer never speeds up by itself, good for games", words: "acceleration flat raw" }
+			] },
+			{ name: "Touchpad", when: () => Layouts.touchpad, rows: [
+				{ name: "The page follows your fingers", path: "input.naturalScroll", flip: true, words: "scroll direction natural touchpad" },
+				{ name: "Tap to click", path: "input.tapToClick", flip: true, words: "touchpad press" }
+			] }
+		] },
+		{ id: "sleep", name: "Lock and sleep", icon: "lock_clock", words: "away", groups: [
+			{ name: "When you are away", foot: "A film or a game that fills the screen keeps it awake. The computer never goes to sleep by itself.", rows: [
+				{ name: "Lock", path: "away.lockMinutes", choose: () => root.minutes, words: "screen password pin time after idle" },
+				{ name: "Dark screen", path: "away.screenOffMinutes", choose: () => root.minutes, words: "off monitor idle time after sleep" }
+			] },
+			{ name: "Night light", rows: [
+				{ name: "Warmer colours", pick: [["off", "Off"], ["on", "On"], ["evening", "In the evening"]], words: "night light blue eyes red sunset",
+					value: () => Settings.night.on ? "on" : Settings.night.auto ? "evening" : "off",
+					set: v => { Settings.set("night.auto", v === "evening"); Settings.set("night.on", v === "on") },
+					changed: () => Settings.changed("night.on") || Settings.changed("night.auto"), reset: () => { Settings.reset("night.on"); Settings.reset("night.auto") } },
+				{ name: "From", path: "night.from", choose: () => root.times, when: () => Settings.night.auto && !Settings.night.on, words: "night light evening time" },
+				{ name: "Until", path: "night.to", choose: () => root.times, when: () => Settings.night.auto && !Settings.night.on, words: "night light morning time" },
+				{ name: "How warm", path: "night.warmth", slide: [0, 1, 0.05], back: v => Math.round((6000 - v * 3500) / 50) * 50, out: v => (6000 - v) / 3500, say: v => v < 0.3 ? "A little" : v < 0.7 ? "Medium" : "Very", words: "night light temperature colour" }
+			] }
+		] },
+		{ id: "own", name: "Make it yours", icon: "draw", apart: true, words: "customise extend own files", groups: [{ bare: true, rows: [
+			{ name: "A look of your own", block: "OwnLook", words: "theme colours file example" },
+			{ name: "A tile of your own", block: "OwnTile", words: "home switch file example" },
+			{ name: "A view of the island of your own", block: "OwnView", words: "panel file example" }
+		] }] },
+		{ id: "about", name: "About", icon: "info", words: "version help", groups: [
+			{ bare: true, rows: [{ name: "Dream", block: "About", hide: true }] },
+			{ rows: [
+				{ name: "The folder with your things", press: "Open", does: () => Files.folder(), about: "Your settings, looks, wallpapers, tiles and views", words: "config files" },
+				{ name: "The first steps", press: "Show again", does: () => { Way.welcome = true; Ui.settings = false }, words: "welcome tour help start" },
+				{ name: "Put everything back as it came", block: "StartOver", words: "reset default factory undo" }
+			] }
+		] }
+	]
+	function page(id) { return pages.find(p => p.id === id) ?? pages[0] }
+
+	readonly property var minutes: [[0, "Never"], [1, "After 1 minute"], [2, "After 2 minutes"], [3, "After 3 minutes"], [5, "After 5 minutes"], [10, "After 10 minutes"], [11, "After 11 minutes"], [15, "After 15 minutes"],
+		[20, "After 20 minutes"], [30, "After 30 minutes"], [45, "After 45 minutes"], [60, "After 1 hour"]].map(m => ({ value: m[0], text: m[1] }))
+	readonly property var times: {
+		const out = []
+		for (let i = 0; i < 48; i++) { const d = new Date(2020, 0, 1, i >> 1, i % 2 * 30); out.push({ value: (i >> 1) + ":" + (i % 2 ? "30" : "00"), text: Settings.clock.hours24 ? Qt.formatTime(d, "HH:mm") : Qt.formatTime(d, "h:mm AP") }) }
+		return out
+	}
+
+	// ---- the search ------------------------------------------------------------------
+	function find(text) {
+		const q = Apps.clean(text), out = []
+		const fit = (name, words, about) => {
+			let s = Apps.fit(name, q)
+			for (const w of (words ?? "").split(" ")) if (w.startsWith(q)) s = Math.max(s, 60)
+			const parts = q.split(/\s+/)
+			if (parts.length > 1) { const all = Apps.clean(name + " " + (words ?? "") + " " + (about ?? "")); if (parts.every(p => all.includes(p))) s = Math.max(s, 58) }
+			if (s < 40 && q.length > 3 && Apps.clean(about).includes(q)) s = 40
+			return s
+		}
+		for (const p of pages) {
+			const own = fit(p.name, p.words)
+			if (own >= 50) out.push([own + 4, { page: p.id, at: "", name: p.name, where: "Page", icon: p.icon }])
+			for (const g of p.groups) for (const r of g.rows) {
+				if (r.hide || (r.when && !r.when()) || (g.when && !g.when())) continue
+				const s = fit(r.name, r.words, typeof r.about === "string" ? r.about : "")
+				if (s >= 30) out.push([s, { page: p.id, at: r.name, name: r.name, where: p.name, icon: p.icon }])
+			}
+		}
+		for (const k of KeyList.all) {
+			const s = Math.max(Apps.fit(k.name, q), k.keys.some(c => Apps.clean(KeyList.pretty(c, k.series).join(" ")) === q) ? 90 : 0)
+			if (s >= 50) out.push([s - 8, { page: "keys", at: "key " + k.id, name: k.name, where: k.keys.length ? KeyList.pretty(k.keys[0], k.series).join(" ") : "No key", icon: "keyboard" }])
+		}
+		return out.sort((a, b) => b[0] - a[0]).slice(0, 24).map(x => x[1])
+	}
+}

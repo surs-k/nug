@@ -35,6 +35,13 @@ fi
 MACHINE="$(sed -n 's/^MACHINE=//p' "$HOME/.install-config" 2> /dev/null | tail -n1)"
 [[ "$MACHINE" == laptop ]] || MACHINE=pc
 
+	# Ai - which desktops the install was told to bring, see 00-lib; without
+	#      an answer it is an install from before the question, so HyDE
+answer() { sed -n "s/^$1=//p" "$HOME/.install-config" 2> /dev/null | tail -n1; }
+WITH_HYDE=1 WITH_DREAM=0
+[[ "$(answer WANT_HYDE)" == no ]] && WITH_HYDE=0
+[[ "$(answer WANT_DREAM)" == yes ]] && WITH_DREAM=1
+
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
@@ -603,8 +610,8 @@ if have docker && (( ROOT_OK )) && systemctl is-active --quiet docker 2>/dev/nul
 	fi
 fi
 
-if have bluetoothctl && grep -q 'Powered: yes' < <(timeout 5 bluetoothctl show 2>/dev/null); then
-	line look "Bluetooth is switched on" "it announces this PC to anything nearby; you said you rarely use it" "bluetoothctl show"
+if have bluetoothctl && grep -q 'Discoverable: yes' < <(timeout 5 bluetoothctl show 2>/dev/null); then
+	line look "Bluetooth shows this machine to others" "anything nearby can see its name; it is only needed while you pair from the other side" "bluetoothctl discoverable off"
 fi
 
 if systemctl is-active --quiet geoclue 2>/dev/null; then
@@ -1094,16 +1101,18 @@ fi
 	# Ai - HyDE's version file says which release it came from, written by
 	#      HyDE's own version script at install, and the repo pins one in
 	#      configs/versions.conf; the two should agree
-HYDE_PIN="$(sed -n 's/^HYDE_RELEASE=//p' "$(dirname "$(readlink -f "$0")")/../configs/versions.conf" 2>/dev/null | head -n1)"
-HYDE_HAS="$(sed -n "s/^HYDE_VERSION='\(.*\)'\$/\1/p" "${XDG_STATE_HOME:-$HOME/.local/state}/hyde/version" 2>/dev/null | head -n1)"
-if [[ -z "$HYDE_HAS" ]]; then
-	line look "HyDE has not recorded which release it is" "the install writes it down; a HyDE installed before 6 Dec 2026 may not have it" "hyde-shell version"
-elif [[ -z "$HYDE_PIN" ]]; then
-	line info "HyDE $HYDE_HAS is installed" "no pinned release was found to compare it with" "hyde-shell version"
-elif [[ "$HYDE_HAS" == "$HYDE_PIN" ]]; then
-	line ok "HyDE $HYDE_HAS is installed, the release the repo pins" "a fresh install of this repo gets the same HyDE" "hyde-shell version"
-else
-	line look "HyDE $HYDE_HAS is installed, but the repo pins $HYDE_PIN" "a fresh install of this repo would get a different HyDE" "hyde-shell version"
+if (( WITH_HYDE )); then
+	HYDE_PIN="$(sed -n 's/^HYDE_RELEASE=//p' "$(dirname "$(readlink -f "$0")")/../configs/versions.conf" 2>/dev/null | head -n1)"
+	HYDE_HAS="$(sed -n "s/^HYDE_VERSION='\(.*\)'\$/\1/p" "${XDG_STATE_HOME:-$HOME/.local/state}/hyde/version" 2>/dev/null | head -n1)"
+	if [[ -z "$HYDE_HAS" ]]; then
+		line look "HyDE has not recorded which release it is" "the install writes it down; a HyDE installed before 6 Dec 2026 may not have it" "hyde-shell version"
+	elif [[ -z "$HYDE_PIN" ]]; then
+		line info "HyDE $HYDE_HAS is installed" "no pinned release was found to compare it with" "hyde-shell version"
+	elif [[ "$HYDE_HAS" == "$HYDE_PIN" ]]; then
+		line ok "HyDE $HYDE_HAS is installed, the release the repo pins" "a fresh install of this repo gets the same HyDE" "hyde-shell version"
+	else
+		line look "HyDE $HYDE_HAS is installed, but the repo pins $HYDE_PIN" "a fresh install of this repo would get a different HyDE" "hyde-shell version"
+	fi
 fi
 
 if have desktop; then
@@ -1112,13 +1121,78 @@ else
 	line look "The desktop command is not installed yet" "" "rebuild --only 26-desktops"
 fi
 
-line gap "Your own desktop is not built yet" "on the plan for later; HyDE is your desktop for now" "desktop"
+	# Ai - Dream's own parts: its files against the ones in the repo, what the
+	#      login screen opens, and while you are in it, whether its services run
+DREAM_AT="${XDG_DATA_HOME:-$HOME/.local/share}/dream"
+DREAM_SRC="$(dirname "$(readlink -f "$0")")/../dream"
+OPENS="$(sed -n 's/^Session=//p' /etc/sddm.conf 2> /dev/null | head -n1)"
+if [[ -f /usr/share/wayland-sessions/dream.desktop && -f "$DREAM_AT/shell/shell.qml" ]]; then
+	if (( WITH_HYDE )); then
+		line ok "Dream, your own desktop, is on the login screen" "HyDE stays beside it; desktop default picks the one that opens at start" "dream check"
+	else
+		line ok "Dream, your own desktop, is the desktop of this machine" "installed from the folder dream in the repo, with no HyDE under it" "dream check"
+	fi
+
+	MISSING=""
+	for c in qs hyprlock hypridle hyprsunset grim slurp satty cliphist jq kitty; do have "$c" || MISSING+=" $c"; done
+	if [[ -z "$MISSING" ]]; then
+		line ok "Every program Dream is made of is installed" "" "qs --version"
+	else
+		line bad "Dream misses programs it needs:$MISSING" "parts of the desktop do nothing without them" "desktop add dream"
+	fi
+
+	if [[ -f /etc/dconf/profile/dream && -f "$HOME/.config/uwsm/env-dream.d/10-dream.sh" && -f "$HOME/.local/share/systemd/user/dream-shell.service" ]]; then
+		line ok "Dream's session is set up: its environment, settings list and services" "" "ls ~/.config/uwsm/env-dream.d"
+	else
+		line bad "Part of Dream's session is missing" "it would start without its island, or in the wrong colours" "desktop add dream"
+	fi
+
+	if [[ -d "$DREAM_SRC" ]]; then
+		if diff -rq --exclude='*.py' "$DREAM_SRC" "$DREAM_AT" > /dev/null 2>&1; then
+			line ok "Dream is as new as the one in the repo" "" "diff -rq ~/rebuild/dream ~/.local/share/dream"
+		else
+			line look "The repo holds a different Dream than the one installed" "adding it again brings it up to date, your own settings stay" "desktop add dream"
+		fi
+	fi
+
+	if [[ "$OPENS" == dream.desktop ]]; then
+		line ok "The PC opens Dream by itself after the PIN" "" "desktop default"
+	elif [[ "$OPENS" == hyprland* ]] && (( ! WITH_HYDE )); then
+		line bad "The PC opens a bare Hyprland, with no desktop on it" "Dream is the desktop here" "desktop default dream"
+	elif [[ -n "$OPENS" ]]; then
+		line info "Another desktop opens at start, Dream is a choice at login" "" "desktop default"
+	else
+		line info "The login screen asks which desktop to open" "nothing logs in by itself without an encrypted disk" "desktop default"
+	fi
+
+	if systemctl --user is-active --quiet dream-alone.service 2> /dev/null; then
+		DOWN=""
+		for u in dream-shell dream-idle dream-clip hyprpolkitagent; do
+			systemctl --user is-active --quiet "$u.service" 2> /dev/null || DOWN+=" $u"
+		done
+		if [[ -z "$DOWN" ]]; then
+			line ok "Dream is running, with its lock timer, copy list and password window" "" "systemctl --user status dream-shell"
+		else
+			line look "Dream is open, but not all of it runs:$DOWN" "logging out and in starts them again" "systemctl --user status 'dream-*'"
+		fi
+	fi
+elif (( WITH_DREAM )); then
+	line bad "Dream, your own desktop, was chosen but is not installed" "" "rebuild --only 25-shell"
+else
+	line info "Dream, your own desktop, is not added on this PC" "adding it leaves the desktop you have untouched" "desktop add dream"
+fi
 
 	# Ai - hypridle locks the screen once the PC is left alone; the lock time
-	#      is the shortest of its timers whose command locks, HyDE's own for
-	#      now, your own times are on the plan's Later list
+	#      is the shortest of its timers whose command locks: Dream writes them
+	#      from your settings, in HyDE they are HyDE's own
+IDLE_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hypridle.conf"
+IDLE_WHOSE="HyDE's time; in Dream it is the one in Settings"
+if (( ! WITH_HYDE )) || systemctl --user is-active --quiet dream-idle.service 2> /dev/null; then
+	IDLE_CONF="${XDG_STATE_HOME:-$HOME/.local/state}/dream/hypridle.conf"
+	IDLE_WHOSE="your own time, from Dream's Settings, Lock and sleep"
+fi
 idle_lock_secs() {
-	local conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hypridle.conf"
+	local conf=$IDLE_CONF
 	[[ -r "$conf" ]] || return 0
 	awk '
 		{ sub(/#.*/, "") }
@@ -1138,7 +1212,7 @@ idle_words() {
 }
 
 LOCK_S="$(idle_lock_secs)"
-LOCK_SEE="grep -B1 'on-timeout.*lock' ~/.config/hypr/hypridle.conf"
+LOCK_SEE="grep -B1 'on-timeout.*lock' ${IDLE_CONF/#$HOME/\~}"
 if pgrep -u "$UID" -x Hyprland > /dev/null 2>&1; then
 	if ! pgrep -u "$UID" -x hypridle > /dev/null 2>&1; then
 		line bad "Nothing locks the PC when it is left alone" \
@@ -1146,7 +1220,7 @@ if pgrep -u "$UID" -x Hyprland > /dev/null 2>&1; then
 			"pgrep -a hypridle"
 	elif [[ -n "$LOCK_S" ]]; then
 		line ok "The PC locks itself after $(idle_words "$LOCK_S")" \
-			"HyDE's time for now; your own is on the plan for later" "$LOCK_SEE"
+			"$IDLE_WHOSE" "$LOCK_SEE"
 	else
 		line bad "Nothing locks the PC when it is left alone" \
 			"hypridle runs, but none of its timers locks the screen" "$LOCK_SEE"

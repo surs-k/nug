@@ -713,3 +713,13 @@ IN
 	shows "no other"
 	shows "back now"
 }
+
+@test "health: a new terminal says it once, in one line" {
+	export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/run"; mkdir -p "$XDG_RUNTIME_DIR"
+	sed -n "/^cat > \"\$SNIP\" << 'EOF'/,/^EOF/p" "$BATS_TEST_DIRNAME/../scripts/90-health.sh" | sed '1d;$d' > "$BATS_TEST_TMPDIR/greet.sh"
+	[ -s "$BATS_TEST_TMPDIR/greet.sh" ]
+	[ -z "$(bash "$BATS_TEST_TMPDIR/greet.sh")" ]
+	printf '3 things need fixing' > "$XDG_RUNTIME_DIR/rebuild-health"
+	[ "$(bash "$BATS_TEST_TMPDIR/greet.sh" | grep -c .)" = 1 ]
+	[ -z "$(bash "$BATS_TEST_TMPDIR/greet.sh")" ]
+}

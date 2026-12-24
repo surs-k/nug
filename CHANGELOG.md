@@ -9,6 +9,9 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- Dream, your own desktop, in `dream/`: one island in the middle of the top edge that shows the time and grows into the week, the calendar, Home, the launcher, notifications, sound and everything else; four themes, one of them a night sky whose constellations open things when you link their stars; pictures that sort themselves into themes by colour; a performance view with your internet speed and a way to quit programs; its own lock screen, login screen and Settings. Every change of yours lives in `~/.config/dream`, which an update never touches. `desktop add dream` installs it or brings it up to date, `desktop remove dream` takes it away, `dream help` lists its commands. Guide: `dream/README.md`. Proven in the test VM only, not yet on an NVIDIA card or two screens.
+- The installer asks which desktop you want, Dream, HyDE or both, saved as `WANT_DREAM` and `WANT_HYDE`; a machine installed before the question keeps HyDE. `vm-test.sh run --dream` tests an install without HyDE.
+- `rehearse.sh`: install day tried first in a VM that holds a copy of this PC's own files, with disks of the same kind, size and name. `outside.sh`: a copy of the newest backup on a drive you unplug.
 - The laptop can stream a PC VM until the PC's install day: `dream-vm.sh stream on` asks QEMU to pass Sunshine's six streaming ports from the PC's address at home into the running VM, started from virt-manager or a window, and `stream off` takes them away; switching the VM off ends it too. Only the home address, since Tailscale lets its own network past the firewall. Every port is checked before any is passed, and it prints the lines for the PC's own firewall. Proven between two test VMs on 21 December 2026: Moonlight in one paired with Sunshine in the other, through the PC, and showed its screen.
 - Moonlight on the laptop reaches the PC without a question: an OpenSnitch rule, first in line, holds it to Sunshine's ports and to addresses at home or on a tailnet, and a second rule refuses anything else it tries. Unanswered, its look-up of the home's outside address had been a no that covered the whole program until the next restart.
 - `VM_HEADLESS_GL=1` gives a test VM with no window the 3D card virt-manager gives the everyday VMs, which Sunshine needs to see the VM's screen.
@@ -29,6 +32,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- Bluetooth is on, your call, 23 December; a device still gets in only after you pair it, and the machine stays hidden from others. The report no longer calls a running Bluetooth a finding, only a machine that shows itself to others.
+- When the health check finds something, the next terminal says so in one line, once. It printed the whole list in every new terminal until the next check, up to 12 hours later.
 - `rebuild --from 80-remote` asks about Sunshine again on a PC where it was turned down, so it can come later; `--only 35-tailnet` already did so for Tailscale. A machine installed hands-off asks nothing and says which line of `~/.install-config` to change instead.
 - The laptop leaves out Obsidian, Krita, Pika Backup and btrbk, your call, 21 December: it is for reaching the PC, which keeps your notes, drawings and copies. A laptop installed earlier loses them on a rerun; Obsidian's notes and each app's own files stay in your home. Snapper takes the laptop's home rewind point a day in btrbk's place, keeping 14 days and 8 weeks as btrbk did, and catches up as soon as a laptop that was off for days starts; the health check and the verify report look at those instead.
 - The installer never erases the backup drive: a disk with a part named backup is refused as the system or the data disk. Keeping the data disk needs its part named cryptdata, not only locked, since the backup drive is locked too. Enter keeps the files when an earlier install's are there. The disk list shows each part's name, and the confirmation names them beside each size, since the PC's data disk and backup drive are both 1.8 TB.
@@ -52,6 +57,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A health check that ran while the computer was switching off found everything stopped and left false alarms behind. It says nothing at such a moment now.
 - The install hung at "build limine-snapper-sync" on a machine that asks for the admin password, as the laptop did on 22 December: makepkg 7.1 asks for it again, and under the build's time limit no key reaches the question. Builds now use the password given at the start. The test VMs never ask for one, so they never showed it.
 - A VM that streams to the laptop sent its answers into Mullvad's tunnel, so Moonlight heard nothing. `80-remote` gives such a VM a route that keeps answers to home networks numbered 192.168 out of the tunnel; everything else stays in it, and a real PC gets no such route.
 - The stick's Wi-Fi step could not use a password with a backslash or a space in front. It now also says that the password stays hidden as you type.

@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+
+	# Ai - tells the other programs which look you chose: dark or light, the
+	#      colours, the letters and the icons
+	#      the shell calls it when the look changes and once at the start
+	#      it writes only to places that belong to Dream, see session/env.sh
+
+set -uo pipefail
+
+ROOT="${DREAM_DIR:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dream"
+THEMES="${XDG_DATA_HOME:-$HOME/.local/share}/themes"
+
+mapfile -t L < <("$ROOT/bin/dream" look)
+base=${L[0]} text=${L[1]} accent=${L[2]} bad=${L[3]} dark=${L[4]} icons=${L[8]:-} good=${L[9]} warn=${L[10]}
+
+	# Ai - a colour between two others: mix '#000000' '#ffffff' 10 is 10 % of the way
+mix() {
+	local a=${1#\#} b=${2#\#} p=$3 i out='#'
+	for i in 0 2 4; do
+		printf -v out '%s%02x' "$out" $(( (0x${a:i:2} * (100 - p) + 0x${b:i:2} * p) / 100 ))
+	done
+	printf '%s' "$out"
+}
+	# Ai - black or white, whichever reads better on a colour
+ink() { local c=${1#\#}; if (( 0x${c:0:2} * 299 + 0x${c:2:2} * 587 + 0x${c:4:2} * 114 > 128000 )); then printf '#10131c'; else printf '#ffffff'; fi; }
+
+	# Ai - only a file that changed is written, so nothing reloads for no reason
+put() { mkdir -p "${1%/*}"; local new; new=$(cat); [[ -f $1 && $(< "$1") == "$new" ]] || printf '%s\n' "$new" > "$1"; }
+
+
+#    Programs made with GTK, and through them Qt
+
+if [[ $dark == true ]]; then
+	name=Dream-dark scheme=prefer-dark from=/usr/share/themes/adw-gtk3-dark other=breeze-dark
+	view=$(mix "$base" '#000000' 22) raise=$(mix "$base" "$text" 6)
+else
+	name=Dream-light scheme=prefer-light from=/usr/share/themes/adw-gtk3 other=breeze
+	view=$(mix "$base" '#ffffff' 60) raise=$(mix "$base" "$text" 4)
+fi
+if [[ -f $from/gtk-3.0/gtk.css ]]; then
+	put "$THEMES/$name/index.theme" << EOF
+[X-GNOME-Metatheme]
+GtkTheme=$name
+EOF
+	for v in 3 4; do
+		put "$THEMES/$name/gtk-$v.0/gtk.css" << EOF
+/* written by Dream from the look you chose; change the look, not this file */
+@import url("$from/gtk-$v.0/gtk$([[ $v$dark == 4true ]] && echo -dark).css");
+@define-color window_bg_color $base;
+@define-color window_fg_color $text;
+@define-color view_bg_color $view;
+@define-color view_fg_color $text;
+@define-color headerbar_bg_color $raise;
+@define-color headerbar_fg_color $text;
+@define-color headerbar_backdrop_color $base;
+@define-color sidebar_bg_color $raise;
+@define-color sidebar_fg_color $text;
+@define-color sidebar_backdrop_color $base;
+@define-color card_bg_color $raise;
+@define-color card_fg_color $text;
+@define-color dialog_bg_color $raise;
+@define-color dialog_fg_color $text;
+@define-color popover_bg_color $raise;
+@define-color popover_fg_color $text;
+@define-color accent_bg_color $accent;
+@define-color accent_fg_color $(ink "$accent");
+@define-color accent_color $accent;
+@define-color destructive_color $bad;
+$([[ $v == 4 ]] && printf ':root { --accent-bg-color: %s; --accent-fg-color: %s; --accent-color: %s; }' "$accent" "$(ink "$accent")" "$accent")
+EOF
+	done
+else
+	name=Adwaita
+	[[ $dark == true ]] && name=Adwaita-dark
+fi
+
+	# Ai - the newer GNOME programs (GTK 4) take colours from one file only, in
+	#      ~/.config. One that is not from Dream, such as HyDE's, stays as it is.
+	#      They read it when they start, so an open one keeps its colours till then
+mark='/* written by Dream from the look you chose; delete this line to keep your own file */'
+own="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/gtk.css"
+if [[ ! -e $own && ! -L $own && ! -L ${own%/*} ]] || [[ -f $own && $(head -1 "$own") == "$mark" ]]; then
+	{
+		echo "$mark"
+		while read -r part bg fg; do
+			printf '@define-color %s_bg_color %s;\n@define-color %s_fg_color %s;\n' "$part" "$bg" "$part" "$fg"
+		done << EOF
+window $base $text
+view $view $text
+headerbar $raise $text
+sidebar $raise $text
+secondary_sidebar $raise $text
+card $raise $text
+dialog $raise $text
+popover $raise $text
+overview $base $text
+thumbnail $raise $text
+accent $accent $(ink "$accent")
+destructive $bad $(ink "$bad")
+success $good $(ink "$good")
+warning $warn $(ink "$warn")
+error $bad $(ink "$bad")
+EOF
+		for part in headerbar sidebar secondary_sidebar; do printf '@define-color %s_backdrop_color %s;\n' "$part" "$base"; done
+		for part in "accent $accent" "destructive $bad" "success $good" "warning $warn" "error $bad"; do printf '@define-color %s_color %s;\n' "${part% *}" "${part#* }"; done
+		# a newer libadwaita sets its accent from the desktop's choice of nine; this one counts
+		printf ':root { --accent-bg-color: %s; --accent-fg-color: %s; --accent-color: %s; }\n' "$accent" "$(ink "$accent")" "$accent"
+	} | put "$own"
+fi
+
+	# Ai - the icons the look names, or a set that is always there
+found=
+for i in "$icons" "$other" Adwaita; do
+	[[ -n $i ]] || continue
+	for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/share/icons; do [[ -f $d/$i/index.theme ]] && { found=$i; break 2; }; done
+done
+
+if [[ ${DCONF_PROFILE:-} == dream || -n ${DREAM_STAGE:-} ]] && command -v gsettings > /dev/null; then
+	g() { [[ $(gsettings get org.gnome.desktop.interface "$1" 2> /dev/null) == "'$2'" ]] || gsettings set org.gnome.desktop.interface "$1" "$2"; }
+	g color-scheme "$scheme"
+	g gtk-theme "$name"
+	[[ -n $found ]] && g icon-theme "$found"
+	g font-name 'Adwaita Sans 11'
+	g document-font-name 'Adwaita Sans 11'
+	g monospace-font-name 'Adwaita Mono 11'
+fi
+
+
+#    Files, and the other programs made by KDE
+
+	# Ai - they read kdeglobals. HyDE has one in ~/.config, so Dream keeps its
+	#      own in a folder that session/env.sh puts on their list, and locks
+	#      ($i) only the few parts that make up the look
+rgb() { local c=${1#\#}; printf '%d,%d,%d' "0x${c:0:2}" "0x${c:2:2}" "0x${c:4:2}"; }
+colours() {
+	local g=$1 bg=$2 alt=$3 fg=${4:-$text}
+	printf '[Colors:%s]%s\nBackgroundNormal=%s\nBackgroundAlternate=%s\n' "$g" "$lock" "$(rgb "$bg")" "$(rgb "$alt")"
+	printf 'ForegroundNormal=%s\nForegroundInactive=%s\nForegroundActive=%s\nForegroundLink=%s\nForegroundVisited=%s\n' \
+		"$(rgb "$fg")" "$(rgb "$(mix "$bg" "$fg" 66)")" "$(rgb "$accent")" "$(rgb "$accent")" "$(rgb "$(mix "$accent" "$fg" 30)")"
+	printf 'ForegroundNegative=%s\nForegroundNeutral=%s\nForegroundPositive=%s\n' "$(rgb "$bad")" "$(rgb "$warn")" "$(rgb "$good")"
+	printf 'DecorationFocus=%s\nDecorationHover=%s\n\n' "$(rgb "$accent")" "$(rgb "$accent")"
+}
+scheme_file() {
+	local lock=${1:-} w=$base b
+	b=$(mix "$base" "$text" 10)
+	colours Window "$w" "$raise"
+	colours View "$view" "$(mix "$view" "$text" 4)"
+	colours Button "$b" "$(mix "$base" "$text" 16)"
+	colours Header "$raise" "$w"
+	colours Tooltip "$raise" "$w"
+	colours Complementary "$raise" "$w"
+	colours Selection "$accent" "$(mix "$accent" "$base" 30)" "$(ink "$accent")"
+}
+{
+	printf '[General]\nName=Dream\nColorScheme=Dream\n\n'
+	scheme_file
+} | put "${XDG_DATA_HOME:-$HOME/.local/share}/color-schemes/Dream.colors"
+{
+	printf '# written by Dream from the look you chose; change the look, not this file\n'
+	# shellcheck disable=SC2016
+	printf '[UiSettings][$i]\nColorScheme=Dream\n\n[KDE][$i]\nwidgetStyle=%s\nAnimationDurationFactor=0.5\n\n' \
+		"$([[ -e /usr/lib/qt6/plugins/styles/breeze6.so ]] && echo Breeze || echo Fusion)"
+	# shellcheck disable=SC2016
+	[[ -n $found ]] && printf '[Icons][$i]\nTheme=%s\n\n' "$found"
+	printf '[General]\nTerminalApplication=kitty\nTerminalService=kitty.desktop\n'
+		# Ai - the same letters as everywhere else, in Qt's own way of writing them
+	l=',-1,5,400,0,0,0,0,0,0,0,0,0,0,1'
+	printf 'font=Adwaita Sans,11%s\nmenuFont=Adwaita Sans,11%s\ntoolBarFont=Adwaita Sans,11%s\nsmallestReadableFont=Adwaita Sans,10%s\nfixed=Adwaita Mono,11%s\n\n' "$l" "$l" "$l" "$l" "$l"
+	# shellcheck disable=SC2016
+	scheme_file '[$i]'
+} | put "$STATE/xdg/kdeglobals"
+
+#    The terminal
+
+	# Ai - your own kitty settings stay as they are, only what must match the
+	#      look comes after them
+kitty="${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf"
+soft=$(mix "$base" "$text" 14)
+if [[ $dark == true ]]; then
+	bg=$(mix "$base" '#000000' 25)
+	set -- "$(mix "$bg" "$text" 12)" '#ff8a80' '#8fd6a0' '#f0cf85' '#8fb4ff' '#d3a4f5' '#7fd4dc' "$(mix "$bg" "$text" 78)"
+else
+	bg=$base
+	set -- "$text" '#b3392f' '#23744a' '#855800' '#2b5fae' '#8a3fa6' '#1f6f7c' "$(mix "$bg" "$text" 45)"
+fi
+	# Ai - zsh starts through bin/terminal/zsh: a clean first line, and no big picture of the system
+# shellcheck disable=SC2016
+printf -v quiet 'env DREAM_ZDOTDIR=${ZDOTDIR}\nenv ZDOTDIR=%s\nenv DREAM_PICTURE=%s' "$ROOT/bin/terminal/zsh" "${L[11]:-false}"
+put "$STATE/kitty/kitty.conf" << EOF
+# written by Dream. Your own settings: $kitty
+include $kitty
+include $STATE/kitty/look.conf
+watcher $ROOT/bin/terminal/hint.py
+$quiet
+EOF
+{
+	printf 'background %s\nforeground %s\n' "$bg" "$text"
+	printf 'cursor %s\ncursor_text_color %s\nselection_background %s\nselection_foreground %s\nurl_color %s\n' "$accent" "$bg" "$(mix "$bg" "$accent" 38)" "$text" "$accent"
+	n=0
+	for c; do printf 'color%d %s\ncolor%d %s\n' "$n" "$c" $(( n + 8 )) "$(mix "$c" "$text" 25)"; n=$(( n + 1 )); done
+	printf 'background_opacity 1\ndim_opacity 0.75\nfont_family Adwaita Mono\nbold_font auto\nitalic_font auto\nbold_italic_font auto\nfont_size 11\nwindow_padding_width 12\n'
+	printf 'active_tab_background %s\nactive_tab_foreground %s\ninactive_tab_background %s\ninactive_tab_foreground %s\n' "$soft" "$text" "$bg" "$(mix "$bg" "$text" 65)"
+} | put "$STATE/kitty/look.conf"
+	# Ai - USR1 makes kitty read its settings again, in every open window
+[[ -n ${DREAM_STAGE:-} ]] || pkill -USR1 -u "$UID" -x kitty
+exit 0

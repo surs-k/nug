@@ -337,6 +337,15 @@ if (( NO_RULE )); then
 fi
 
 
+	# Ai - a computer that is switching off has stopped half of this already
+	#      a check at that moment only finds false alarms, so it says nothing
+
+if [[ "$(systemctl is-system-running 2>/dev/null)" == stopping ]]; then
+	(( QUIET )) || printf 'The computer is shutting down, nothing checked.\n'
+	exit 0
+fi
+
+
 	# Ai - report
 	#      least serious first, so the lines that need you sit at the bottom
 
@@ -350,6 +359,17 @@ fi
 
 if (( QUIET == 0 )); then
 	cat "$REPORT"
+fi
+
+
+	# Ai - one line for the next terminal that opens, in a place that is empty
+	#      after a restart, so an old alarm never outlives what it was about
+
+if [[ -d "${XDG_RUNTIME_DIR:-}" ]]; then
+	if (( ! QUIET || ${#BROKEN[@]} == 0 )); then rm -f "$XDG_RUNTIME_DIR/rebuild-health"       # you are reading it already
+	elif (( ${#BROKEN[@]} == 1 )); then printf '%s needs fixing' "${BROKEN[0]%%:*}" > "$XDG_RUNTIME_DIR/rebuild-health"
+	else printf '%s things need fixing' "${#BROKEN[@]}" > "$XDG_RUNTIME_DIR/rebuild-health"
+	fi
 fi
 
 
@@ -374,7 +394,7 @@ if (( ${#BROKEN[@]} > 0 )); then
 		fi
 	fi
 
-		# Ai - also on every new terminal, in case the popup was missed
+		# Ai - the next terminal says it too, in case the popup was missed
 	exit 1
 fi
 
@@ -461,11 +481,11 @@ section "Greeting"
 SNIP="$HOME/.config/rebuild-health.sh"
 
 cat > "$SNIP" << 'EOF'
-	# Ai - rebuild health greeting
-if [[ -f "$HOME/.rebuild/health.txt" ]] && grep -q BROKEN "$HOME/.rebuild/health.txt"; then
-	printf '\n  Something needs fixing:\n\n'
-	grep BROKEN "$HOME/.rebuild/health.txt" | sed 's/^/  /'
-	printf '\n  Full report: rebuild-health\n\n'
+	# Ai - rebuild health greeting: one line, in one terminal, for each check
+	#      that found something
+if [[ -s "${XDG_RUNTIME_DIR:-/nowhere}/rebuild-health" ]]; then
+	printf '\n  %s, see: rebuild-health\n\n' "$(< "$XDG_RUNTIME_DIR/rebuild-health")"
+	: > "$XDG_RUNTIME_DIR/rebuild-health"
 fi
 EOF
 
@@ -506,8 +526,8 @@ section "End"
 
 printf '  Health checks installed.\n\n'
 printf '  Runs every 12 hours and at boot.\n'
-printf '  A popup appears when something breaks, and every new\n'
-printf '  terminal repeats it until it is fixed.\n\n'
+printf '  A popup appears when something breaks, and the\n'
+printf '  next terminal you open says it in one line.\n\n'
 printf '  Lockdown mode is left off. Turn it on in the Mullvad app\n'
 printf '  once your settings are done.\n\n'
 printf '  Check any time with:\n\n'

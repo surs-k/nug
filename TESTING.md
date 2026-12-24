@@ -27,6 +27,7 @@ The installed system opens in a window. At start it asks the PIN, then you log i
 | `vm-test.sh run --first-boot` | Install, then test only the first boot: chip and PIN (one wrong PIN first), spare kernel, PIN login, admin password |
 | `vm-test.sh run --desktops plasma,gnome` | Same, with those extra desktops |
 | `REBUILD_VM_DIR=~/vms/laptop vm-test.sh run --laptop` | The laptop install: one disk on USB, as the external SSD is, and no self hosting. Give it its own folder |
+| `REBUILD_VM_DIR=~/vms/dream-test vm-test.sh run --dream` | The install with Dream, your own desktop, and no HyDE at all. Also with `--laptop` and `--stick`. Give it its own folder |
 | `VM_HEADLESS_GL=1 vm-test.sh probe FILE` | The VM gets the 3D card virt-manager gives the everyday VMs, with no window; Sunshine needs it to see the screen |
 | `vm-test.sh stream on` | Passes Sunshine's streaming ports from this PC's address at home into the running test VM; `stream off` takes them away, `stream status` says which. `STREAM_ADDR=127.0.0.1` passes them on this PC only, for a second test VM |
 | `vm-test.sh run --stick ~/vms/stick/dream-os-DATE.iso` | Starts from the install stick `stick.sh build` made, through the VM's firmware as a USB disk, and pulls it out once it has copied itself in. Also with `--laptop` and `reinstall`. |

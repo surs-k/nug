@@ -1,0 +1,13 @@
+[Unit]
+Description=Dream: keep the helpers of other desktops out while it runs
+# Dream shows notifications, Wi-Fi and Bluetooth itself. These would do it a
+# second time and take 100 MB. Nothing is changed for good: when you log out
+# they may start again, so HyDE has them as before.
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemctl --user mask --runtime --quiet dunst.service swaync.service app-blueman@autostart.service "app-nm\\x2dapplet@autostart.service"
+ExecStop=/usr/bin/systemctl --user unmask --runtime --quiet dunst.service swaync.service app-blueman@autostart.service "app-nm\\x2dapplet@autostart.service"
+TimeoutSec=3

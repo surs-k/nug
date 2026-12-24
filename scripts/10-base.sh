@@ -299,14 +299,18 @@ printf '\nUpdated to %s\n' "$(git rev-parse --short HEAD)"
 STAGES="$(sed -n '/^STAGES=(/,/^)/p' scripts/run.sh)"
 SHARED=0
 RERUN=""
+DREAM=0
 while IFS= read -r f; do
 	case "$f" in
+		dream/*|scripts/25-shell.sh)                  DREAM=1; continue ;;
 		scripts/00-lib.sh)                            SHARED=1; continue ;;
 		scripts/limine-header-fix.sh|scripts/seal.sh) st=10-base ;;
 		configs/versions.conf)                        st="20-desktop 70-docker" ;;
 		scripts/desktop.sh)                           st=26-desktops ;;
 		scripts/chip-check.sh)                        st=30-security ;;
 		scripts/rewind-check.sh|scripts/rewind-rules.sh) st=50-bkp-net ;;
+			# Ai - given once, a later one never reaches the machine
+		configs/zshrc)                                continue ;;
 		configs/*)                                    st=60-uprefs ;;
 		scripts/stack.sh|stacks/*)                    st=70-docker ;;
 		scripts/remote.sh)                            st=80-remote ;;
@@ -317,6 +321,12 @@ while IFS= read -r f; do
 		grep -qw -- "$one" <<< "$STAGES" && RERUN+="$one"$'\n'
 	done
 done <<< "$(git diff --name-only "$WAS" HEAD)"
+
+	# Ai - your own desktop is brought up to date by adding it again, also
+	#      where it came in as a stage of the install
+if (( DREAM )) && [[ -f /usr/share/wayland-sessions/dream.desktop ]]; then
+	printf 'Dream, your own desktop, changed. Bring it up to date with:\n\n  desktop add dream\n\n'
+fi
 
 if [[ -n "$RERUN" ]]; then
 	printf 'These stages changed, run each again:\n\n'

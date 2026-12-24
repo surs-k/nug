@@ -1,0 +1,34 @@
+{
+	"Glass night": {
+		"about": "dark and see-through, the wallpaper glows through",
+		"dark": true, "wallpaper": "Glass night/moonlit-hills.jpg",
+		"base": "#15183a", "glass": 0.78,
+		"text": "#eef0ff", "accent": "#8fb4ff",
+		"good": "#7fe0b0", "warn": "#f2c572", "bad": "#ff8a7a",
+		"round": 12, "gap": 8
+	},
+	"Soft pastel": {
+		"about": "light and cool, big round corners, wide gaps",
+		"dark": false, "wallpaper": "Soft pastel/soft-hills.jpg",
+		"base": "#fbfdfd", "glass": 1,
+		"text": "#2c3746", "accent": "#357c8e",
+		"good": "#1f7f5f", "warn": "#8a5a00", "bad": "#b83f33",
+		"round": 16, "gap": 12
+	},
+	"Forest dusk": {
+		"about": "solid and earthy, warm and calm",
+		"dark": true, "wallpaper": "Forest dusk/misty-ridges.jpg",
+		"base": "#232c26", "glass": 1,
+		"text": "#ece5d1", "accent": "#a9c47f",
+		"good": "#9fd19b", "warn": "#eab676", "bad": "#f0937c",
+		"round": 10, "gap": 6
+	},
+	"Constellations": {
+		"about": "only stars; link them to open things",
+		"dark": true, "sky": true, "bare": true, "wallpaper": "Constellations/night-sky.jpg",
+		"base": "#0a1022", "glass": 0.8,
+		"text": "#e8eefc", "accent": "#8fc8ff",
+		"good": "#86dcb8", "warn": "#edc583", "bad": "#ff9186",
+		"round": 14, "gap": 8
+	}
+}

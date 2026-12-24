@@ -1,0 +1,25 @@
+[Unit]
+Description=The Dream desktop: the island, notifications, wallpaper and settings
+PartOf=graphical-session.target
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+StartLimitIntervalSec=30
+StartLimitBurst=6
+
+[Service]
+ExecStart=/usr/bin/qs -p %h/.local/share/dream/shell
+# "started" means that programs find the place for their signs; without it those
+# that start with the desktop open their windows instead. Two seconds at most
+ExecStartPost=-/bin/sh -c 'n=0; until busctl --user --quiet status org.kde.StatusNotifierWatcher 2> /dev/null >&2 || [ $n -ge 40 ]; do n=$((n+1)); sleep 0.05; done'
+Restart=on-failure
+RestartSec=300ms
+# it needs neither the look of other programs nor their icons' helper
+Environment=QT_QPA_PLATFORMTHEME= QT_QPA_PLATFORM=wayland
+# give memory back soon instead of keeping it for later
+Environment=MALLOC_CONF=narenas:1,dirty_decay_ms:1000,muzzy_decay_ms:0,background_thread:true
+# with an NVIDIA card some handles are only given back slowly
+LimitNOFILE=65536
+TimeoutStopSec=2
+Slice=session.slice
+
+[Install]
+# none: Dream's own Hyprland settings start it, so no other desktop ever does

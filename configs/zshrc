@@ -1,0 +1,66 @@
+# Your shell settings for zsh, from the rebuild install (scripts/20-desktop.sh).
+# Given once, only when there was no ~/.zshrc: from then on this file is yours.
+
+# ---- what you typed before: kept, shared by every terminal, each line once
+HISTFILE=~/.zsh_history
+HISTSIZE=50000
+SAVEHIST=50000
+setopt share_history hist_ignore_all_dups hist_reduce_blanks
+setopt hist_ignore_space            # a line that starts with a space is not kept
+setopt auto_cd interactive_comments no_beep
+
+typeset -U path
+path=(~/.local/bin $path)
+export EDITOR=${EDITOR:-vim}
+
+# ---- Tab: completes, shows a list to walk through, and small letters find big ones
+[[ -d ~/.cache/zsh ]] || mkdir -p ~/.cache/zsh
+autoload -Uz compinit && compinit -d ~/.cache/zsh/zcompdump
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
+eval "$(dircolors -b)"
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
+
+# ---- keys: with something typed, Up and Down find older lines that begin with it
+bindkey -e
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search
+bindkey '^[OA' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search
+bindkey '^[OB' down-line-or-beginning-search
+for _k in '^[[H' '^[OH' '^[[1~'; do bindkey $_k beginning-of-line; done
+for _k in '^[[F' '^[OF' '^[[4~'; do bindkey $_k end-of-line; done
+unset _k
+bindkey '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word      # Ctrl and an arrow
+bindkey '^[[1;5D' backward-word
+
+alias ls='ls --color=auto' ll='ls -lh --color=auto' la='ls -lAh --color=auto'
+alias grep='grep --color=auto'
+
+# ---- the prompt: the folder, the git branch, and red when the last command failed
+autoload -Uz vcs_info add-zsh-hook
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' formats ' %b'
+zstyle ':vcs_info:git:*' actionformats ' %b, %a'
+add-zsh-hook precmd vcs_info
+setopt prompt_subst
+_sign='❯'; [[ $TERM == linux ]] && _sign='>'
+PROMPT='%F{blue}%~%f%F{magenta}${vcs_info_msg_0_}%f %(?.%F{green}.%F{red})${_sign}%f '
+
+# ---- Dream's switch "Picture of the system in new terminals": while it is off,
+#      Dream puts a pokego here that says nothing
+if [[ -n $DREAM_DIR && $TERM == xterm-kitty ]] && (( ! $+functions[pokego] && $+commands[fastfetch] )); then
+	fastfetch
+fi
+
+# ---- grey: how the line went on last time, the Right key takes it over
+#      colours: a command that exists is green, one that doesn't is red
+#      the colours have to come last
+for _f in autosuggestions syntax-highlighting; do
+	_f=/usr/share/zsh/plugins/zsh-$_f/zsh-$_f.zsh
+	[[ -r $_f ]] && source $_f
+done
+unset _f

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Dream
+Comment=Your own desktop
+Exec=uwsm start -e -D Hyprland:Dream -N Dream -- start-hyprland
+TryExec=uwsm
+DesktopNames=Hyprland;Dream;
+Type=Application

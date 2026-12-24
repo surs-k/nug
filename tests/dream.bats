@@ -1,0 +1,216 @@
+#!/usr/bin/env bats
+	# Ai - the Dream desktop: what can be checked without a screen
+	#      its lists fit together, every key leads somewhere, every theme can be
+	#      read, and nothing of yours is written over
+	#      everything runs in a throwaway home, so nothing real is touched
+
+setup() {
+	D="$BATS_TEST_DIRNAME/../dream"
+	export HOME="$BATS_TEST_TMPDIR/home" DREAM_DIR="$D"
+	export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+	unset DCONF_PROFILE DREAM_STAGE HYPRLAND_INSTANCE_SIGNATURE
+	mkdir -p "$XDG_CONFIG_HOME/dream" "$BATS_TEST_TMPDIR/bin"
+		# Ai - dress tells open terminals to read their colours again, not from a test
+	printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/bin/pkill"
+	chmod +x "$BATS_TEST_TMPDIR/bin/pkill"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+}
+
+mine() { printf '%s\n' "$1" > "$XDG_CONFIG_HOME/dream/settings.json"; }
+
+looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
+
+@test "its lists can be read" {
+	jq -e . "$D/keys.json" "$D/hints.json" "$D/shell/defaults.json" "$D/shell/looks.json" > /dev/null
+}
+
+@test "no key does two things" {
+		# Ai - "SUPER + #" stands for a row of keys: numbers, arrows, the number pad
+	run jq -r '[.[] | (.series // "") as $s | .keys[] | gsub("#"; "#" + $s) | ascii_upcase | split("+") | map(gsub(" "; "")) | sort | join("+")] | group_by(.) | map(select(length > 1)[0]) | .[]' "$D/keys.json"
+	[ "$output" = "" ]
+}
+
+@test "every key has a name and an id of its own" {
+	[ "$(jq '[.[] | select((.name // "") == "" or (.id // "") == "")] | length' "$D/keys.json")" = 0 ]
+	[ "$(jq '([.[].id] | length) - ([.[].id] | unique | length)' "$D/keys.json")" = 0 ]
+}
+
+@test "every hint about a key knows that key" {
+	run jq -rn --slurpfile k "$D/keys.json" --slurpfile h "$D/hints.json" '[$k[0][].id] as $ids | [$h[0] | .. | objects | .key? // empty | strings] - $ids | .[]'
+	[ "$output" = "" ]
+}
+
+@test "every key that opens something finds it" {
+	local v bad=""
+	while IFS= read -r v; do
+		[ -f "$D/shell/island/${v%%.*}.qml" ] || bad+=" $v"
+	done < <(jq -r '.[].do | select(startswith("open ")) | .[5:]' "$D/keys.json")
+	[ "$bad" = "" ] || { echo "no such view:$bad"; false; }
+}
+
+@test "every key that does something finds it" {
+	local v bad=""
+	while IFS= read -r v; do
+		grep -qF "\"$v\": () =>" "$D/shell/core/KeyList.qml" || bad+=" $v"
+	done < <(jq -r '.[].do | select(startswith("do ")) | .[3:]' "$D/keys.json")
+	[ "$bad" = "" ] || { echo "nothing is called:$bad"; false; }
+}
+
+@test "every key that talks to Hyprland is written right" {
+	command -v luac > /dev/null || skip "lua is not here"
+	local v
+	while IFS= read -r v; do
+		luac -p - <<< "return ${v//%d/1}" || { echo "$v"; false; }
+	done < <(jq -r '.[].do | select(startswith("lua ")) | .[4:]' "$D/keys.json")
+}
+
+@test "Hyprland's part is written right" {
+	command -v luac > /dev/null || skip "lua is not here"
+	luac -p "$D"/hypr/*.lua
+	local f
+	for f in "$D"/hypr/parts/*.lua; do luac -p "$f"; done
+}
+
+@test "a slip in your settings is passed over" {
+	command -v lua > /dev/null || skip "lua is not here"
+	mine '{ "look": "glass", "windows": 5, "island": { "height": "tall", "gap": 9 }, "clock": { "hours24": true } }'
+	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		local m = require("parts.read")
+		print(m.set.look.name, m.set.island.height, m.set.island.gap, m.set.clock.hours24, type(m.set.windows))'
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(jq -r '[.look.name, .island.height, 9, true, "table"] | @tsv' "$D/shell/defaults.json")" ]
+}
+
+@test "a settings file that is no JSON at all still gives a lock screen" {
+	mine 'oops {'
+	run "$D/bin/dream" look
+	[ "$status" -eq 0 ]
+	[[ "${lines[0]}" =~ ^#[0-9a-f]{6}$ ]]
+}
+
+@test "every theme has its picture and all its colours" {
+	local l
+	while IFS= read -r l; do
+		mine "$(jq -n --arg l "$l" '{ look: { name: $l } }')"
+		run "$D/bin/dream" look
+		[ "$status" -eq 0 ]
+		for i in 0 1 2 3; do [[ "${lines[$i]}" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "$l, colour $i: ${lines[$i]}"; false; }; done
+		[ -f "$D/wallpapers/${lines[6]}" ] || { echo "$l has no picture ${lines[6]}"; false; }
+	done < <(looks)
+}
+
+@test "words can be read in every theme" {
+	command -v lua > /dev/null || skip "lua is not here"
+	jq -r 'to_entries[] | [.key, .value.base, .value.text, .value.accent] | @tsv' "$D/shell/looks.json" > "$BATS_TEST_TMPDIR/looks"
+	run lua - "$BATS_TEST_TMPDIR/looks" << 'LUA'
+local function light(c)
+	local sum = 0
+	for i, w in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+		local v = tonumber(c:sub(2 * i, 2 * i + 1), 16) / 255
+		sum = sum + w * (v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4)
+	end
+	return sum
+end
+local function contrast(a, b) local x, y = light(a), light(b) return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05) end
+for line in io.lines(arg[1]) do
+	local name, base, text, accent = line:match("([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)")
+	-- 7 to 1 for words, 3 to 1 for what is chosen: the numbers of WCAG 2.2
+	if contrast(base, text) < 7 then print(name .. ": words too faint") end
+	if contrast(base, accent) < 3 then print(name .. ": the accent is too faint") end
+end
+LUA
+	[ "$output" = "" ]
+}
+
+@test "other programs get the colours, and nothing is written twice" {
+	local l base
+	while IFS= read -r l; do
+		mine "$(jq -n --arg l "$l" '{ look: { name: $l } }')"
+		run "$D/bin/dress"
+		[ "$status" -eq 0 ]
+		base="$("$D/bin/dream" look | head -n 1)"
+		[ -s "$XDG_STATE_HOME/dream/xdg/kdeglobals" ]
+		grep -q "BackgroundNormal=$(printf '%d,%d,%d' "0x${base:1:2}" "0x${base:3:2}" "0x${base:5:2}")" "$XDG_STATE_HOME/dream/xdg/kdeglobals"
+		grep -qE '^background #[0-9a-f]{6}$' "$XDG_STATE_HOME/dream/kitty/look.conf"
+	done < <(looks)
+	touch -d '2001-01-01' "$XDG_STATE_HOME/dream/kitty/look.conf"
+	"$D/bin/dress"
+	[ "$(date -r "$XDG_STATE_HOME/dream/kitty/look.conf" +%Y)" = 2001 ]
+}
+
+@test "an example becomes a file of yours, and never replaces one" {
+	run "$D/bin/dream" new tile Mine
+	[ "$status" -eq 0 ]
+	[ -s "$XDG_CONFIG_HOME/dream/tiles/Mine.qml" ]
+	echo "my own work" > "$XDG_CONFIG_HOME/dream/tiles/Mine.qml"
+	run "$D/bin/dream" new tile Mine
+	[ "$status" -ne 0 ]
+	[ "$(cat "$XDG_CONFIG_HOME/dream/tiles/Mine.qml")" = "my own work" ]
+	"$D/bin/dream" new view Mine
+	"$D/bin/dream" new piece Mine
+	"$D/bin/dream" new look Mine
+	jq -e '.Mine.base' "$XDG_CONFIG_HOME/dream/looks.json"
+}
+
+@test "a name can't lead out of the folder" {
+	run "$D/bin/dream" new tile ../../escape
+	[ "$status" -ne 0 ]
+	[ ! -e "$HOME/escape.qml" ]
+}
+
+@test "every piece of the shell is written right" {
+	command -v qmllint > /dev/null || skip "qmllint is not here"
+		# Ai - only mistakes in the writing count: it doesn't know Quickshell's parts
+	run bash -c "find '$D/shell' -name '*.qml' -print0 | xargs -0 -n 40 -P 4 qmllint --silent 2>&1 | grep -iE 'syntax|expected token|unexpected token'"
+	[ "$output" = "" ]
+}
+
+@test "the login screen has every colour it asks for" {
+	local k
+	while read -r k; do
+		grep -q "^$k=" "$D/login/theme.conf" || { echo "missing: $k"; return 1; }
+	done < <(grep -oE 'config\.[a-z0-9]+' "$D/login/Main.qml" | sort -u | cut -d. -f2)
+	grep -q '^QtVersion=6$' "$D/login/metadata.desktop"
+	if command -v qmllint > /dev/null; then run bash -c "qmllint --silent '$D/login/Main.qml' 2>&1 | grep -iE 'syntax|expected token|unexpected token'"; [ "$output" = "" ]; fi
+}
+
+@test "a new terminal starts without a stray mark, later output keeps it" {
+	command -v zsh > /dev/null && command -v python3 > /dev/null || skip "zsh or python3 is not here"
+	touch "$HOME/.zshrc"
+	cat > "$BATS_TEST_TMPDIR/ask.py" << 'EOF'
+import os, pty, select, sys, time
+env = dict(os.environ, DREAM_ZDOTDIR='', ZDOTDIR=sys.argv[1], DREAM_PICTURE='false', TERM='xterm-256color')
+pid, fd = pty.fork()
+if pid == 0:
+	os.execvpe('zsh', ['zsh', '-d', '-i'], env)
+def heard(seconds):
+	out, end = b'', time.time() + seconds
+	while time.time() < end:
+		if select.select([fd], [], [], 0.05)[0]:
+			try:
+				out += os.read(fd, 65536)
+			except OSError:
+				break
+	return out
+first = heard(1)
+os.write(fd, b'printf left\n')
+later = heard(1)
+mark = b'\x1b[7m%'
+print('first', mark in first, 'later', mark in later)
+EOF
+	run python3 -I "$BATS_TEST_TMPDIR/ask.py" "$D/bin/terminal/zsh"
+	[ "$output" = "first False later True" ]
+}
+
+@test "the other programs get a theme only once it is saved" {
+		# Ai - a green terminal in the blue theme came from colours sent out while you
+		#      only looked at a theme, and from a picker that closed before it saved
+	grep -q 'Settings.settled ? worn : ""' "$D/shell/core/Dress.qml"
+	grep -q 'Component.onDestruction: finish()' "$D/shell/parts/Browse.qml"
+	mine '{ "look": { "name": "Forest dusk" } }'
+	"$D/bin/dress"
+	local first; first=$(grep '^background ' "$XDG_STATE_HOME/dream/kitty/look.conf")
+	mine '{ "look": { "name": "Constellations" } }'
+	"$D/bin/dress"
+	[ "$first" != "$(grep '^background ' "$XDG_STATE_HOME/dream/kitty/look.conf")" ]
+}

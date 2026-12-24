@@ -1,0 +1,17 @@
+[Unit]
+Description=Dream: a terminal that stands ready, so new windows open at once
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=%h/.local/share/dream/bin/dream terminal
+Restart=always
+RestartSec=300ms
+TimeoutStopSec=2
+# kitty gives each window's shell a place of its own that nobody clears away. After
+# a log out nothing in them may hold the computer up; after a crash they are left alone
+ExecStopPost=-/bin/sh -c '[ "$SERVICE_RESULT" = success ] || exit 0; sleep 0.3; exec systemctl --user kill --signal=KILL "kitty-*.scope"'
+# a program that runs out of memory in one window leaves the others alone
+OOMPolicy=continue
+Slice=app-graphical.slice

@@ -83,14 +83,16 @@ FAILHIST="$LOGDIR/failures-history.txt"
 	#      a numbered stage that is not one of them, a stage already done, so
 	#      a problem from before the restart is still told at the end
 	#      every other line, from the stash or an older run, moves to the
-	#      history
+	#      history; 25-shell is a stage only where the run installs Dream, a
+	#      line from  desktop add dream  belongs to no run
 roll_failures() {
-	local keep gone
+	local keep gone own=0
+	with_dream && own=1
 	if [[ -s "$FAILLOG" ]]; then
 			# shellcheck disable=SC2016  # expanded by awk
-		local pick='{ split($2, w, " "); k = w[1] ~ /^[0-9][0-9]-/ && w[1] != "25-shell" && !index(run, " " w[1] " ") }'
-		keep="$(awk -F'\t' -v run=" $* " "$pick k" "$FAILLOG")"
-		gone="$(awk -F'\t' -v run=" $* " "$pick !k" "$FAILLOG")"
+		local pick='{ split($2, w, " "); k = w[1] ~ /^[0-9][0-9]-/ && (own || w[1] != "25-shell") && !index(run, " " w[1] " ") }'
+		keep="$(awk -F'\t' -v own="$own" -v run=" $* " "$pick k" "$FAILLOG")"
+		gone="$(awk -F'\t' -v own="$own" -v run=" $* " "$pick !k" "$FAILLOG")"
 		if [[ -n "$gone" ]]; then
 			printf '\n===== %s =====\n%s\n' "$(date -Is)" "$gone" >> "$FAILHIST"
 		fi
@@ -1346,6 +1348,57 @@ laptop() { [[ "$MACHINE" == laptop ]]; }
 export USERNAME
 
 
+## Desktop
+
+	# Ai - which desktop the install brings, your call 23 December 2026:
+	#      Dream, your own (dream/, 25-shell), HyDE (20-desktop), or both
+	#      run.sh asks once and saves it as WANT_HYDE and WANT_DREAM
+	#      an install from before the question has HyDE, so it counts as HyDE
+	#      without being asked: its own files say so, or answers to questions
+	#      that were always asked, or a desktop stage that is done
+	#      an answer that is there always wins, also over a kept home that
+	#      still holds HyDE's files
+if [[ -z "${WANT_HYDE:-}" ]] && {
+	[[ -f "${XDG_DATA_HOME:-$HOME/.local/share}/hypr/hyde.lua" || -n "${WANT_CHAOTIC_REMOVE:-}${WANT_DESKTOPS:-}" ]] \
+		|| stage_is_done 20-desktop
+}; then
+	WANT_HYDE=yes
+	WANT_DREAM="${WANT_DREAM:-no}"
+fi
+
+with_hyde()  { [[ "${WANT_HYDE:-yes}" != no ]]; }
+with_dream() { [[ "${WANT_DREAM:-no}" == yes ]]; }
+
+	# Ai - no answer yet, or one that leaves the machine without a desktop
+	#      Dream taken off again where another one was added is an answer:
+	#      the desktop command keeps a list of what each brought
+DESKTOP_LISTS="${DESKTOP_LISTS:-/var/lib/rebuild/desktops}"
+desktop_unasked() {
+	[[ -z "${WANT_HYDE:-}" ]] \
+		|| { ! with_hyde && ! with_dream && ! compgen -G "$DESKTOP_LISTS/*.pkgs" > /dev/null; }
+}
+
+	# Ai - which session opens by itself after the PIN: the one that opened so
+	#      far, if it is still there, or Dream, or HyDE's own through uwsm
+	#      a bare Hyprland is nobody's desktop, so without HyDE it never counts
+	#      as the one that opened so far
+WAYLAND_SESSIONS=/usr/share/wayland-sessions
+X_SESSIONS=/usr/share/xsessions
+login_session() {   # the session so far, as sddm.conf names it, or nothing
+	local was=${1:-}
+	if [[ -n "$was" && ( -f "$WAYLAND_SESSIONS/$was" || -f "$X_SESSIONS/$was" ) ]] \
+		&& { with_hyde || [[ "$was" != hyprland* ]]; }; then
+		printf '%s' "$was"
+	elif with_dream && [[ -f "$WAYLAND_SESSIONS/dream.desktop" ]]; then
+		printf 'dream.desktop'
+	elif with_hyde && [[ -f "$WAYLAND_SESSIONS/hyprland-uwsm.desktop" ]]; then
+		printf 'hyprland-uwsm.desktop'
+	else
+		return 1
+	fi
+}
+
+
 ## Save
 
 	# Ai - never save a password, a passphrase or an account number here
@@ -1442,6 +1495,32 @@ yesno() {
 	reply="${reply:-$default}"
 
 	[[ "$reply" == [yY]* ]]
+}
+
+
+## Which desktop
+
+	# Ai - one question, three answers, saved as two; the first letter is enough
+ask_desktop() {
+	local reply
+	act_line "Which desktop do you want on this machine?"
+	act_line ""
+	act_line "  dream   your own: everything grows out of the time at the top"
+	act_line "  hyde    HyDE, a finished desktop made by others"
+	act_line "  both    side by side on the login screen, Dream opens by itself"
+	act_line ""
+	while true; do
+		reply="$(ask 'Dream, HyDE or both' dream)"
+		case "${reply,,}" in
+			d|dream) WANT_HYDE=no  WANT_DREAM=yes ;;
+			h|hyde)  WANT_HYDE=yes WANT_DREAM=no ;;
+			b|both)  WANT_HYDE=yes WANT_DREAM=yes ;;
+			*)       act_line "Type dream, hyde or both."; continue ;;
+		esac
+		break
+	done
+	save_cfg WANT_HYDE "$WANT_HYDE"
+	save_cfg WANT_DREAM "$WANT_DREAM"
 }
 
 

@@ -1,0 +1,102 @@
+{
+	"look": {
+		"name": "Glass night",
+		"accent": "",
+		"wallpaper": "",
+		"glass": null,
+		"round": null,
+		"textScale": 1,
+		"motion": "normal",
+		"kept": {}
+	},
+	"island": {
+		"side": "top",
+		"height": 32,
+		"gap": 6,
+		"hover": true,
+		"hoverWait": 220,
+		"overWindows": false,
+		"music": true,
+		"spaces": "auto",
+		"keysOpen": ["Used most"]
+	},
+	"sides": {
+		"left": [],
+		"right": []
+	},
+	"home": {
+		"tiles": ["network", "vpn", "bluetooth", "quiet", "night", "awake"]
+	},
+	"speed": {
+		"terminal": true,
+		"warm": true
+	},
+	"terminal": {
+		"hints": "sometimes",
+		"picture": false
+	},
+	"sky": {
+		"links": 3,
+		"keys": {},
+		"own": []
+	},
+	"clock": {
+		"hours24": false,
+		"seconds": false,
+		"mondayFirst": false
+	},
+	"launcher": {
+		"rows": 7,
+		"picture": true,
+		"hidden": []
+	},
+	"notifications": {
+		"seconds": 5,
+		"quiet": false,
+		"quietInFullscreen": true,
+		"apps": { "Claude": "silent" }
+	},
+	"night": {
+		"on": false,
+		"auto": false,
+		"from": "21:00",
+		"to": "7:00",
+		"warmth": 4200
+	},
+	"windows": {
+		"gap": null,
+		"border": 2,
+		"others": 0.75,
+		"blur": true,
+		"shadow": true
+	},
+	"input": {
+		"layout": "auto",
+		"variant": "auto",
+		"flatMouse": true,
+		"mouseSpeed": 0,
+		"naturalScroll": true,
+		"tapToClick": true
+	},
+	"away": {
+		"lockMinutes": 10,
+		"screenOffMinutes": 11
+	},
+	"sound": {
+		"over100": false
+	},
+	"background": {
+		"hidden": []
+	},
+	"updates": {
+		"check": true
+	},
+	"apps": {
+		"terminal": "kitty",
+		"files": "dolphin",
+		"browser": "flatpak run net.mullvad.MullvadBrowser",
+		"editor": ""
+	},
+	"keys": {},
+	"ownKeys": []
+}

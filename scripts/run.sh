@@ -64,6 +64,7 @@ done
 STAGES=(
 	10-base
 	20-desktop
+	25-shell
 	26-desktops
 	30-security
 	40-virt
@@ -82,7 +83,8 @@ STAGES=(
 	# Ai - one line each, printed under the stage name in the big banner
 declare -A ABOUT=(
 	[10-base]="locale, boot menu, swap, AUR helper"
-	[20-desktop]="graphics driver and HyDE"
+	[20-desktop]="graphics driver, login screen and what the desktop stands on"
+	[25-shell]="Dream, your own desktop"
 	[26-desktops]="the desktop command, and any extra desktops you chose"
 	[30-security]="Mullvad VPN and the firewall"
 	[40-virt]="KVM and the VM network"
@@ -96,12 +98,22 @@ declare -A ABOUT=(
 )
 
 
+## Chosen
+
+	# Ai - 25-shell is a stage only where you chose Dream; beside HyDE it can
+	#      also come later, with  desktop add dream , or be asked for by name
+chosen() {
+	[[ "$1" != 25-shell ]] || with_dream || [[ "$TARGET" == 25-shell ]]
+}
+
+
 ## Listing
 
 	# Ai - an early exit, so asking what is done does not print banners at you
 if [[ "$MODE" == list ]]; then
 	printf '\n'
 	for st in "${STAGES[@]}"; do
+		chosen "$st" || stage_is_done "$st" || continue
 		if stage_is_done "$st"; then
 			printf '  done     %s\n' "$st"
 		else
@@ -125,6 +137,7 @@ section "Order"
 declare -A DEPENDS=(
 	[10-base]=""
 	[20-desktop]="10-base"
+	[25-shell]="20-desktop"
 	[26-desktops]="20-desktop"
 	[30-security]="10-base"
 	[40-virt]="30-security"
@@ -144,9 +157,22 @@ declare -A DEPENDS=(
 	#      40-virt used to force a second one purely for libvirt and kvm group
 	#      membership, but groups are only needed when you actually use
 	#      virt-manager, not by any later stage, so it applies at next login
+	# Ai - with Dream chosen the restart waits for 25-shell, right after, or
+	#      the login screen would have no desktop to open; the note that it is
+	#      still due holds this start's own number, so it is gone by itself
+	#      after any restart, and stays true when the run is stopped in between
 declare -A REBOOT=(
 	[20-desktop]="the desktop and the graphics driver only load after a restart"
 )
+REBOOT_DUE="$MARKERS/.reboot-due"
+BOOT_NOW=/proc/sys/kernel/random/boot_id
+
+reboot_due() { [[ -f "$REBOOT_DUE" ]] && cmp -s "$REBOOT_DUE" "$BOOT_NOW"; }
+
+	# Ai - true while 25-shell is still going to run right after 20-desktop
+shell_next() {
+	with_dream && ! stage_is_done 25-shell && [[ "$MODE" != only && "$UNTIL" != 20-desktop ]]
+}
 
 
 
@@ -171,7 +197,11 @@ valid_stage() {
 case "$MODE" in
 
 	all)
-		for st in "${STAGES[@]}"; do clear_marker "$st"; done
+			# Ai - Dream added by hand beside HyDE keeps its mark, it is not
+			#      going to run
+		for st in "${STAGES[@]}"; do
+			if chosen "$st"; then clear_marker "$st"; fi
+		done
 		note "starting over, every stage will run" ;;
 
 	from)
@@ -179,7 +209,7 @@ case "$MODE" in
 		HIT=0
 		for st in "${STAGES[@]}"; do
 			[[ "$st" == "$TARGET" ]] && HIT=1
-			(( HIT )) && clear_marker "$st"
+			(( HIT )) && chosen "$st" && clear_marker "$st"
 		done
 		note "starting at $TARGET and running everything after it" ;;
 
@@ -199,7 +229,7 @@ case "$MODE" in
 			exit 0
 		fi
 		for st in $BAD; do
-			valid_stage "$st" && { clear_marker "$st"; note "will retry $st"; }
+			valid_stage "$st" && chosen "$st" && { clear_marker "$st"; note "will retry $st"; }
 		done
 		: > "$FAILLOG" ;;
 
@@ -227,7 +257,7 @@ section "Answers"
 ABOUT_TO_RUN=()
 for st in "${STAGES[@]}"; do
 	[[ "$MODE" == only && "$st" != "$TARGET" ]] && continue
-	stage_is_done "$st" || ABOUT_TO_RUN+=("$st")
+	if chosen "$st" && ! stage_is_done "$st"; then ABOUT_TO_RUN+=("$st"); fi
 	[[ -n "$UNTIL" && "$st" == "$UNTIL" ]] && break
 done
 roll_failures "${ABOUT_TO_RUN[@]}"
@@ -341,6 +371,17 @@ gap() {
 	NEXT_GAP=small
 }
 
+## Settled
+
+	# Ai - an install from before the desktop question: what 00-lib made of it
+	#      is written down, so it is never asked
+	#      before the laptop's answers, which are saved without asking
+if ! desktop_unasked && ! grep -q '^WANT_HYDE=' "$CONFIG" 2> /dev/null; then
+	save_cfg WANT_HYDE "$WANT_HYDE"
+	save_cfg WANT_DREAM "${WANT_DREAM:-no}"
+fi
+
+
 ## Laptop
 
 	# Ai - the laptop hosts nothing, your call 20 December 2026: no self
@@ -386,7 +427,10 @@ if [[ "$MODE" == from && "$TARGET" == 80-remote && "${WANT_SUNSHINE:-}" == no ]]
 	fi
 fi
 
-if need WANT_CHAOTIC_REMOVE || need WANT_DESKTOPS || need WANT_DOCKER || need WANT_STACKS \
+	# Ai - only HyDE brings the chaotic-aur repo, so only then is it a question
+need_chaotic() { with_hyde && need WANT_CHAOTIC_REMOVE; }
+
+if desktop_unasked || need_chaotic || need WANT_DESKTOPS || need WANT_DOCKER || need WANT_STACKS \
 	|| need WANT_TAILSCALE || need WANT_OLLAMA \
 	|| need WANT_SUNSHINE || need WANT_LIBREWOLF || need WANT_WATCH; then
 
@@ -395,9 +439,20 @@ if need WANT_CHAOTIC_REMOVE || need WANT_DESKTOPS || need WANT_DOCKER || need WA
 Nothing installs until you are through them."
 
 
+	## Desktop
+
+		# Ai - first, and saved at once: an answer to one of the next two
+		#      without this one is how 00-lib knows an older install
+	if desktop_unasked; then
+		gap
+		ask_desktop
+		NEXT_GAP=big
+	fi
+
+
 	## Chaotic
 
-	if need WANT_CHAOTIC_REMOVE; then
+	if need_chaotic; then
 		gap
 		if yesno "Remove the chaotic-aur repo after HyDE installs" y; then
 			save_cfg WANT_CHAOTIC_REMOVE yes
@@ -409,14 +464,14 @@ Nothing installs until you are through them."
 
 	## Desktops
 
-		# Ai - HyDE is always installed, these are extra choices on the login
-		#      screen, and the desktop command adds or removes them later
+		# Ai - these are extra choices on the login screen, and the desktop
+		#      command adds or removes them later; Dream had its own question
 	if need WANT_DESKTOPS; then
 		gap
-		act_line "Extra desktops for the login screen, beside HyDE."
+		act_line "Extra desktops for the login screen, beside $(with_dream && printf 'Dream' || printf 'HyDE')."
 		act_line "Add or remove them later with:  desktop"
 		act_line ""
-		bash "$SCRIPTS/desktop.sh" catalog | act_feed
+		bash "$SCRIPTS/desktop.sh" catalog | sed '/^  dream /d' | act_feed
 		act_line ""
 		DESKS="$(ask 'Which ones, comma separated, or none' 'none')"
 		save_cfg WANT_DESKTOPS "${DESKS// /}"
@@ -526,7 +581,7 @@ fi
 	#      read it from their environment
 	#      not asked before the reboot, the reboot would wipe it from memory
 	# Ai - a stash carries the login over, so there is nothing to ask
-if ! auto && stage_is_done 20-desktop && [[ " ${ABOUT_TO_RUN[*]} " == *" 30-security "* ]] && ! mullvad_logged_in \
+if ! auto && stage_is_done 20-desktop && ! reboot_due && [[ " ${ABOUT_TO_RUN[*]} " == *" 30-security "* ]] && ! mullvad_logged_in \
 	&& ! stashed mullvad/device.json; then
 	action "Mullvad needs your account number. It is kept in memory only."
 	MULLVAD_ACCT="$(secret 'Mullvad account number')"
@@ -551,13 +606,19 @@ BROKEN=""
 	#      itself at the end instead of the stage printing it
 export REBUILD_RUN=1
 
-	# Ai - position in the run order, for the banner
+	# Ai - only now is the desktop question answered
+with_hyde && ABOUT[20-desktop]="graphics driver and HyDE"
+
+	# Ai - position in the run order, for the banner; Dream counts only where
+	#      it is a stage
 stage_number() {
-	local i
-	for i in "${!STAGES[@]}"; do
-		[[ "${STAGES[$i]}" == "$1" ]] && { printf '%s' "$(( i + 1 ))"; return 0; }
+	local st n=0 at='?'
+	for st in "${STAGES[@]}"; do
+		chosen "$st" || continue
+		n=$(( n + 1 ))
+		if [[ "$st" == "$1" ]]; then at=$n; fi
 	done
-	printf '?'
+	printf '%s of %s' "$at" "$n"
 }
 
 	# Ai - a stage is blocked when anything it depends on failed, directly or
@@ -575,6 +636,46 @@ blocked_by() {
 	return 1
 }
 
+	# Ai - ends the run: by itself in the VM test, with you at the keyboard
+	#      otherwise
+restart_now() {
+	local why=$1
+	show_failures all
+	LISTED=1
+	show_todos
+		# Ai - the VM test restarts itself, its service carries on after
+	if auto; then
+		note "hands off mode, restarting now"
+		$SUDO systemctl reboot
+			# Ai - 75 tells vm-guest.sh this is a restart, not the end
+			#      and it is not a failure, so it is kept off the problem list
+		STOP_RECORDED=1
+		exit 75
+	fi
+	if with_hyde; then
+		action "Reboot now.
+
+Why   $why
+
+After the restart, run:   rebuild"
+	elif ! stage_is_done 25-shell; then
+		action "Reboot now.
+
+Why   $why
+
+Dream is not in yet, so don't log in on the login screen after the
+restart: press CTRL + ALT + F3, log in there and run:   rebuild"
+	else
+		action "Reboot now.
+
+Why   $why
+
+After the restart, log in to Dream, open a terminal with SUPER + T and
+run:   rebuild"
+	fi
+	exit 0
+}
+
 PREV=""
 
 for s in "${STAGES[@]}"; do
@@ -586,6 +687,7 @@ for s in "${STAGES[@]}"; do
 	PREV=$s
 
 	[[ "$MODE" == only && "$s" != "$TARGET" ]] && continue
+	chosen "$s" || continue
 
 	if stage_is_done "$s"; then
 		printf '  %s[ok]%s   %s already done\n' "$C_OK" "$C_OFF" "$s"
@@ -607,7 +709,7 @@ for s in "${STAGES[@]}"; do
 	fi
 
 		# Ai - the big banner, so each stage start can be found while scrolling
-	stage_banner "$s" "${ABOUT[$s]:-}" "stage $(stage_number "$s") of ${#STAGES[@]}   $(date +%H:%M)"
+	stage_banner "$s" "${ABOUT[$s]:-}" "stage $(stage_number "$s")   $(date +%H:%M)"
 
 	RC=0
 	if [[ "$s" == 30-security ]]; then
@@ -635,28 +737,26 @@ for s in "${STAGES[@]}"; do
 		printf '  log  %s/%s.log\n' "$LOGDIR" "$s"
 		printf '  Carrying on with whatever does not depend on it.\n'
 		printf '\n'
+			# Ai - the restart the driver needs comes all the same, and the
+			#      next run tries Dream again
+		if [[ "$s" == 25-shell ]] && reboot_due; then
+			restart_now "${REBOOT[20-desktop]}"
+		fi
 		continue
 	fi
 
 	if [[ -n "${REBOOT[$s]:-}" ]]; then
-		show_failures all
-		LISTED=1
-		show_todos
-			# Ai - the VM test restarts itself, its service carries on after
-		if auto; then
-			note "hands off mode, restarting now"
-			$SUDO systemctl reboot
-				# Ai - 75 tells vm-guest.sh this is a restart, not the end
-				#      and it is not a failure, so it is kept off the problem list
-			STOP_RECORDED=1
-			exit 75
+		if shell_next; then
+			cat "$BOOT_NOW" > "$REBOOT_DUE"
+			note "the restart comes after Dream is in"
+		else
+			restart_now "${REBOOT[$s]}"
 		fi
-		action "Reboot now.
+	fi
 
-Why   ${REBOOT[$s]}
-
-After the restart, run:   rebuild"
-		exit 0
+		# Ai - the one 20-desktop left for after Dream
+	if [[ "$s" == 25-shell ]] && reboot_due; then
+		restart_now "${REBOOT[20-desktop]}"
 	fi
 done
 

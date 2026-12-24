@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+
+	# Ai - dream: the desktop's own command
+	#      everything it does has a key or a button too, this is for scripts,
+	#      for keys of your own, and for looking under the hood
+
+set -uo pipefail
+
+ROOT="${DREAM_DIR:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
+MINE="${XDG_CONFIG_HOME:-$HOME/.config}/dream"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dream"
+
+usage() {
+	cat << 'EOF'
+
+  dream open Launcher         open a view of the island, the same again closes it
+  dream close
+  dream do                    list the things it can do
+  dream do sound.up           do one of them
+  dream get look.name         read a setting
+  dream set look.name "Soft pastel"
+  dream lock                  lock the screen
+  dream logout                leave the desktop
+  dream restart               start the shell again, your windows stay
+  dream log                   what the shell said last
+  dream hint                  one thing worth knowing
+  dream check                 does everything it needs run?
+  dream new look NAME         an example to change: look, tile, view or piece
+
+  Your own files are in ~/.config/dream. Nothing here ever replaces them.
+
+EOF
+}
+
+ask_shell() { qs -p "$ROOT/shell" ipc call dream "$@"; }
+
+
+#    Settings
+
+	# Ai - what ships, with your changes on top, as one file
+	#      a value of the wrong kind is passed over, as the shell does it, so a slip
+	#      in your file can't leave the screen unlocked
+settings() {
+	local mine=$MINE/settings.json
+	jq -e 'type == "object"' "$mine" > /dev/null 2>&1 || mine=/dev/null
+	jq -s '
+		def over($new): reduce ($new | keys_unsorted[]) as $k (.; (.[$k] | type) as $was | ($new[$k] | type) as $now
+			| if $was == "object" and $now == "object" then .[$k] |= over($new[$k])
+			elif $was == "null" or $was == $now then .[$k] = $new[$k] else . end);
+		.[1] as $mine | .[0] | over($mine // {})
+	' "$ROOT/shell/defaults.json" "$mine"
+}
+
+	# Ai - the look in use: base text accent bad dark round, one per line
+look() {
+	local mine=$MINE/looks.json
+	jq -e 'type == "object"' "$mine" > /dev/null 2>&1 || mine=/dev/null
+	jq -r --argjson s "$(settings)" -s '
+		def colour: type == "string" and test("^#[0-9a-fA-F]{6}$");
+		def whole($least): (map_values(select(type != "null")) | with_entries(select(.key as $k | ($least[$k] | type) as $t | $t == "null" or $t == (.value | type)))
+			| with_entries(select((.key | IN("good", "warn", "bad") | not) or (.value | colour)))) as $own | $least * $own;
+		def light: [.[1:3], .[3:5], .[5:7]] | map(ascii_downcase | explode | map(if . > 96 then . - 87 else . - 48 end) | (.[0] * 16 + .[1]) / 255 | pow(.; 2.2)) | .[0] * 0.2126 + .[1] * 0.7152 + .[2] * 0.0722;
+		.[0]["Glass night"] as $least
+		| ((.[1] // {})[$s.look.name] // null) as $own
+		| (if ($own | type) == "object" and ($own.base | colour) and ($own.text | colour) and ($own.accent | colour)
+			then $own + { dark: (if ($own.dark | type) == "boolean" then $own.dark else ($own.base | light) < 0.2 end) }
+			else .[0][$s.look.name] // $least end | whole($least)) as $l
+		| $l.base, $l.text, (if ($s.look.accent | colour) then $s.look.accent else $l.accent end), $l.bad, $l.dark,
+			(if ($s.look.round | type) == "number" then $s.look.round else $l.round end | floor), (if $s.look.wallpaper != "" then $s.look.wallpaper else $l.wallpaper end), $s.clock.hours24, ($l.icons // ""), $l.good, $l.warn, $s.terminal.picture
+	' "$ROOT/shell/looks.json" "$mine"
+}
+
+	# Ai - #15183a and an opacity to hyprlock's rgba(15183aff)
+rgba() { local h=${1#\#}; printf 'rgba(%s%s)' "${h:0:6}" "${2:-ff}"; }
+
+
+#    Lock
+
+	# Ai - hyprlock draws the lock screen: it is the one Hyprland's makers keep
+	#      safe, and the wrong-guess limit hangs on its own PAM file
+	#      its settings are written fresh each time, so it always has the look
+	#      you chose last
+	# Ai - is this very session locked? a lock in another session, or of another
+	#      person, must not count, or this one would stay open
+locked() {
+	local p env
+	for p in $(pgrep -u "$UID" -x hyprlock); do
+		env=$(tr '\0' '\n' < "/proc/$p/environ" 2> /dev/null)
+		[[ $env == *"HYPRLAND_INSTANCE_SIGNATURE=${HYPRLAND_INSTANCE_SIGNATURE:-none}"* ]] && return 0
+	done
+	return 1
+}
+
+lock_now() {
+	locked && return 0
+	local l=() paper clock
+	mapfile -t l < <(look)
+		# Ai - whatever is wrong with your files, the screen gets locked
+	(( ${#l[@]} >= 12 )) || l=('#15183a' '#eef0ff' '#8fb4ff' '#ff8a7a' true 12 '' true '' '' '' false)
+	paper=${l[6]}
+	case $paper in
+		"~"*) paper=$HOME${paper#"~"} ;;
+		/*)   ;;
+		*)    paper=$ROOT/wallpapers/$paper ;;
+	esac
+	paper=${paper//#/##}          # one # begins a remark there
+	if [[ ${l[7]} == true ]]; then clock='%H:%M'; else clock='%-I:%M'; fi
+	mkdir -p "$STATE"
+	cat > "$STATE/hyprlock.conf" << EOF
+# written by "dream lock" each time, a change here is lost
+general {
+	hide_cursor = true
+	ignore_empty_input = true
+}
+animations {
+	enabled = true
+	bezier = out, 0.2, 0.9, 0.25, 1
+	animation = fadeIn, 1, 2, out
+	animation = fadeOut, 1, 2, out
+	animation = inputFieldColors, 1, 1.5, out
+	animation = inputFieldDots, 1, 1, out
+}
+background {
+	monitor =
+	path = $paper
+	color = $(rgba "${l[0]}")
+	blur_passes = 3
+	blur_size = 6
+	brightness = $([[ ${l[4]} == true ]] && echo 0.55 || echo 0.95)
+	vibrancy = 0.15
+}
+label {
+	monitor =
+	text = cmd[update:5000] date '+$clock'
+	color = $(rgba "${l[1]}")
+	font_size = 88
+	font_family = Adwaita Sans Bold
+	position = 0, 150
+	halign = center
+	valign = center
+}
+label {
+	monitor =
+	text = cmd[update:60000] date '+%A, %-d %B'
+	color = $(rgba "${l[1]}" d0)
+	font_size = 16
+	font_family = Adwaita Sans
+	position = 0, 66
+	halign = center
+	valign = center
+}
+input-field {
+	monitor =
+	size = 300, 48
+	outline_thickness = 2
+	inner_color = $(rgba "${l[0]}" e0)
+	outer_color = $(rgba "${l[1]}" 50)
+	check_color = $(rgba "${l[2]}")
+	fail_color = $(rgba "${l[3]}")
+	capslock_color = $(rgba "${l[3]}")
+	font_color = $(rgba "${l[1]}")
+	font_family = Adwaita Sans
+	rounding = $(( ${l[5]:-12} * 2 > 24 ? 24 : ${l[5]:-12} * 2 ))
+	dots_size = 0.22
+	dots_spacing = 0.35
+	dots_center = true
+	fade_on_empty = false
+	placeholder_text = PIN or password
+	check_text = One moment
+	fail_text = \$FAIL
+	fail_timeout = 4000
+	position = 0, -30
+	halign = center
+	valign = center
+}
+EOF
+		# Ai - in a place of its own, so nothing that restarts takes the lock down
+		#      whatever goes wrong here, the screen must end up locked: without
+		#      that place, and then with the plain file hyprlock came with
+	local conf=$STATE/hyprlock.conf
+	[[ -z ${DREAM_STAGE:-} ]] \
+		&& systemd-run --user --quiet --collect --scope --unit="app-dream-lock-$$" -- hyprlock -q -c "$conf" && return 0
+	locked && return 0
+	hyprlock -q -c "$conf" && return 0
+	locked && return 0
+	hyprlock -q -c /usr/share/hypr/hyprlock.conf
+}
+
+lock() {
+	if [[ -z ${DREAM_STAGE:-} ]] && systemctl --user --quiet is-active dream-idle.service; then
+			# Ai - the screen's session by name: over SSH "this session" is the
+			#      SSH one, and the screen would stay open
+		loginctl lock-session "$(loginctl show-user "$UID" -P Display 2> /dev/null)" || lock_now
+	else
+		lock_now
+	fi
+}
+
+
+#    Left alone
+
+	# Ai - hypridle locks and darkens the screen when nobody is there
+	#      0 minutes means never. A film or a game that fills the screen keeps
+	#      it awake (hypr/parts/rules.lua), "Stay awake" in Home does too
+idle() {
+	local lock off
+	read -r lock off < <(settings | jq -r '.away | "\(.lockMinutes * 60 | floor) \(.screenOffMinutes * 60 | floor)"')
+	[[ $lock =~ ^-?[0-9]+$ && $off =~ ^-?[0-9]+$ ]] || lock=600 off=660
+	mkdir -p "$STATE"
+	{
+		printf '# written by "dream idle" from your settings, a change here is lost\n'
+			# Ai - the last word is only for hypridle: it holds back sleep until the
+			#      lock is up when it reads "hyprlock" here
+		printf 'general {\n\tlock_cmd = "%s/bin/dream" lock now hyprlock\n' "$ROOT"
+		printf '\tbefore_sleep_cmd = loginctl lock-session\n'
+		printf "\\tafter_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'\\n}\\n"
+		if (( lock > 0 )); then
+			printf 'listener {\n\ttimeout = %d\n\ton-timeout = loginctl lock-session\n}\n' "$lock"
+		fi
+		if (( off > 0 )); then
+			printf "listener {\\n\\ttimeout = %d\\n\\ton-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'\\n" "$off"
+			printf "\\ton-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'\\n}\\n"
+		fi
+	} > "$STATE/hypridle.conf"
+	exec hypridle -q -c "$STATE/hypridle.conf"
+}
+
+
+#    What you copied before
+
+	# Ai - cliphist keeps words and pictures in memory only: the file lies in the
+	#      folder the system empties when you log out
+	#      a password manager marks what it copies as secret; wl-paste passes that
+	#      on and cliphist then stores nothing
+clip() {
+	local book=${XDG_RUNTIME_DIR:?}/dream/clips
+	umask 077
+	mkdir -p "${book%/*}"
+		# Ai - what you copied stays when its program closes; without this it is
+		#      gone with the window it came from
+	if command -v wl-clip-persist > /dev/null; then wl-clip-persist --clipboard regular > /dev/null 2>&1 & fi
+	wl-paste --type text --watch cliphist -db-path "$book" -max-items 300 store &
+	wl-paste --type image --watch cliphist -db-path "$book" -max-items 300 store &
+	trap 'kill $(jobs -p) 2> /dev/null' EXIT
+	wait -n
+}
+
+
+#    Programs that open faster
+
+	# Ai - one terminal without a window stands ready. bin/start hands every new
+	#      one to it, which takes a few milliseconds instead of a start
+	#      its name has the session in it, so a terminal never opens elsewhere
+	#      "off" is for the setting: with terminals open it waits for the next login,
+	#      because they would all close
+terminal() {
+	local pid
+	if [[ ${1:-} == off ]]; then
+		pid=$(systemctl --user show -P MainPID dream-terminal.service)
+		hyprctl clients -j | jq -e --argjson p "${pid:-0}" 'any(.[]; .pid == $p)' > /dev/null || systemctl --user stop dream-terminal.service
+		return
+	fi
+	exec kitty -1 --instance-group "dream-${HYPRLAND_INSTANCE_SIGNATURE#*_}" --start-as=hidden sleep infinity
+}
+
+	# Ai - reads the files of the programs you used lately into memory, once after
+	#      the login, so the first start is as quick as the second. bin/start wrote
+	#      down which files they are
+	#      it gives way to everything else, never runs on battery, and takes at
+	#      most a quarter of the memory that is free, which any program that needs
+	#      it gets back at once
+warm() {
+	local book=${XDG_CACHE_HOME:-$HOME/.cache}/dream/warm s free room f sum=0 size used
+	if [[ ${1:-} == off ]]; then rm -rf "$book"; return; fi
+	mkdir -p "$book"
+	for s in /sys/class/power_supply/*/status; do [[ -f $s && $(< "$s") == Discharging ]] && return; done
+	free=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
+	(( free > 3000 )) || return 0
+	room=$(( free / 4 > 1500 ? 1500 : free / 4 ))
+	declare -A seen=()
+	local files=()
+	while read -r used; do
+		[[ -s ${used%.used} ]] || continue
+		while IFS=$'\t' read -r size f; do
+			[[ -z ${seen[$f]:-} ]] || continue
+			(( sum += size, sum / 1048576 < room )) || break 2
+			seen[$f]=1 files+=("$f")
+		done < <(tr '\n' '\0' < "${used%.used}" | xargs -0r stat -Lc $'%s\t%n' 2> /dev/null)
+	done < <(find "$book" -name '*.used' -mtime -21 -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-)
+	(( ${#files[@]} )) && printf '%s\0' "${files[@]}" | ionice -c3 nice -n19 xargs -0 cat > /dev/null 2>&1
+	return 0
+}
+
+
+#    Hints
+
+	# Ai - the shell keeps the next one ready in a file, the terminal shows it now
+	#      and then (bin/terminal/hint.py)
+hint() {
+	local line=
+	{ read -r _; IFS= read -r line; } 2> /dev/null < "$STATE/hint"
+	[[ -n $line ]] || { printf 'No hint right now.\n'; return; }
+	printf '%s\n' "$line"
+	printf 'used %s\n' "$EPOCHSECONDS" > "$STATE/hint"
+}
+
+
+#    Examples
+
+new() {
+	local kind=${1:-} name=${2:-} file
+	[[ $name =~ ^[A-Za-z][A-Za-z0-9\ ]*$ ]] || { printf 'dream new look|tile|view|piece NAME   (letters and numbers)\n' >&2; return 1; }
+	mkdir -p "$MINE"
+	if [[ $kind == look ]]; then
+		file=$MINE/looks.json
+		[[ -s $file ]] || printf '{}\n' > "$file"
+		jq --tab --arg n "$name" --slurpfile s "$ROOT/shell/looks.json" --argjson set "$(settings)" \
+			'if has($n) then . else .[$n] = (($s[0] + .)[$set.look.name] | .about = "yours") end' "$file" > "$file.new" && mv "$file.new" "$file"
+		printf 'Your look "%s" is in %s\nChoose it in Settings, Look. Saving the file shows every change at once.\n' "$name" "$file"
+		return
+	fi
+	[[ -f $ROOT/shell/settings/examples/$kind.qml ]] || { printf 'Not one of look, tile, view, piece: %s\n' "$kind" >&2; return 1; }
+	name=${name// /}
+	name=${name^}
+	local folder where
+	case $kind in
+		tile)  folder=tiles; where="It is a tile in Home once you switch it on in Settings, Island." ;;
+		view)  folder=island; where="Open it with:  dream open $name   or give it a key in Settings, Keys." ;;
+		piece) folder=side; where="Put it beside the island in Settings, Island." ;;
+	esac
+	file=$MINE/$folder/$name.qml
+	[[ -e $file ]] && { printf 'It is there already: %s\n' "$file" >&2; return 1; }
+	mkdir -p "$MINE/$folder"
+	sed "s/NAME/$name/g" "$ROOT/shell/settings/examples/$kind.qml" > "$file"
+	printf 'Made %s\n%s\nSaving the file shows every change at once.\n' "$file" "$where"
+}
+
+
+#    Check
+
+check() {
+	local bad=0 s
+	say() { if [[ $1 == ok ]]; then printf '  ok      %s\n' "$2"; else printf '  WRONG   %s\n' "$2"; bad=1; fi; }
+	for s in dream-shell dream-idle dream-clip; do
+		if systemctl --user --quiet is-active "$s.service"; then say ok "$s runs"; else say no "$s does not run"; fi
+	done
+	if ask_shell get look.name > /dev/null 2>&1; then say ok "the shell answers"; else say no "the shell does not answer"; fi
+	if [[ ! -e $MINE/settings.json ]] || jq -e . "$MINE/settings.json" > /dev/null 2>&1; then say ok "your settings can be read"; else say no "settings.json has a typing mistake"; fi
+	if [[ -z $(hyprctl configerrors 2> /dev/null | tr -d '[:space:]') ]]; then say ok "Hyprland has no complaint"; else say no "Hyprland complains: hyprctl configerrors"; fi
+	return $bad
+}
+
+
+#    Entry
+
+case ${1:-} in
+	open)    shift; ask_shell open "$(IFS=.; printf '%s' "$*")" ;;
+	close)   ask_shell close ;;
+	do)      if [[ -n ${2:-} ]]; then ask_shell act "$2"; else ask_shell acts; fi ;;
+	tell)    ask_shell tell "${2:-Word}" "${3:-}" ;;
+	get)     ask_shell get "${2:?which setting?}" ;;
+	set)     v=${3?what value?}; jq -e . <<< "$v" > /dev/null 2>&1 || v=$(jq -n --arg v "$v" '$v')
+			# Ai - the space in front keeps qs from taking ["a","b"] for two words
+		ask_shell set "${2:?which setting?}" " $v" ;;
+	lock)    if [[ ${2:-} == now ]]; then lock_now; else lock; fi ;;
+	idle)    idle ;;
+	logout)  if [[ -n ${DREAM_STAGE:-} ]]; then hyprctl eval 'hl.dispatch(hl.dsp.exit())'; else uwsm stop; fi ;;
+		# a setting changed just now is still on its way to the file
+	restart) sleep 0.4; systemctl --user reset-failed dream-shell.service 2> /dev/null; systemctl --user restart dream-shell.service ;;
+	log)     journalctl --user -u dream-shell.service -o cat -n "${2:-60}" ;;
+	check)   check ;;
+	hint)    hint ;;
+	clip)    clip ;;
+	terminal) terminal "${2:-}" ;;
+	warm)    warm "${2:-}" ;;
+	new)     new "${2:-}" "${3:-}" ;;
+	where)   printf '%s\n' "$ROOT" ;;
+	look)    look ;;
+	""|-h|--help|help) usage ;;
+	*)       printf 'Unknown: %s\n' "$1" >&2; usage; exit 1 ;;
+esac

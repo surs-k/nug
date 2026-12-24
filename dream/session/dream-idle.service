@@ -1,0 +1,14 @@
+[Unit]
+Description=Dream: lock and darken the screen when nobody is there
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+# without it nothing locks the screen by itself, so it is started again however often it fails
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/share/dream/bin/dream idle
+Restart=always
+RestartSec=2
+TimeoutStopSec=2
+Slice=session.slice

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 	# Ai - desktop: add, remove and list desktops on the login screen
-	#      HyDE is the base
+	#      the base is HyDE, or Dream on a machine installed without HyDE
 	#      classic desktops (Plasma, GNOME) are extra choices at login, added
 	#      and removed here, with a record of exactly what each installed
 	#      Hyprland setups like HyDE are tried: snapshot, install, and
@@ -22,7 +22,7 @@ cosmic|COSMIC|cosmic|new desktop with tiling built in, light, still young
 niri|Niri|niri fuzzel foot|tiling where windows sit on an endless strip you scroll sideways
 sway|Sway|sway swaybg foot wmenu|plain, very light tiling, the stable ancestor of Hyprland
 xfce|Xfce|xfce4|old style, very light, runs on X11 instead of Wayland
-dream|Dream (unfinished)|-|your own shell on Hyprland, a first draft, not polished
+dream|Dream|-|your own desktop on Hyprland: everything grows out of the time at the top
 '
 
 	# Ai - Hyprland setups like HyDE: someone's finished desktop, built from
@@ -102,6 +102,52 @@ sessions() {
 	done | sort -u
 }
 
+	# Ai - the session this PC opens by itself, from the file 60-uprefs writes
+	#      empty where the login screen asks
+SDDM_MAIN=/etc/sddm.conf
+autologin() {
+	grep -qs '^# rebuild, 60-uprefs' "$SDDM_MAIN" && sed -n 's/^Session=//p' "$SDDM_MAIN" | head -n 1
+}
+
+	# Ai - a desktop's entry on the login screen: dream is dream.desktop
+session_file() {
+	local n=$1 f
+	[[ "$n" == hyde ]] && n=hyprland-uwsm
+	for f in "$n" "$n-wayland" "${n}wayland"; do
+		[[ -f "/usr/share/wayland-sessions/$f.desktop" || -f "/usr/share/xsessions/$f.desktop" ]] && { printf '%s.desktop' "$f"; return 0; }
+	done
+	return 1
+}
+
+session_name() {
+	local n
+	if [[ "$1" == hyprland* ]]; then
+		if with_hyde; then printf 'HyDE'; else printf 'Hyprland, with no desktop on it'; fi
+		return
+	fi
+	for n in $(names); do
+		[[ "$(session_file "$n")" == "$1" ]] && { field "$n" 2; return; }
+	done
+	printf '%s' "${1%.desktop}"
+}
+
+	# Ai - whether HyDE is on this PC: its own files say so, unless the
+	#      install was told to leave it out (WANT_HYDE), over a kept home
+with_hyde() {
+	[[ -f "${XDG_DATA_HOME:-$HOME/.local/share}/hypr/hyde.lua" ]] && ! grep -qs '^WANT_HYDE=no' "$HOME/.install-config"
+}
+
+	# Ai - the desktop that takes over when another is removed: HyDE, or Dream,
+	#      or else any other one that is added
+base_for() {   # the one that goes away
+	local n
+	with_hyde && { printf 'hyde'; return 0; }
+	for n in dream $(names); do
+		[[ "$n" != "$1" ]] && added "$n" && session_file "$n" > /dev/null && { printf '%s' "$n"; return 0; }
+	done
+	return 1
+}
+
 repo_dir() {
 	local d
 	for d in "$HOME/rebuild" "$(dirname "$(dirname "$(readlink -f "$0")")")"; do
@@ -130,12 +176,13 @@ cmd_catalog() {
 cmd_list() {
 	local n mark
 	printf '\n  Desktops on this PC\n\n'
-	printf '  %-8s  %-20s  %s\n' "hyde" "HyDE on Hyprland" "the base"
+	with_hyde && printf '  %-8s  %-20s  %s\n' "hyde" "HyDE on Hyprland" "the base"
 	for n in $(names); do
 		if added "$n"; then mark="added"; else mark="not added"; fi
+		[[ "$n" == dream && "$mark" == added ]] && ! with_hyde && mark="the base"
 		printf '  %-8s  %-20s  %-9s  %s\n' "$n" "$(field "$n" 2)" "$mark" "$(field "$n" 4)"
 	done
-	printf '\n  Hyprland setups like HyDE, to try and go back from\n\n'
+	printf '\n  Finished Hyprland setups by others, to try and go back from\n\n'
 	for n in $(snames); do
 		printf '  %-10s  %-18s  %s\n' "$n" "$(sfield "$n" 2)" "$(sfield "$n" 5)"
 	done
@@ -146,11 +193,15 @@ cmd_list() {
 	printf '\n  On the login screen now:\n\n'
 	sessions | sed 's/^/    /'
 	printf '\n  Now running: %s\n' "${XDG_CURRENT_DESKTOP:-unknown}"
-	printf '\n  desktop try NAME      snapshot, then install a Hyprland setup in place of HyDE\n'
+	if [[ -n "$(autologin)" ]]; then
+		printf '  Opens at every start: %s\n' "$(session_name "$(autologin)")"
+	fi
+	printf '\n  desktop try NAME      snapshot, then install one of those setups in place of %s\n' "$(with_hyde && printf 'HyDE' || printf 'your Hyprland settings')"
 	printf '  desktop back          undo the trial: settings, packages and system files\n'
 	printf '  desktop keep          stay on the trial and drop the snapshot\n'
 	printf '  desktop add NAME      put a classic desktop on the login screen\n'
 	printf '  desktop remove NAME   take it off again, with everything it installed\n'
+	printf '  desktop default NAME  the one this PC opens by itself after the PIN\n'
 	printf '\n  To switch: log out, pick the desktop from the list on the login screen, log in.\n\n'
 }
 
@@ -161,14 +212,22 @@ cmd_add() {
 	local n=$1 pkgs before after
 
 	known "$n" || { printf 'Not a desktop: %s\nTry: desktop\n' "$n" >&2; return 1; }
-	added "$n" && { printf '%s is already added.\n' "$(field "$n" 2)"; return 0; }
 
+		# Ai - your own one comes from the rebuild folder, not from Arch; adding
+		#      it again brings it up to date with that folder
+		#      the packages it brought are written down like any other's
 	if [[ "$n" == dream ]]; then
-		local repo
+		local repo new
 		repo="$(repo_dir)" || { printf 'The rebuild folder is missing, Dream installs from it.\n' >&2; return 1; }
-		bash "$repo/scripts/25-shell.sh"
+		before="$(pacman -Qq | sort)"
+		bash "$repo/scripts/25-shell.sh" || return 1
+		new="$( { cat "$STATE/dream.pkgs" 2> /dev/null; comm -13 <(printf '%s\n' "$before") <(pacman -Qq | sort); } | sort -u)"
+		$SUDO mkdir -p "$STATE"
+		printf '%s\n' "$new" | sed '/^$/d' | $SUDO tee "$STATE/dream.pkgs" > /dev/null
 		return
 	fi
+
+	added "$n" && { printf '%s is already added.\n' "$(field "$n" 2)"; return 0; }
 
 		# Ai - a copy of the settings desktops share, taken before the new one
 		#      can touch them, so remove can put them back
@@ -208,26 +267,29 @@ cmd_add() {
 ## Remove
 
 cmd_remove() {
-	local n=$1
+	local n=$1 base
 
 	known "$n" || { printf 'Not a desktop: %s\n' "$n" >&2; return 1; }
 	added "$n" || { printf '%s is not added.\n' "$(field "$n" 2)"; return 0; }
 
-	if [[ "$n" == dream ]]; then
-		command -v dream > /dev/null && dream off > /dev/null 2>&1
-		$SUDO rm -f /usr/share/wayland-sessions/dream.desktop /usr/local/bin/dream-session
-		rm -f "$HOME/.install-state/25-shell"
-		printf 'Dream taken off the login screen. Its files stay in ~/.config/dream.\n'
-		return 0
-	fi
+		# Ai - never the last one: the login screen would lead nowhere
+	base="$(base_for "$n")" || {
+		printf '%s is the only desktop on this PC. Add another one first:  desktop\n' "$(field "$n" 2)" >&2
+		return 1
+	}
 
 	if [[ "${XDG_CURRENT_DESKTOP:-}" == *"$(field "$n" 2)"* ]]; then
-		printf 'You are inside %s now. Log in to HyDE first, then remove it.\n' "$(field "$n" 2)" >&2
+		printf 'You are inside %s now. Log in to another desktop first (%s), then remove it.\n' "$(field "$n" 2)" "$base" >&2
 		return 1
 	fi
 
-	local list
-	list="$(comm -12 <(sort "$STATE/$n.pkgs") <(pacman -Qq | sort))"
+		# Ai - the one that opens at every start goes away: the base takes its place
+	[[ -n "$(autologin)" && "$(autologin)" == "$(session_file "$n")" ]] && cmd_default "$base"
+
+	[[ "$n" == dream ]] && dream_files
+
+	local list=""
+	[[ -f "$STATE/$n.pkgs" ]] && list="$(comm -12 <(sort "$STATE/$n.pkgs") <(pacman -Qq | sort))"
 
 	if [[ -n "$list" ]]; then
 			# Ai - unneeded skips anything another desktop still depends on
@@ -243,6 +305,52 @@ cmd_remove() {
 		printf '  Your shared settings from before it was added are in:\n    %s\n' "$SAVED/before-$n"
 		printf '  Put them back with:  desktop restore %s\n\n' "$n"
 	fi
+}
+
+
+	# Ai - every file 25-shell put on this PC, and nothing else: your own
+	#      settings, wallpapers and views in ~/.config/dream stay
+dream_files() {
+	local f share="$HOME/.local/share"
+	$SUDO rm -f /usr/share/wayland-sessions/dream.desktop /etc/dconf/profile/dream /etc/sddm.conf.d/30-rebuild-dream.conf
+	$SUDO rm -rf /usr/share/sddm/themes/dream
+	for f in "$share/dream" "$HOME/.local/state/dream" "$share/themes/Dream-dark" "$share/themes/Dream-light"; do rm -rf "${f:?}"; done
+	rm -f "$share/color-schemes/Dream.colors" "$HOME/.config/uwsm/env-dream.d/10-dream.sh" "$HOME/.config/dconf/dream"
+	rm -f "$share"/systemd/user/dream-*.service
+	rm -rf "$share/systemd/user/app-opensnitch_ui@autostart.service.d"
+	f="$HOME/.config/gtk-4.0/gtk.css"
+	[[ -f "$f" && "$(head -1 "$f")" == '/* written by Dream'* ]] && rm -f "$f"
+	command -v flatpak > /dev/null && flatpak override --user --nofilesystem=xdg-config/gtk-4.0 > /dev/null 2>&1
+	[[ "$(readlink "$HOME/.local/bin/dream" 2> /dev/null)" == "$share/dream/bin/dream" ]] && rm -f "$HOME/.local/bin/dream"
+	rmdir "$HOME/.config/uwsm/env-dream.d" 2> /dev/null
+	systemctl --user daemon-reload > /dev/null 2>&1
+	rm -f "$HOME/.install-state/25-shell"
+		# Ai - or the next  rebuild  would bring it back
+	[[ -f "$HOME/.install-config" ]] && sed -i 's/^WANT_DREAM=yes$/WANT_DREAM=no/' "$HOME/.install-config"
+	printf '  Your own Dream settings and wallpapers stay in ~/.config/dream.\n'
+}
+
+
+## Default
+
+	# Ai - which desktop opens by itself after the PIN; without auto-login the
+	#      login screen asks, and it remembers what you chose last
+cmd_default() {
+	local n=${1:-} f now
+	now="$(autologin)"
+	if [[ -z "$now" ]]; then
+		printf 'The login screen asks on this PC, and it remembers what you chose last.\n'
+		return 0
+	fi
+	[[ -n "$n" ]] || { printf 'This PC opens %s. Change it with:  desktop default NAME\n' "$(session_name "$now")"; return 0; }
+	if [[ "$n" == hyde ]] && ! with_hyde; then
+		printf 'HyDE is not on this PC.\n' >&2
+		return 1
+	fi
+	[[ "$n" == hyde ]] || known "$n" || { printf 'Not a desktop: %s\nTry: desktop\n' "$n" >&2; return 1; }
+	f="$(session_file "$n")" || { printf '%s is not added yet. First:  desktop add %s\n' "$(field "$n" 2)" "$n" >&2; return 1; }
+	$SUDO sed -i "s/^Session=.*/Session=$f/" "$SDDM_MAIN" || return 1
+	printf 'From the next start this PC opens %s.\n' "$(session_name "$f")"
 }
 
 
@@ -278,7 +386,7 @@ cmd_try() {
 	printf '  runs   %s\n\n' "$cmd"
 	printf '  First a snapshot is taken of every hidden settings folder in your\n'
 	printf '  home, of the list of installed packages, and of the system files.\n'
-	printf '  Then the setup installs itself over HyDE. Its installer is someone\n'
+	printf '  Then the setup installs itself over your Hyprland settings. Its installer is someone\n'
 	printf '  else'"'"'s program and will ask its own questions and for your password.\n\n'
 	printf '  desktop back undoes it. Files in Documents, Downloads and other\n'
 	printf '  visible folders are never touched, in either direction.\n\n'
@@ -495,6 +603,7 @@ case "${1:-list}" in
 	try)      [[ -n "${2:-}" ]] || { printf 'desktop try NAME\n' >&2; exit 1; }; cmd_try "$2" ;;
 	back)     cmd_back ;;
 	keep)     cmd_keep ;;
+	default)  cmd_default "${2:-}" ;;
 	restore)  [[ -n "${2:-}" ]] || { printf 'desktop restore NAME\n' >&2; exit 1; }; cmd_restore "$2" ;;
 	-h|--help|help) cmd_list ;;
 	*) printf 'Unknown: %s\nTry: desktop\n' "$1" >&2; exit 1 ;;

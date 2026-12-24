@@ -1,0 +1,7 @@
+{
+	"Warm paper": {
+		"dark": false, "wallpaper": "Soft pastel/soft-hills.jpg",
+		"base": "#fbf7f0", "text": "#3b3129", "accent": "#a2592a",
+		"round": 8, "gap": 10
+	}
+}

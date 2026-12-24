@@ -17,8 +17,13 @@ require_stage 20-desktop
 LUA="$HOME/.config/hypr/hyprland.lua"
 MON="$HOME/.config/hypr/monitors.lua"
 
-[[ -f "$HOME/.local/share/hypr/hyde.lua" ]] \
-	|| { printf 'hyde.lua missing, HyDE is pre-lua, run install.sh -r first\n' >&2; exit 1; }
+	# Ai - without HyDE this stage does the machine's part only: programs,
+	#      browser, folders, the login screen, shutdown; windows, keys, idle
+	#      times and notifications are Dream's own then (dream/, its Settings)
+if with_hyde && [[ ! -f "$HOME/.local/share/hypr/hyde.lua" ]]; then
+	printf 'hyde.lua missing, HyDE is pre-lua, run install.sh -r first\n' >&2
+	exit 1
+fi
 
 
 
@@ -281,27 +286,17 @@ laptop || note "set up both copies once in Pika Backup: Setup, Location, then yo
 
 section "Bluetooth"
 
-	# Ai - HyDE turns the bluetooth service on, this machine has nothing that
-	#      uses it, and a radio that is never used is only an open door
-	#      nothing is removed, so one command brings it back:
-	#      sudo systemctl enable --now bluetooth.service
+	# Ai - on, your call 23 December 2026
+	#      a device only gets in after you pair it, and this machine stays hidden
+	#      from others until you ask it to show itself
+	#      off again: sudo systemctl disable --now bluetooth.service
 
-if systemctl list-unit-files bluetooth.service &> /dev/null \
-	&& systemctl is-enabled --quiet bluetooth.service 2>/dev/null; then
-	soft "turn bluetooth off" $SUDO systemctl disable --now bluetooth.service
-	note "bluetooth service off, it was on"
+if systemctl list-unit-files bluetooth.service &> /dev/null; then
+	soft "turn bluetooth on" $SUDO systemctl enable --now bluetooth.service
+	note "bluetooth service on"
 else
-	note "bluetooth service already off"
+	note "bluetooth is not installed, nothing to turn on"
 fi
-
-	# Ai - the tray applet starts itself from the desktop session, not systemd
-for f in "$HOME/.config/autostart/blueman.desktop" \
-	"$HOME/.config/autostart/blueman-applet.desktop"; do
-	if [[ -f "$f" ]]; then
-		mv "$f" "$f.disabled"
-		note "stopped the bluetooth applet starting with the desktop"
-	fi
-done
 
 
 
@@ -318,8 +313,11 @@ section "Idle"
 	#      it alone while it is marked rebuild managed, so change the numbers
 	#      in it any time; HyDE's old one is kept beside it
 	#      sleeping by hand still works, and wakes to the lock screen
+	#      Dream has its own times, in its Settings
 IDLE="$HOME/.config/hypr/hypridle.conf"
-if grep -qs '^# rebuild managed' "$IDLE"; then
+if ! with_hyde; then
+	note "idle times are in Dream's Settings, Lock and sleep"
+elif grep -qs '^# rebuild managed' "$IDLE"; then
 	note "idle times already set, left as they are"
 else
 	[[ -f "$IDLE" && ! -f "$IDLE.bak-rebuild" ]] && cp "$IDLE" "$IDLE.bak-rebuild"
@@ -380,7 +378,7 @@ fi
 	#      Super+Shift+Z starts Kando with its round menu, and Kando quits once
 	#      the menu closes, so it takes no memory in between (your call,
 	#      12 December); while zoomed the view stays put (Hyprland's
-	#      zoom_rigid, set in the Hyprland part below)
+	#      zoom_rigid, set in the Hyprland part below, or by Dream itself)
 
 section "Zoom"
 
@@ -831,34 +829,40 @@ fi
 
 section "Hyprland"
 
+	# Ai - only for HyDE's Hyprland: Dream has these keys and window rules in
+	#      dream/keys.json and dream/hypr, and reads nothing written here
 
-## Backup
+od_wanted() { contains "${WANT_STACKS:-searxng}" odysseus || contains "${WANT_STACKS:-}" all; }
 
-mkdir -p "$(dirname "$LUA")"
-touch "$LUA"
-[[ -f "$LUA.bak-prefs" ]] || cp "$LUA" "$LUA.bak-prefs"
+if with_hyde; then
 
+	## Backup
 
-## Clear
-
-sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
-sed -i '/^-- rebuild opacity start$/,/^-- rebuild opacity end$/d' "$LUA"
-sed -i '/^-- rebuild librewolf start$/,/^-- rebuild librewolf end$/d' "$LUA"
-sed -i '/^-- rebuild steam start$/,/^-- rebuild steam end$/d' "$LUA"
-sed -i '/^-- rebuild files start$/,/^-- rebuild files end$/d' "$LUA"
-sed -i '/^-- rebuild zoom start$/,/^-- rebuild zoom end$/d' "$LUA"
-sed -i '/^-- rebuild ai start$/,/^-- rebuild ai end$/d' "$LUA"
+	mkdir -p "$(dirname "$LUA")"
+	touch "$LUA"
+	[[ -f "$LUA.bak-prefs" ]] || cp "$LUA" "$LUA.bak-prefs"
 
 
-## Write
+	## Clear
 
-	# Ai - lua, because that is the file Hyprland reads on this machine
-	#      the Mullvad app starts from the autostart folder 30-security puts it
-	#      in, now that the session is HyDE's own (Login, below); Hyprland
-	#      started it too, which would open it twice
+	sed -i '/^-- rebuild binds start$/,/^-- rebuild binds end$/d' "$LUA"
+	sed -i '/^-- rebuild opacity start$/,/^-- rebuild opacity end$/d' "$LUA"
+	sed -i '/^-- rebuild librewolf start$/,/^-- rebuild librewolf end$/d' "$LUA"
+	sed -i '/^-- rebuild steam start$/,/^-- rebuild steam end$/d' "$LUA"
+	sed -i '/^-- rebuild files start$/,/^-- rebuild files end$/d' "$LUA"
+	sed -i '/^-- rebuild zoom start$/,/^-- rebuild zoom end$/d' "$LUA"
+	sed -i '/^-- rebuild ai start$/,/^-- rebuild ai end$/d' "$LUA"
 
-# shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
-cat >> "$LUA" << 'LUAEOF'
+
+	## Write
+
+		# Ai - lua, because that is the file Hyprland reads on this machine
+		#      the Mullvad app starts from the autostart folder 30-security puts it
+		#      in, now that the session is HyDE's own (Login, below); Hyprland
+		#      started it too, which would open it twice
+
+	# shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
+	cat >> "$LUA" << 'LUAEOF'
 -- rebuild binds start
 
 hl.unbind("SUPER + P")
@@ -900,28 +904,28 @@ hl.window_rule({
 -- rebuild binds end
 LUAEOF
 
-	# Ai - LibreWolf has no key of its own any more: you said it is only for
-	#      local hosting (21 December 2026), Odysseus and ComfyUI open it
-	#      themselves, and its key, Super+L, also locked the screen; the Clear
-	#      step above takes the old one out
-if ! laptop; then
-	cat >> "$LUA" << 'LUAEOF'
+		# Ai - LibreWolf has no key of its own any more: you said it is only for
+		#      local hosting (21 December 2026), Odysseus and ComfyUI open it
+		#      themselves, and its key, Super+L, also locked the screen; the Clear
+		#      step above takes the old one out
+	if ! laptop; then
+		cat >> "$LUA" << 'LUAEOF'
 -- rebuild steam start
 hl.unbind("SUPER + S")
 hl.bind("SUPER + S", hl.dsp.exec_cmd("steam"), { description = "[Rebuild] steam" })
 -- rebuild steam end
 LUAEOF
-fi
+	fi
 
 
-## Opacity
+	## Opacity
 
-	# Ai - HyDE makes the window you use 90% solid and the others 75%
-	#      the one you use is fully solid now, the others keep HyDE's 75%
-	#      HyDE's own file is replaced on every update, this one is not
+		# Ai - HyDE makes the window you use 90% solid and the others 75%
+		#      the one you use is fully solid now, the others keep HyDE's 75%
+		#      HyDE's own file is replaced on every update, this one is not
 
-# shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
-cat >> "$LUA" << 'LUAEOF'
+	# shellcheck disable=SC2129  # one marked block each, so each can be cleared alone
+	cat >> "$LUA" << 'LUAEOF'
 -- rebuild opacity start
 
 -- The window you are using is fully solid; the others keep HyDE's 75%.
@@ -935,16 +939,16 @@ hl.config({
 LUAEOF
 
 
-## Files
+	## Files
 
-	# Ai - HyDE floats Dolphin, the file explorer; it tiles like every other
-	#      window now (your call, 12 December), its copy and progress windows
-	#      keep floating, by the titles HyDE floats them by, plus moving and
-	#      deleting
-	#      the long dash in those titles is written as its three bytes,
-	#      \226\128\148, as this script keeps to plain characters
+		# Ai - HyDE floats Dolphin, the file explorer; it tiles like every other
+		#      window now (your call, 12 December), its copy and progress windows
+		#      keep floating, by the titles HyDE floats them by, plus moving and
+		#      deleting
+		#      the long dash in those titles is written as its three bytes,
+		#      \226\128\148, as this script keeps to plain characters
 
-cat >> "$LUA" << 'LUAEOF'
+	cat >> "$LUA" << 'LUAEOF'
 -- rebuild files start
 
 -- Dolphin, the file explorer, tiles like other windows; its job windows float.
@@ -963,13 +967,13 @@ hl.window_rule({
 LUAEOF
 
 
-## Zoom keys
+	## Zoom keys
 
-	# Ai - the view lock, Kando's own window rule from kando.menu so the menu
-	#      floats over everything, and the key, which starts Kando only for
-	#      the menu; Super+Z is HyDE's, for moving windows, so Super+Shift+Z
+		# Ai - the view lock, Kando's own window rule from kando.menu so the menu
+		#      floats over everything, and the key, which starts Kando only for
+		#      the menu; Super+Z is HyDE's, for moving windows, so Super+Shift+Z
 
-cat >> "$LUA" << 'LUAEOF'
+	cat >> "$LUA" << 'LUAEOF'
 -- rebuild zoom start
 
 -- Screen zoom: Super+Shift+Z opens a round menu that zooms the screen, not
@@ -1003,15 +1007,13 @@ hl.bind("SUPER + SHIFT + Z", hl.dsp.exec_cmd("screen-zoom menu"), { description 
 LUAEOF
 
 
-## Ai keys
+	## Ai keys
 
-	# Ai - Super+O opens Odysseus's window, the same as its launcher entry
-	#      (70-docker), only when Odysseus is one of the services; HyDE leaves
-	#      Super+O free (your call 15 December)
-od_wanted() { contains "${WANT_STACKS:-searxng}" odysseus || contains "${WANT_STACKS:-}" all; }
-
-if od_wanted; then
-	cat >> "$LUA" << 'LUAEOF'
+		# Ai - Super+O opens Odysseus's window, the same as its launcher entry
+		#      (70-docker), only when Odysseus is one of the services; HyDE leaves
+		#      Super+O free (your call 15 December)
+	if od_wanted; then
+		cat >> "$LUA" << 'LUAEOF'
 -- rebuild ai start
 
 -- Super+O: Odysseus in a window of its own; Ctrl+C there empties the graphics card
@@ -1019,18 +1021,22 @@ hl.bind("SUPER + O", hl.dsp.exec_cmd("gtk-launch rebuild-odysseus"), { descripti
 
 -- rebuild ai end
 LUAEOF
-fi
+	fi
 
 
-## Reload
+	## Reload
 
-if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-	soft "reload hyprland" hyprctl reload
-	hyde-shell keybinds_hint --reload &> /dev/null || true
+	if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+		soft "reload hyprland" hyprctl reload
+		hyde-shell keybinds_hint --reload &> /dev/null || true
+	else
+		note "not inside Hyprland, binds apply at next login"
+	fi
+
+
 else
-	note "not inside Hyprland, binds apply at next login"
+	note "Dream brings its own keys and window rules, dream/keys.json and dream/hypr"
 fi
-
 
 
 #    Keyboard
@@ -1038,18 +1044,19 @@ fi
 
 section "Keyboard"
 
-	# Ai - 20-desktop already wrote this, it is re-asserted here at the end of
-	#      the file so nothing added in between can win
-	#      in lua the last assignment is the one that counts
+if with_hyde; then
+		# Ai - 20-desktop already wrote this, it is re-asserted here at the end of
+		#      the file so nothing added in between can win
+		#      in lua the last assignment is the one that counts
 
-LUA="$HOME/.config/hypr/hyprland.lua"
+	LUA="$HOME/.config/hypr/hyprland.lua"
 
-mkdir -p "$(dirname "$LUA")"
-touch "$LUA"
+	mkdir -p "$(dirname "$LUA")"
+	touch "$LUA"
 
-sed -i '/^-- rebuild keyboard start$/,/^-- rebuild keyboard end$/d' "$LUA"
+	sed -i '/^-- rebuild keyboard start$/,/^-- rebuild keyboard end$/d' "$LUA"
 
-cat >> "$LUA" << LUAEOF
+	cat >> "$LUA" << LUAEOF
 -- rebuild keyboard start
 
 hl.config({
@@ -1062,21 +1069,24 @@ hl.config({
 -- rebuild keyboard end
 LUAEOF
 
-if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-	soft "reload hyprland" hyprctl reload
+	if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+		soft "reload hyprland" hyprctl reload
 
-	LIVE="$(capture hyprctl getoption input:kb_variant)"
+		LIVE="$(capture hyprctl getoption input:kb_variant)"
 
-	if contains "$LIVE" "$KEYMAP"; then
-		pass "keyboard is $KEYMAP right now"
+		if contains "$LIVE" "$KEYMAP"; then
+			pass "keyboard is $KEYMAP right now"
+		else
+			flag "Hyprland reports: $LIVE"
+			flag "log out and back in, or type: kbfix"
+		fi
 	else
-		flag "Hyprland reports: $LIVE"
-		flag "log out and back in, or type: kbfix"
+		note "not in a session, layout applies at next login"
 	fi
-else
-	note "not in a session, layout applies at next login"
-fi
 
+else
+	note "Dream types the layout 20-desktop set for the whole computer"
+fi
 
 
 #    Monitors
@@ -1090,8 +1100,11 @@ section "Monitors"
 	#      while the file has none, one rule covers every screen: its largest
 	#      size at the fastest refresh for that size; in a VM its preferred
 	#      size, since a VM lists sizes far bigger than its window
-pac nwg-displays
+	#      Dream reads this file too, then what you chose in its Settings,
+	#      Screens, so it needs no nwg-displays
+if with_hyde; then pac nwg-displays; fi
 
+mkdir -p "${MON%/*}"
 [[ -f "$MON" ]] || touch "$MON"
 [[ -f "$MON.bak-prefs" ]] || cp "$MON" "$MON.bak-prefs"
 
@@ -1122,7 +1135,7 @@ hl.monitor({
 
 -- rebuild monitors end
 MONEOF
-	note "one rule for every screen; place and turn them in nwg-displays"
+	note "one rule for every screen; place and turn them in $(if with_hyde; then printf 'nwg-displays'; else printf "Dream's Settings"; fi)"
 fi
 
 
@@ -1130,8 +1143,8 @@ fi
 
 $SUDO mkdir -p /etc/sddm /etc/sddm.conf.d
 
-	# Ai - the login screen turns the 1920x1080 screen itself, nwg-displays
-	#      does not reach it; ROTATE in ~/.install-config picks the way
+	# Ai - the login screen turns the 1920x1080 screen itself, the desktop's
+	#      own settings do not reach it; ROTATE in ~/.install-config picks the way
 	#      left is 90 degrees (ROTATE=1), right is 270 (3, the default)
 	# Ai - the turned screen is the PC's; a laptop's own 1920x1080 panel
 	#      would come up sideways, so the laptop turns nothing
@@ -1146,6 +1159,7 @@ else
 		#      literally or the greeter script would run with an empty output name
 	$SUDO tee /etc/sddm/Xsetup-rebuild > /dev/null << XEOF
 #!/bin/sh
+systemd-detect-virt --quiet --vm && exit 0   # a virtual screen stands the right way up
 OUT=\$(xrandr --query | awk '/ connected/{o=\$1} o!="" && /^ +1920x1080/ && /\\+/{print o; exit}')
 [ -n "\$OUT" ] && xrandr --output "\$OUT" --rotate $ROTDIR
 exit 0
@@ -1246,24 +1260,27 @@ ONE_PIN=no
 	#      only that one starts the programs in the autostart folders, like
 	#      OpenSnitch's question window and the chip question; plain Hyprland
 	#      started none of them from 10 December on, seen in the VM 12 December
+	#      with Dream chosen it is Dream's, which goes through uwsm too; the
+	#      choice is login_session's, in 00-lib
 SDDM_MAIN=/etc/sddm.conf
 
 if ! grep -qx crypt <<< "$(lsblk -n -s -o TYPE "$(findmnt -n -v -o SOURCE /)" 2> /dev/null)"; then
 	note "the system disk isn't encrypted, so the login screen keeps asking"
-elif [[ ! -f /usr/share/wayland-sessions/hyprland-uwsm.desktop ]]; then
-	flag "no Hyprland session found, the login screen keeps asking"
+elif ! LOGIN_SESSION="$(login_session "$(sed -n 's/^Session=//p' "$SDDM_MAIN" 2> /dev/null | head -n 1)")"; then
+	flag "no desktop session found, the login screen keeps asking"
 elif [[ -f "$SDDM_MAIN" ]] && ! grep -q '^# rebuild, 60-uprefs' "$SDDM_MAIN"; then
 	flag "$SDDM_MAIN holds settings from elsewhere, left alone, the login screen keeps asking"
 else
 	ONE_PIN=yes
 
+		# Ai - the one you chose with "desktop default" stays, if it is still there
 	$SUDO tee "$SDDM_MAIN" > /dev/null << SEOF
 # rebuild, 60-uprefs: after the PIN opened the disk, log in by itself
-# read after /etc/sddm.conf.d, so it wins over HyDE's empty auto-login
+# read after /etc/sddm.conf.d, so it wins over an empty auto-login there
 
 [Autologin]
 User=$LOGIN_USER
-Session=hyprland-uwsm.desktop
+Session=$LOGIN_SESSION
 Relogin=false
 SEOF
 
@@ -1426,9 +1443,11 @@ note "Desktop, Documents, Music, Pictures, Public, Templates and Videos are off"
 	#      recordings to ~/Recordings, each made when first used
 	#      Dolphin's Create New skips a templates folder that is your home
 	#      folder (KIO, knewfilemenu.cpp), so Templates off is safe there
+	#      Dream keeps its pictures and recordings in those two by itself
 HOME_ENV="$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
-mkdir -p "${HOME_ENV%/*}"
-cat > "$HOME_ENV" << 'ENVEOF'
+if with_hyde; then
+	mkdir -p "${HOME_ENV%/*}"
+	cat > "$HOME_ENV" << 'ENVEOF'
 # rebuild, 60-uprefs: HyDE's screenshots and recordings go to the folders
 # user-dirs.dirs names, not to ~/Pictures and ~/Videos
 if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" ]; then
@@ -1438,7 +1457,8 @@ if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" ]; then
 	export XDG_PICTURES_DIR XDG_VIDEOS_DIR
 fi
 ENVEOF
-note "screenshots go to ~/Screenshots and recordings to ~/Recordings from your next login"
+	note "screenshots go to ~/Screenshots and recordings to ~/Recordings from your next login"
+fi
 
 
 ## Notifications
@@ -1463,10 +1483,12 @@ note "screenshots go to ~/Screenshots and recordings to ~/Recordings from your n
 	#      to keep it; until the age shows, that last line is empty
 	#      (measured in the VM 15 December: a 7-line test grew one line with
 	#      the tag and not without it, and did not grow again once aged)
+	#      Dream shows notifications itself, with no dunst
 DUNST_DROP="$HOME/.config/dunst/dunstrc.d/50-rebuild-notifications.conf"
-mkdir -p "${DUNST_DROP%/*}"
-rm -f "${DUNST_DROP%/*}/50-rebuild-errors.conf"
-cat > "$DUNST_DROP" << 'DUNSTEOF'
+if with_hyde; then
+	mkdir -p "${DUNST_DROP%/*}"
+	rm -f "${DUNST_DROP%/*}/50-rebuild-errors.conf"
+	cat > "$DUNST_DROP" << 'DUNSTEOF'
 # rebuild, 60-uprefs: wider notifications, each part on its own line, and
 # a notification about an error stays until you click it
 
@@ -1484,11 +1506,12 @@ cat > "$DUNST_DROP" << 'DUNSTEOF'
     timeout = 0
     override_dbus_timeout = 0
 DUNSTEOF
-if pgrep -u "$(id -u)" -x dunst > /dev/null; then
-	soft "dunst reads it" dunstctl reload
-fi
-note "notifications are wider, and about an error they stay until you click them"
+	if pgrep -u "$(id -u)" -x dunst > /dev/null; then
+		soft "dunst reads it" dunstctl reload
+	fi
+	note "notifications are wider, and about an error they stay until you click them"
 
+fi
 
 
 #    Configs
@@ -1555,7 +1578,6 @@ if laptop; then
 else
 	check "multilib enabled" grep -q '^\[multilib\]' /etc/pacman.conf
 	check "steam"            command -v steam
-	check "steam's key once" sh -c "test \"\$(grep -c 'rebuild steam start' '$LUA')\" = 1"
 	warn  "prism launcher"   flatpak info org.prismlauncher.PrismLauncher
 fi
 check "flatpak"            command -v flatpak
@@ -1570,9 +1592,7 @@ else
 		check "pika folder"      test -w /mnt/backup/pika
 	fi
 fi
-check "bluetooth off"      sh -c '! systemctl is-enabled --quiet bluetooth.service'
-check "idle times"         grep -q '^# rebuild managed' "$IDLE"
-check "no sleep when idle" sh -c "! grep -q 'systemctl suspend' '$IDLE'"
+check "bluetooth on"       systemctl is-enabled --quiet bluetooth.service
 laptop && check "lid locks" grep -q '^HandleLidSwitch=lock' /etc/systemd/logind.conf.d/50-rebuild-lid.conf
 if ! laptop; then
 	warn  "ddcutil"            command -v ddcutil
@@ -1590,37 +1610,16 @@ check "quick shutdown"     grep -qx 'TimeoutStopSec=5s' /etc/systemd/system/sess
 check "login ends properly" grep -qx 'SendSIGHUP=no' /etc/systemd/system/session-.scope.d/50-rebuild-stop.conf
 check "apps quit in 3 s"    grep -qx 'TimeoutStopSec=3s' /etc/systemd/user/app-.scope.d/50-rebuild-stop.conf
 check "autostarted too"     grep -qx 'TimeoutStopSec=3s' /etc/systemd/user/app-.service.d/50-rebuild-stop.conf
-check "binds block"        grep -q 'rebuild binds start' "$LUA"
-check "block closed"       grep -q 'rebuild binds end' "$LUA"
-check "block written once" sh -c "test \"\$(grep -c 'rebuild binds start' '$LUA')\" = 1"
-check "opacity block"      grep -q 'rebuild opacity end' "$LUA"
-check "opacity once"       sh -c "test \"\$(grep -c 'rebuild opacity start' '$LUA')\" = 1"
-check "files block"        grep -q 'rebuild files end' "$LUA"
-check "files once"         sh -c "test \"\$(grep -c 'rebuild files start' '$LUA')\" = 1"
-	# Ai - the file being right proves nothing, this asks hyprland itself
-check "zoom block"         grep -q 'rebuild zoom end' "$LUA"
-check "zoom once"          sh -c "test \"\$(grep -c 'rebuild zoom start' '$LUA')\" = 1"
-if od_wanted; then
-	check "odysseus key"       grep -q 'rebuild ai end' "$LUA"
-	check "odysseus key once"  sh -c "test \"\$(grep -c 'rebuild ai start' '$LUA')\" = 1"
-fi
 check "box for crop"       command -v slurp
 check "zoom command"       test -x /usr/local/bin/screen-zoom
 check "zoom settings"      test -f "$ZOOM_CONF"
 warn  "round menu, kando"  flatpak info menu.kando.Kando
 warn  "kando AUR gone"     sh -c '! pacman -Qq kando-bin > /dev/null 2>&1'
-check "kando only on use"  grep -q 'exec_cmd("screen-zoom menu")' "$LUA"
 warn  "zoom menu in kando" grep -q '"shortcutID": "screen-zoom"' "$KANDO_DIR/menus.json"
 warn  "kando stays offline" grep -q '"enableVersionCheck": false' "$KANDO_DIR/config.json"
 warn  "kando tray icon off" grep -q '"trayIconFlavor": "none"' "$KANDO_DIR/config.json"
-if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-	warn "window you use solid" sh -c "hyprctl getoption decoration:active_opacity | grep -q 'float: 1.0'"
-	warn "zoom view stays put" sh -c "hyprctl getoption cursor:zoom_rigid | grep -q 'true'"
-fi
-check "keyboard in lua"    grep -q 'kb_variant' "$LUA"
 check "screen layout"      grep -Eq '^[[:space:]]*hl\.monitor\(' "$MON"
 check "monitors once"      sh -c "test \"\$(grep -c 'rebuild monitors start' '$MON')\" -le 1"
-check "layout window"      command -v nwg-displays
 check "dolphin config"     test -f "$HOME/.config/dolphinrc"
 
 warn  "1password"          flatpak info com.onepassword.OnePassword
@@ -1638,9 +1637,41 @@ warn  "flatseal"           flatpak info com.github.tchx84.Flatseal
 warn  "warehouse"          flatpak info io.github.flattool.Warehouse
 warn  "places installed"   test -f "$HOME/.local/share/user-places.xbel"
 warn  "home folders off"   home_off_ok
-warn  "shots follow"       grep -q XDG_PICTURES_DIR "$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
-warn  "errors stay"        grep -q override_dbus_timeout "$HOME/.config/dunst/dunstrc.d/50-rebuild-notifications.conf"
 laptop || warn  "greeter rotate"     test -x /etc/sddm/Xsetup-rebuild
+
+	# Ai - what this stage writes for HyDE's Hyprland alone
+if with_hyde; then
+	laptop || check "steam's key once" sh -c "test \"\$(grep -c 'rebuild steam start' '$LUA')\" = 1"
+	check "idle times"         grep -q '^# rebuild managed' "$IDLE"
+	check "no sleep when idle" sh -c "! grep -q 'systemctl suspend' '$IDLE'"
+	check "binds block"        grep -q 'rebuild binds start' "$LUA"
+	check "block closed"       grep -q 'rebuild binds end' "$LUA"
+	check "block written once" sh -c "test \"\$(grep -c 'rebuild binds start' '$LUA')\" = 1"
+	check "opacity block"      grep -q 'rebuild opacity end' "$LUA"
+	check "opacity once"       sh -c "test \"\$(grep -c 'rebuild opacity start' '$LUA')\" = 1"
+	check "files block"        grep -q 'rebuild files end' "$LUA"
+	check "files once"         sh -c "test \"\$(grep -c 'rebuild files start' '$LUA')\" = 1"
+		# Ai - the file being right proves nothing, this asks hyprland itself
+	check "zoom block"         grep -q 'rebuild zoom end' "$LUA"
+	check "zoom once"          sh -c "test \"\$(grep -c 'rebuild zoom start' '$LUA')\" = 1"
+	if od_wanted; then
+		check "odysseus key"       grep -q 'rebuild ai end' "$LUA"
+		check "odysseus key once"  sh -c "test \"\$(grep -c 'rebuild ai start' '$LUA')\" = 1"
+	fi
+	check "kando only on use"  grep -q 'exec_cmd("screen-zoom menu")' "$LUA"
+	if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+		warn "window you use solid" sh -c "hyprctl getoption decoration:active_opacity | grep -q 'float: 1.0'"
+		warn "zoom view stays put" sh -c "hyprctl getoption cursor:zoom_rigid | grep -q 'true'"
+	fi
+	check "keyboard in lua"    grep -q 'kb_variant' "$LUA"
+	check "layout window"      command -v nwg-displays
+	warn  "shots follow"       grep -q XDG_PICTURES_DIR "$HOME/.config/uwsm/env.d/50-rebuild-folders.sh"
+	warn  "errors stay"        grep -q override_dbus_timeout "$HOME/.config/dunst/dunstrc.d/50-rebuild-notifications.conf"
+fi
+	# Ai - a bare Hyprland would be a screen with nothing on it
+if [[ "$ONE_PIN" == yes ]] && ! with_hyde; then
+	check "your desktop opens by itself" sh -c "! grep -q '^Session=hyprland' '$SDDM_MAIN'"
+fi
 
 verify_done
 

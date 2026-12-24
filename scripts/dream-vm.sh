@@ -36,6 +36,10 @@
 	#      and chip, so deleting either VM in virt-manager leaves the other
 	#      as it is; every command here takes the same name the same way
 	#
+	#      with Dream, your own desktop, and no HyDE at all; its name says so:
+	#        DREAM_VM_NAME=dream-own dream-vm.sh install --dream
+	#        DREAM_VM_NAME=dream-own dream-vm.sh virt
+	#
 	#      the laptop as a VM, one SSD on USB and nothing hosted:
 	#        DREAM_VM_NAME=dream-laptop dream-vm.sh install --laptop
 	#        DREAM_VM_NAME=dream-laptop dream-vm.sh virt
@@ -208,7 +212,7 @@ EOF
 	copy_watch
 	printf '\n  In virt-manager: "QEMU/KVM User session", then %s.\n' "$VM_NAME"
 	printf '  Its screen is %s: View, Fullscreen fills yours.\n' "$size"
-	printf '  Start it there, or with:  dream-vm.sh. Never both at once.\n\n'
+	printf '  Start it there, or with:  %s. Never both at once.\n\n' "$([[ $VM_NAME == dream-os ]] || printf 'DREAM_VM_NAME=%s ' "$VM_NAME")dream-vm.sh"
 }
 
 

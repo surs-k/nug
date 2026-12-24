@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 
+	# Ai - Dream: your own desktop, by itself or beside HyDE
+	#      everything grows out of the time at the top of the screen; it runs on
+	#      Hyprland, as a login of its own, and changes nothing of HyDE's
+	#      a stage of the run where you chose Dream (WANT_DREAM, see 00-lib)
+	#      desktop add dream      runs this too; again after an update of the repo
+	#      desktop remove dream   takes everything off again
+	#      the desktop itself is the folder dream/ in the repo
+
 set -Eeuo pipefail
 
 source "$(dirname "$(readlink -f "$0")")/00-lib.sh"
@@ -14,116 +22,208 @@ sudo_keepalive
 
 require_stage 20-desktop
 
-
-
-#    Shell
-
-
-section "Shell"
-
-	# Ai - the Dream shell is a bar, launcher, notifications and settings window
-	#      drawn by quickshell, it sits beside HyDE and never replaces it
-	#      HyDE stays as the second choice at the login screen
-
-
-## Package
-
-pac quickshell
-
-
-## Paths
-
-SRC="$REPO/shell"
-DST="$HOME/.config/quickshell/dream"
-CFG="$HOME/.config/dream"
+SRC="$REPO/dream"
+DST="$HOME/.local/share/dream"          # its files, replaced whole by every update
+MINE="$HOME/.config/dream"              # yours, never written over
+UNITS="$HOME/.local/share/systemd/user"
 LUA="$HOME/.config/hypr/hyprland.lua"
 
-[[ -f "$SRC/shell.qml" ]] || { printf 'No shell folder in the repo at %s\n' "$SRC" >&2; exit 1; }
-
-mkdir -p "$HOME/.config/quickshell" "$CFG/hypr" "$HOME/.local/bin" "$HOME/.local/state/dream"
+[[ -f "$SRC/shell/shell.qml" ]] || { printf 'No dream folder in the repo at %s\n' "$SRC" >&2; exit 1; }
 
 
-## Code
 
-	# Ai - the shell's own files are replaced whole, the repo is the truth
-	#      a change made in ~/.config/quickshell/dream is lost here, the guide
-	#      says to copy it into the repo's shell folder to keep it
-	#      a link from an earlier test is removed first, rm -rf on a link to a
-	#      folder would otherwise leave the link and copy the folder onto itself
-[[ -L "$DST" ]] && rm "$DST"
-rm -rf "$DST"
-mkdir -p "$DST"
-cp -a "$SRC/." "$DST/"
+#    Packages
 
-note "shell files copied to $DST"
+
+section "Packages"
+
+	# Ai - beside HyDE nearly all of this is there already
+	#      quickshell draws the desktop; the others are the lock, the idle timer,
+	#      the night light, pictures and recordings of the screen, reading words
+	#      in a picture, and what you copied before; none of them runs all the
+	#      time but the idle timer, the password window and the copy list
+	#      as a stage beside HyDE it writes down what is new, as  desktop add
+	#      does, so  desktop remove dream  can take it off again
+PKGS_BEFORE="$(pacman -Qq | sort)"
+pac quickshell qt6-svg qt6-imageformats \
+	ttf-material-symbols-variable adwaita-fonts noto-fonts-emoji \
+	uwsm hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent \
+	xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
+	grim slurp satty gpu-screen-recorder tesseract tesseract-data-eng \
+	cliphist wl-clipboard wl-clip-persist wtype jq gawk pacman-contrib brightnessctl libnotify \
+	adw-gtk-theme breeze-icons kitty ffmpeg perl
+
+if with_hyde && [[ -n "${REBUILD_RUN:-}" ]]; then
+	RECORD=/var/lib/rebuild/desktops/dream.pkgs
+	NEW="$( { cat "$RECORD" 2> /dev/null || true; comm -13 <(printf '%s\n' "$PKGS_BEFORE") <(pacman -Qq | sort); } | sed '/^$/d' | sort -u)"
+	$SUDO mkdir -p "${RECORD%/*}"
+	printf '%s\n' "$NEW" | sed '/^$/d' | $SUDO tee "$RECORD" > /dev/null
+fi
+
+
+
+#    The draft of November
+
+
+section "The old draft"
+
+	# Ai - a first draft lived in the same places. What it kept of yours is moved
+	#      aside, never deleted, and its lines in HyDE's settings go away
+OLD=0
+
+if [[ -e "$MINE/GUIDE.md" || -e "$MINE/hypr/dream.lua" ]]; then
+	ASIDE="$MINE-draft"
+	while [[ -e "$ASIDE" ]]; do ASIDE+="-older"; done
+	mv "$MINE" "$ASIDE"
+	note "the draft's settings are kept in $ASIDE"
+	OLD=1
+fi
+
+if [[ -L "$HOME/.config/quickshell/dream" ]]; then
+	rm "$HOME/.config/quickshell/dream"
+	OLD=1
+elif [[ -f "$HOME/.config/quickshell/dream/shell.qml" ]]; then
+	rm -rf "$HOME/.config/quickshell/dream"
+	OLD=1
+fi
+
+if [[ -f "$LUA" ]] && grep -q '^-- rebuild dream start$' "$LUA"; then
+	sed -i '/^-- rebuild dream start$/,/^-- rebuild dream end$/d' "$LUA"
+	OLD=1
+fi
+
+if [[ -e /usr/local/bin/dream-session ]]; then
+	$SUDO rm -f /usr/local/bin/dream-session
+	OLD=1
+fi
+
+(( OLD )) || note "none here"
+
+
+
+#    Files
+
+
+section "Files"
+
+
+## Its own
+
+	# Ai - the new folder is made beside the old one and swapped in, so a Dream
+	#      that is running never sees half of it
+rm -rf "${DST:?}.new" "${DST:?}.old"
+mkdir -p "$DST.new"
+cp -R "$SRC/." "$DST.new/"
+rm -f "$DST.new"/wallpapers/*.py
+chmod 755 "$DST.new"/bin/*
+[[ -d "$DST" ]] && mv "$DST" "$DST.old"
+mv "$DST.new" "$DST"
+rm -rf "${DST:?}.old"
+note "the desktop is in $DST"
+
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$DST/bin/dream" "$HOME/.local/bin/dream"
+note "its command is: dream"
 
 
 ## Yours
 
-	# Ai - these three are yours once they exist, so they are only written
-	#      when missing, settings.json is never written here at all, the shell
-	#      makes it on first start and every choice you make lands in it
-for f in looks.json hypr/dream.lua; do
-	if [[ ! -f "$CFG/$f" ]]; then
-		cp "$SRC/$f" "$CFG/$f"
-		note "wrote $CFG/$f"
-	elif ! cmp -s "$SRC/$f" "$CFG/$f"; then
-		note "kept your $f, it differs from the repo's"
-	fi
-done
-
-	# Ai - the guide is not yours to edit, it is refreshed so it matches the code
-cp "$SRC/GUIDE.md" "$CFG/GUIDE.md"
+	# Ai - empty at first: the Settings window writes what you change, and
+	#      views, tiles and pieces you make yourself go in here too
+mkdir -p "$MINE/hypr" "$MINE/island" "$MINE/tiles" "$MINE/side" "$MINE/wallpapers"
+note "your own things go in $MINE, an update never touches them"
 
 
-## Command
 
-install -m 755 "$SRC/bin/dream" "$HOME/.local/bin/dream"
-
-note "the command is: dream"
+#    Programs from Flathub
 
 
-## Hook
+section "Programs from Flathub"
 
-	# Ai - one small block in your Hyprland config loads dream.lua
-	#      dream.lua does nothing unless Dream is on, and the block catches any
-	#      mistake in it, so a broken Dream file cannot break the HyDE desktop
-mkdir -p "$(dirname "$LUA")"
-touch "$LUA"
-[[ -f "$LUA.bak-dream" ]] || cp "$LUA" "$LUA.bak-dream"
-
-sed -i '/^-- rebuild dream start$/,/^-- rebuild dream end$/d' "$LUA"
-
-cat >> "$LUA" << 'LUAEOF'
--- rebuild dream start
-
--- The Dream shell. This does nothing unless Dream is switched on
--- (the Dream login session, or the command: dream on).
--- A mistake in the Dream file is caught here and cannot break this config.
-do
-	local file = (os.getenv("HOME") or "") .. "/.config/dream/hypr/dream.lua"
-	local handle = io.open(file, "r")
-	if handle then
-		handle:close()
-		local ok, err = pcall(dofile, file)
-		if not ok then print("dream.lua: " .. tostring(err)) end
-	end
-end
-
--- rebuild dream end
-LUAEOF
-
-note "hook written to hyprland.lua"
+	# Ai - they live apart and see none of the theme. The newer GNOME ones take
+	#      their colours from one small file, which they may now read, not change
+if command -v flatpak > /dev/null; then
+	soft "let them read the theme's colours" flatpak override --user --filesystem=xdg-config/gtk-4.0:ro
+else
+	note "no flatpak here"
+fi
 
 
-## Session
+#    The firewall's window
 
-	# Ai - a second entry on the login screen, same Hyprland, Dream switched on
-	#      the plain Hyprland entry is left alone and stays the HyDE desktop
-$SUDO install -m 755 "$SRC/session/dream-session" /usr/local/bin/dream-session
-$SUDO install -m 644 "$SRC/session/dream.desktop" /usr/share/wayland-sessions/dream.desktop
 
-note "login screen now lists Dream beside Hyprland"
+section "The firewall's window"
+
+	# Ai - OpenSnitch is made with the older Qt 5. It only finds the theme's
+	#      colours when it looks for them the way KDE's programs do, else it stays
+	#      white. It starts with the desktop, so systemd tells it; bin/start does
+	#      when you open it. HyDE has its own way, so beside HyDE nothing changes
+SNITCH="$HOME/.local/share/systemd/user/app-opensnitch_ui@autostart.service.d"
+if with_hyde; then
+	rm -f "$SNITCH/dream.conf"
+	note "left to HyDE"
+else
+	mkdir -p "$SNITCH"
+	printf '[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde KDE_SESSION_VERSION=6\n' > "$SNITCH/dream.conf"
+	note "wears the theme from the next login on"
+fi
+
+
+#    Session
+
+
+section "Session"
+
+	# Ai - what only this desktop gets: uwsm, which starts it, reads the file
+	#      when the desktop is called Dream, and for no other one
+install -Dm644 "$SRC/session/env.sh" "$HOME/.config/uwsm/env-dream.d/10-dream.sh"
+
+	# Ai - none of these is switched on: Dream's own settings start them, so
+	#      they never run in HyDE
+install -Dm644 -t "$UNITS" "$SRC"/session/dream-*.service
+soft "systemd knows its parts" systemctl --user daemon-reload
+
+	# Ai - a settings list of its own that lies over yours: colours, icons and
+	#      letters of other programs change in Dream and stay as they are in HyDE
+$SUDO install -Dm644 "$SRC/session/dconf" /etc/dconf/profile/dream
+$SUDO install -Dm644 "$SRC/session/dream.desktop" /usr/share/wayland-sessions/dream.desktop
+note "the login screen lists Dream"
+
+	# Ai - the command that added this must also know how to take it off again,
+	#      so it comes along in the version of this repo
+$SUDO install -Dm755 "$SCRIPTS/desktop.sh" /usr/local/bin/desktop
+
+	# Ai - other programs find Dream's colours ready at the very first login
+soft "colours for other programs" env DREAM_DIR="$DST" "$DST/bin/dress"
+
+	# Ai - when Dream is what you are in, it takes the new version at once and
+	#      your windows stay
+if [[ "${XDG_CURRENT_DESKTOP:-}" == *Dream* ]]; then
+	soft "the running desktop is renewed" systemctl --user try-restart dream-shell.service dream-idle.service dream-clip.service
+	hyprctl reload > /dev/null 2>&1 || true
+fi
+
+
+
+#    Login screen
+
+
+section "Login screen"
+
+	# Ai - you see it after "Log out"; at start the PIN lets you straight in
+	#      beside HyDE its login screen stays as it is
+	#      the login screen can't read your home, so it gets a copy of its own
+LOGIN=/usr/share/sddm/themes/dream
+if with_hyde; then
+	note "HyDE's login screen stays"
+else
+	$SUDO rm -rf "${LOGIN:?}"
+	$SUDO install -d -m 755 "$LOGIN" /etc/sddm.conf.d
+	$SUDO install -m 644 "$SRC"/login/* "$LOGIN/"
+	$SUDO install -m 644 "$SRC/wallpapers/$(jq -r '.["Glass night"].wallpaper' "$SRC/shell/looks.json")" "$LOGIN/wallpaper.jpg"
+	printf '[Theme]\nCurrent=dream\n' | $SUDO tee /etc/sddm.conf.d/30-rebuild-dream.conf > /dev/null
+	note "the login screen looks like Dream's lock screen"
+fi
 
 
 
@@ -132,28 +232,24 @@ note "login screen now lists Dream beside Hyprland"
 
 section "Verify"
 
-check "quickshell present"   command -v qs
-check "shell entry file"     test -f "$DST/shell.qml"
-check "shell is a copy"      test ! -L "$DST"
-check "dream command"        test -x "$HOME/.local/bin/dream"
-check "looks file"           test -f "$CFG/looks.json"
-check "looks file parses"    jq empty "$CFG/looks.json"
-check "dream.lua"            test -f "$CFG/hypr/dream.lua"
-check "guide"                test -f "$CFG/GUIDE.md"
-check "hook block"           grep -q 'rebuild dream start' "$LUA"
-check "hook closed"          grep -q 'rebuild dream end' "$LUA"
-check "hook written once"    sh -c "test \"\$(grep -c 'rebuild dream start' '$LUA')\" = 1"
-check "session wrapper"      test -x /usr/local/bin/dream-session
-check "session entry"        test -f /usr/share/wayland-sessions/dream.desktop
-check "hyde entry untouched" test -f /usr/share/wayland-sessions/hyprland.desktop
-
+check "quickshell"                  command -v qs
+check "the desktop's files"         test -f "$DST/shell/shell.qml"
+check "its lists can be read"       jq -e . "$DST/shell/defaults.json" "$DST/shell/looks.json" "$DST/keys.json" "$DST/hints.json"
+check "every theme has a picture"   sh -c "jq -r '.[].wallpaper' '$DST/shell/looks.json' | while read -r f; do test -z \"\$f\" || test -f '$DST/wallpapers/'\"\$f\" || exit 1; done"
 	# Ai - the file being there proves nothing, this asks Hyprland to read it
-check "hyprland config ok"   sh -c "Hyprland --verify-config 2>&1 | grep -q 'config ok'"
-
-	# Ai - only when a desktop is up, the shell cannot start without one
-if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
-	warn "shell answers when on" sh -c "! systemctl --user is-active --quiet dream-shell.service || qs -c dream ipc show | grep -q launcher"
-fi
+check "Hyprland reads its settings" sh -c "DREAM_DIR='$DST' Hyprland --verify-config -c '$DST/hypr/hyprland.lua' 2>&1 | grep -q 'config ok'"
+check "the dream command"           sh -c "test \"\$('$HOME/.local/bin/dream' where)\" = '$DST'"
+check "a look for the lock"         sh -c "test \"\$(DREAM_DIR='$DST' '$DST/bin/dream' look | wc -l)\" -ge 9"
+check "entry on the login screen"   test -f /usr/share/wayland-sessions/dream.desktop
+with_hyde || check "the login screen"  sh -c "test -s '$LOGIN/Main.qml' && test -s '$LOGIN/wallpaper.jpg'"
+with_hyde && check "HyDE's entry is untouched" test -f /usr/share/wayland-sessions/hyprland.desktop
+check "its own environment"         test -f "$HOME/.config/uwsm/env-dream.d/10-dream.sh"
+check "its own settings list"       test -f /etc/dconf/profile/dream
+check "icons as letters"            sh -c "fc-list | grep -q 'Material Symbols Rounded'"
+warn  "colours for other programs"  test -s "$HOME/.local/state/dream/xdg/kdeglobals"
+warn  "systemd knows the shell"     systemctl --user cat dream-shell.service
+	# Ai - the draft hooked itself into HyDE's settings, this one must not
+with_hyde && check "HyDE's settings are clean" sh -c "! grep -qs 'rebuild dream start' '$LUA'"
 
 verify_done
 
@@ -166,7 +262,16 @@ stage_done
 
 section "End"
 
-printf '  Dream shell installed. HyDE is untouched and still the default.\n\n'
-printf '  Try it now, without logging out:   dream on\n'
-printf '  Go back:                           dream off\n'
-printf '  Or pick Dream on the login screen.\n\n'
+if ! with_hyde; then
+	printf '  Dream is in. It is the desktop of this machine.\n\n'
+	printf '  Bring it up to date later:  desktop add dream\n\n'
+elif [[ -n "${REBUILD_RUN:-}" ]]; then
+	printf '  Dream is in, beside HyDE, and HyDE is untouched.\n\n'
+	printf '  Which one opens at every start:  desktop default dream, or hyde\n\n'
+else
+	printf '  Dream is on the login screen. HyDE is untouched.\n\n'
+	printf '  Log out, choose Dream in the list on the login screen, and log in.\n'
+	printf '  The same way leads back.\n\n'
+	printf '  Open it at every start:   desktop default dream\n'
+	printf '  Take it off again:        desktop remove dream\n\n'
+fi

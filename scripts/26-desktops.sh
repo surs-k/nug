@@ -51,7 +51,7 @@ note "the desktop command and the Desktops launcher entry are in"
 
 section "Mango"
 
-	# Ai - MangoWM, a second desktop on the login screen beside HyDE
+	# Ai - MangoWM, a second desktop on the login screen
 	#      on hold, your call 10 December: it passed in the VM, but its
 	#      mouse felt wonky and it needed fixes HyDE doesn't, so the install
 	#      leaves it off; WANT_MANGO=on rebuild --only 26-desktops adds it
@@ -110,6 +110,8 @@ else
 	IFS=',' read -ra PICKS <<< "$WANT"
 	for d in "${PICKS[@]}"; do
 		[[ -n "$d" ]] || continue
+			# Ai - Dream is in already where 25-shell is a stage of the run
+		[[ "$d" == dream ]] && with_dream && continue
 			# Ai - one desktop failing to install must not take the rest with it
 		soft "add $d" /usr/local/bin/desktop add "$d"
 	done
@@ -127,7 +129,12 @@ check "launcher entry"    test -f /usr/share/applications/rebuild-desktops.deskt
 check "catalog readable"  sh -c '/usr/local/bin/desktop catalog | grep -q plasma'
 check "rsync for going back" command -v rsync
 
-check "hyde on the login screen"  test -f /usr/share/wayland-sessions/hyprland.desktop
+if with_hyde; then
+	check "hyde on the login screen"  test -f /usr/share/wayland-sessions/hyprland.desktop
+fi
+if with_dream; then
+	check "dream on the login screen" test -f /usr/share/wayland-sessions/dream.desktop
+fi
 if [[ "$MANGO" == on ]]; then
 	check "mango on the login screen" test -f /usr/share/wayland-sessions/mango.desktop
 	check "mango settings"            test -f "$MANGO_CFG"

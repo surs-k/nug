@@ -1,0 +1,148 @@
+#!/usr/bin/perl
+
+	# Ai - start: runs a program at once, in a place of its own
+	#
+	#        start NAME PROGRAM WORDS...
+	#
+	#      a place of its own, so a program that runs out of memory can't take the
+	#      desktop with it, and logging out ends them all quickly. systemd keeps
+	#      these places, they are called app-dream-NAME-....scope
+	#      asking systemd first takes 10 to 45 ms every time. Here the program is
+	#      born in its place and runs, and systemd hears of it a moment later.
+	#      What the program starts itself is always in the same place
+
+use strict;
+
+my ($name, @run) = @ARGV;
+@run or die "start NAME PROGRAM WORDS...\n";
+$name =~ s/[^A-Za-z0-9]+/-/g;
+$name =~ s/^-|-$//g;
+$name = substr($name, 0, 60) || 'program';
+my ($program) = $run[0] =~ m{([^/]+)$};
+(my $bin = $0) =~ s{/[^/]*$}{};
+
+
+#    What the shell keeps to itself
+
+	# Ai - the shell runs without the desktop's Qt settings, to stay light
+	#      (dream-shell.service). What it starts must get them back, or Qt programs
+	#      miss the theme, and older ones that can't do Wayland don't open at all
+if (defined $ENV{QT_QPA_PLATFORMTHEME} && $ENV{QT_QPA_PLATFORMTHEME} eq '') {
+	delete $ENV{QT_QPA_PLATFORM};
+	$ENV{QT_QPA_PLATFORMTHEME} = 'gtk3';
+}
+
+
+#    The terminal
+
+	# Ai - with a standing terminal ("dream terminal") the window is there in a
+	#      few milliseconds. It gives each shell a place of its own itself
+if ($program eq 'kitty') {
+	my @with = @run[1 .. $#run];
+	shift @with if @with && $with[0] eq '-e';
+	my ($at) = ($ENV{HYPRLAND_INSTANCE_SIGNATURE} // '') =~ /_([^_]+_[^_]+)$/;
+	if ($at && (!@with || $with[0] !~ /^-/) && open my $doors, '<', '/proc/net/unix') {
+		my $door = "\@kitty-ipc-$<-dream-$at";
+		# Ai - zsh's folder comes from Dream's kitty settings, and what is named
+		#      here would win over it
+		while (<$doors>) { next unless /\Q$door\E$/; delete $ENV{ZDOTDIR}; exec $run[0], '-1', '--instance-group', "dream-$at", @with }
+	}
+}
+
+
+#    Programs made by KDE, such as Files
+
+	# Ai - the desktop has Qt programs ask GTK for their letters and colours, which
+	#      takes a sixth of their start. KDE's own ones find the same in Dream's
+	#      kdeglobals (bin/dress), and Qt reads that by itself
+	#      OpenSnitch is made with the older Qt 5, which knows no other way
+if ($program eq 'opensnitch-ui' || -e "/usr/share/applications/org.kde.$program.desktop") {
+	$ENV{QT_QPA_PLATFORMTHEME} = 'kde';
+	$ENV{KDE_SESSION_VERSION} = 6;
+}
+
+
+#    Its place
+
+sub all { my $f; open($f, '<', shift) or return ''; local $/; <$f> // '' }
+
+	# Ai - in a hidden test session programs need no place
+if ($ENV{DREAM_STAGE}) { exec { $run[0] } @run or missing() }
+
+	# Ai - a number is used again after some weeks, and the place of a program that
+	#      still runs under it must not be taken twice
+my ($top) = all('/proc/self/cgroup') =~ m{^0::(/user\.slice/user-\d+\.slice/user\@\d+\.service)/}m;
+my $slice = $top ? "/sys/fs/cgroup$top/app.slice/app-graphical.slice" : '';
+my $n = $$;
+$n .= int rand 10 while $slice && -d "$slice/app-dream-$name-$n.scope";
+my $unit = "app-dream-$name-$n.scope";
+my $place = $slice && "$slice/$unit";
+
+	# Ai - clone3 with CLONE_INTO_CGROUP is a fork whose child begins in that place
+	#      without it systemd moves the program over, as it always did
+my $pid = -1;
+if ($place && mkdir $place) {
+	if (opendir my $dir, $place) {
+		my $how = pack 'Q11', 0x200000000, 0, 0, 0, 17, 0, 0, 0, 0, 0, fileno $dir;
+		$pid = syscall 435, $how, 88;
+	}
+}
+$pid = fork // -1 if $pid < 0;
+if ($pid <= 0) { exec { $run[0] } @run or missing() }
+
+open STDIN, '<', '/dev/null';
+open STDOUT, '>', '/dev/null';
+open STDERR, '>', '/dev/null';
+system 'busctl', '--user', '--quiet', 'call', 'org.freedesktop.systemd1', '/org/freedesktop/systemd1',
+	'org.freedesktop.systemd1.Manager', 'StartTransientUnit', 'ssa(sv)a(sa(sv))', $unit, 'fail', 3,
+	'PIDs', 'au', 1, $pid, 'Slice', 's', 'app-graphical.slice', 'CollectMode', 's', 'inactive-or-failed', 0;
+
+	# Ai - over before systemd knew of it: then nobody else clears the place away
+	#      one that is in use can't be removed
+sleep 1;
+rmdir $place if $place;
+learn($pid);
+exit 0;
+
+
+#    When it is not there
+
+sub missing {
+	my $why = $!{ENOENT} ? 'is not installed' : 'did not start';
+	(my $shown = $program) =~ s/[^\w .+-]//g;
+	exec "$bin/dream", 'tell', 'Word', qq({"icon":"error","text":"$shown $why","tone":"bad"});
+	exit 1;
+}
+
+
+#    What it reads from the disk
+
+	# Ai - "dream warm" reads these files into memory after the next login, so the
+	#      first start of the day is as quick as the later ones. Written down once
+	#      a week and program, and only names of system files, never yours
+	#      without the folder nothing is kept: that is how the setting is off
+sub learn {
+	my $pid = shift;
+	my $book = ($ENV{XDG_CACHE_HOME} || "$ENV{HOME}/.cache") . '/dream/warm';
+	return if !-d $book || !-d "/proc/$pid";
+	my $list = "$book/$name";
+	if (-e $list && -M $list < 7 && -s $list) { return utime undef, undef, "$list.used" }
+	sleep 5;
+	my ($now) = all("/proc/$pid/cgroup") =~ /^0::(.*)$/m or return;
+	my %files;
+	for my $p (split ' ', all("/sys/fs/cgroup$now/cgroup.procs")) {
+			# Ai - a Flatpak's own view of the disk, back to where its files are
+		my $box = all("/proc/$p/root/.flatpak-info");
+		my ($app) = $box =~ /^app-path=(.*)$/m;
+		my ($base) = $box =~ /^runtime-path=(.*)$/m;
+		for my $f (all("/proc/$p/maps") =~ m{^\S+ \S+ \S+ \S+ \S+ +(/.*)$}mg, map { readlink($_) // () } glob "/proc/$p/fd/*") {
+			if ($box) { $f =~ s{^/app/}{$app/} && $app or $f =~ s{^/usr/}{$base/} && $base or next }
+			$files{$f} = 1 if $f =~ m{^/(usr|opt|var/lib/flatpak)/} && -f $f;
+		}
+	}
+	%files or return;
+	open my $out, '>', $list or return;
+	print $out map { "$_\n" } sort keys %files;
+	close $out;
+	open $out, '>', "$list.used";
+}
