@@ -2,7 +2,8 @@
 
 	# Ai - remote
 	#      Sunshine runs only when you ask for it, never at login
-	#      on makes the virtual screen first, then starts Sunshine, because
+	#      on makes the virtual screen first (not in a VM, see Helpers), then
+	#      starts Sunshine, because
 	#      Sunshine reads the screen name once when it starts
 	#      off stops Sunshine, then removes the virtual screen, so nothing is
 	#      left for the mouse or a window to wander into
@@ -19,9 +20,12 @@ SCREEN="SUNSHINE"
 usage() {
 	cat << 'USAGEEOF'
 
-  remote on       make the virtual screen, start Sunshine, and let your
-                  own devices on the tailnet reach it
-  remote off      undo all three
+  remote on       start Sunshine on a screen of its own (in a VM: on the
+                  VM's screen), and let your own devices on the tailnet
+                  reach it
+  remote game     the same, for a game: in a VM the screen goes to 1280x720,
+                  which streams at 60 pictures a second instead of about 38
+  remote off      undo it all
   remote status   say whether it is running
 
 USAGEEOF
@@ -58,6 +62,22 @@ screen_up() {
 
 
 	# Ai - 80-remote's service holds the two firewall rules, tailnet only
+	# Ai - in a VM the laptop gets the screen you see in virt-manager, with what
+	#      is open on it; on the PC it gets one of its own, so nobody at home sees
+	#      what you do, and the PC's two screens stay as they are
+in_vm() { systemd-detect-virt --quiet --vm; }
+
+SUN_CONF="$HOME/.config/sunshine/sunshine.conf"
+
+stream_screen() {   # name; true when that is a change
+	grep -qsx "output_name = $1" "$SUN_CONF" && return 1
+	mkdir -p "${SUN_CONF%/*}"
+	touch "$SUN_CONF"
+	sed -i '/^output_name *=/d' "$SUN_CONF"
+	printf 'output_name = %s\n' "$1" >> "$SUN_CONF"
+}
+
+
 DOOR=rebuild-remote-door.service
 
 
@@ -65,9 +85,29 @@ DOOR=rebuild-remote-door.service
 
 
 case "${1:-status}" in
-	on|up|start)
+	on|up|start|game)
 		U="$(unit)" || { printf 'Sunshine is not installed, run: rebuild --only 80-remote\n' >&2; exit 1; }
-		screen_up || hyprctl output create headless "$SCREEN" > /dev/null
+		if in_vm; then
+			show="$(hyprctl monitors -j | jq -r --arg s "$SCREEN" 'first(.[].name | select(. != $s and test("^[A-Za-z0-9-]+$"))) // $s')"
+		else
+			show="$SCREEN"
+		fi
+		if [[ "$show" == "$SCREEN" ]]; then
+			screen_up || hyprctl output create headless "$SCREEN" > /dev/null
+				# Ai - what you open from the laptop has to open where you look
+			hyprctl dispatch "hl.dsp.focus({monitor=\"$SCREEN\"})" > /dev/null 2>&1 || true
+		fi
+			# Ai - a VM's processor copies and packs every picture; on 24 December
+			#      2026 a 3D scene reached the laptop at 38 a second in 1080p and at
+			#      59 in 720p. The PC's graphics card does this itself, so there
+			#      nothing changes
+		if [[ "$1" == game && "$show" != "$SCREEN" ]]; then
+			hyprctl eval "hl.monitor({output=\"$show\", mode=\"1280x720@60\", position=\"0x0\", scale=1})" > /dev/null || true
+		fi
+		if stream_screen "$show"; then systemctl --user stop "$U" || true; fi
+			# Ai - after a few quick starts systemd refuses the next one; asked for
+			#      by you, it starts
+		systemctl --user reset-failed "$U" 2> /dev/null || true
 		systemctl --user start "$U"
 		printf 'Sunshine is on, connect from the laptop with Moonlight\n'
 		if ! systemctl start --no-ask-password "$DOOR"; then
@@ -85,6 +125,8 @@ case "${1:-status}" in
 		if screen_up; then
 			hyprctl output remove "$SCREEN" > /dev/null || true
 		fi
+			# Ai - a VM's screen gets its own size back
+		if in_vm; then hyprctl reload > /dev/null || true; fi
 		printf 'Sunshine is off\n' ;;
 
 	status)

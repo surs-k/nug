@@ -176,7 +176,7 @@ sed -i 's/^WANT_SUNSHINE=.*/WANT_SUNSHINE=yes/' ~/.install-config
 rebuild --from 80-remote
 ```
 
-Then in the VM: `remote on`, and Sunshine's door in Gufw (Rules, +, Preconfigured, Sunshine). Pair once: Moonlight on the laptop, +, the address. It shows four digits; type them into Sunshine's page in the VM, `https://localhost:47990`, which asks for a username and password the first time. If pairing stalls, remove the PC in Moonlight and add it again.
+Then in the VM: `remote on` (or `remote game` to play), and Sunshine's door in Gufw (Rules, +, Preconfigured, Sunshine). Pair once: Moonlight on the laptop, +, the address. It shows four digits; type them into Sunshine's page in the VM, `https://localhost:47990`, which asks for a username and password the first time. If pairing stalls, remove the PC in Moonlight and add it again.
 
 `stream off` with the same name takes the ports away and prints the two lines that close the PC's firewall again; switching the VM off ends it too. If the PC's own Sunshine is on, `stream on` says so: the ports are the same, so `remote off` on the PC first. The VM's Sunshine has no graphics card to encode with and uses the processor instead, so expect a softer picture and more delay than from the real PC.
 
