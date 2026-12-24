@@ -1195,6 +1195,27 @@ fi
 
 
 
+#    Versions
+
+
+	# Ai - Arch changes daily: when something works on one machine and not on the
+	#      other, or stopped working, this says what is different
+	#      the full list goes into a file of its own beside the report, so two of
+	#      them can be compared with  diff
+head1 "Versions: what is installed"
+
+PKG_LIST="${REPORT%.txt}-packages.txt"
+if pacman -Q > "$PKG_LIST" 2> /dev/null && command -v flatpak > /dev/null; then
+	flatpak list --app --columns=application,version 2> /dev/null | sed 's/\t/ /; s/^/flatpak /' >> "$PKG_LIST"
+fi
+KEYS=""
+for p in linux linux-lts nvidia-open-dkms mesa hyprland quickshell kitty flatpak systemd libvirt; do
+	V="$(sed -n "s/^$p //p" "$PKG_LIST" 2> /dev/null | head -n1)"
+	[[ -n "$V" ]] && KEYS+="$p $V, "
+done
+line info "$(grep -c . "$PKG_LIST") packages and apps" "${KEYS%, }" "less $PKG_LIST"
+
+
 #    Summary
 
 

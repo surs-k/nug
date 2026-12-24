@@ -81,7 +81,8 @@ off()  { IDLE+=("$1: $2"); }
 
 	# Ai - every container that is running right now; without Docker, none
 RUNNING=""
-if command -v docker > /dev/null; then
+	#      asked only when it is awake, or the question would wake it
+if command -v docker > /dev/null && systemctl is-active --quiet docker.service; then
 	asroot docker ps --format '{{.Names}}' && RUNNING="$ROOT_OUT"
 fi
 
@@ -136,7 +137,7 @@ fi
 	#      it used to ask as you, got permission denied, and called that text a
 	#      container stuck in a restart loop
 
-if command -v docker > /dev/null; then
+if command -v docker > /dev/null && systemctl is-active --quiet docker.service; then
 	if asroot docker ps -a --filter status=restarting --format '{{.Names}}'; then
 		S="$ROOT_OUT"
 		if [[ -n "${S//[[:space:]]/}" ]]; then

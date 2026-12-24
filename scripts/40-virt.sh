@@ -236,10 +236,44 @@ if ip link show virbr0 &> /dev/null; then
 	soft "block lan 172"    $SUDO ufw route deny in on virbr0 to 172.16.0.0/12
 	soft "block lan 192"    $SUDO ufw route deny in on virbr0 to 192.168.0.0/16
 
+		# Ai - nor your own devices on the tailnet; put before the rule below also
+		#      on a machine that has that one already
+	soft "block tailnet"    $SUDO ufw route prepend deny in on virbr0 to 100.64.0.0/10
+	soft "block link local" $SUDO ufw route prepend deny in on virbr0 to 169.254.0.0/16
+
 	soft "allow guest out"  $SUDO ufw route allow in on virbr0
 else
 	flag "virbr0 absent, firewall rules skipped"
 fi
+
+
+
+#    Throwaway computer
+
+
+section "Throwaway computer"
+
+	# Ai - one VM that keeps nothing, for files and sites you don't trust, your
+	#      call 21 December 2026; how it works is in throwaway.sh
+	#      its folder is yours, so its system arrives without admin rights, the
+	#      first time you open it: 3 GB nobody needs on install day
+pac virt-viewer libisoburn libnotify
+	# shellcheck source=/dev/null
+source "$REPO/configs/versions.conf"
+$SUDO install -d -m 755 -o "$USERNAME" -g "$(id -gn "$USERNAME")" /var/lib/libvirt/images/throwaway
+sed -e "s|@URL@|$THROWAWAY_URL|" -e "s|@SHA@|$THROWAWAY_SHA|" "$SCRIPTS/throwaway.sh" \
+	| $SUDO install -Dm755 /dev/stdin /usr/local/bin/throwaway
+$SUDO install -Dm644 /dev/stdin /usr/local/share/applications/rebuild-throwaway.desktop << 'EOF'
+[Desktop Entry]
+Type=Application
+Name=Throwaway computer
+Comment=For files and sites you don't trust. Forgets everything when you close it
+Exec=/usr/local/bin/throwaway %F
+Icon=computer
+Categories=System;
+Keywords=vm;virtual;sandbox;untrusted;disposable;
+EOF
+note "Throwaway computer is in the launcher; put files for it in ~/Throwaway"
 
 
 
@@ -255,6 +289,7 @@ check "default running"  says '^default *$' $SUDO virsh net-list --name
 check "virbr0 gateway"   says "${SUBNET//./\\.}\.1/" ip -br addr show virbr0
 check "virbr0 mtu"       says "mtu $TUNNEL_MTU( |$)" ip link show virbr0
 
+check "throwaway command" sh -c "bash -n /usr/local/bin/throwaway && ! grep -q '@SHA@' /usr/local/bin/throwaway"
 warn  "libvirt nft table" sh -c 'sudo nft list table ip libvirt_network'
 
 verify_done

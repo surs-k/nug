@@ -99,6 +99,15 @@ os_allow rebuild-vpn "VPN: Mullvad reaches its servers" \
 
 OSHELPERS=(rebuild-name-lookups rebuild-clock rebuild-network rebuild-updates rebuild-keys
 	rebuild-aur rebuild-aur-downloads rebuild-flatpak rebuild-vpn)
+	# Ai - a virtual machine asks libvirt's own dnsmasq for its address, and its
+	#      name lookups go through it; unanswered, the machine has no network
+	#      (found with the throwaway computer, 24 December 2026)
+	#      only those two jobs: handing out addresses and looking up names
+if ! laptop; then
+	os_allow rebuild-vm-network "Virtual machines: libvirt hands them an address and looks up names" \
+		"$(op_both "$(op_path /usr/bin/dnsmasq)" "$(op_ports '^(53|68)$')")"
+	OSHELPERS+=(rebuild-vm-network)
+fi
 note "the system's own helpers go online without asking: name lookups, clock, network, updates and their keys, AUR, Flatpak, VPN"
 
 	# Ai - nobody is there to answer for Tailscale when you reach in from
@@ -132,15 +141,10 @@ fi
 	#      a visit to search or Odysseus is handed on by systemd's own helper,
 	#      socket-proxyd, from this machine to this machine; without a rule the
 	#      first visit asked about a name nobody knows, and waited for a no
-HOSTED_RULES=(rebuild-hosted-images rebuild-hosted-traffic rebuild-hosted-doorbell)
-
-if SH_UID="$(id -u selfhost 2> /dev/null)"; then
-	os_allow rebuild-hosted-images "Hosted services: Podman fetches their images and updates, only as selfhost and only over https" \
-		"$(op_all "$(op_path /usr/bin/podman)" "$(op_user "$SH_UID")" "$(op_port 443)")"
-	os_allow rebuild-hosted-traffic "Hosted services: search and Odysseus go online through Podman's network helper, pasta" \
-		"$(op_paths '^/usr/bin/pas(st|ta)(\.avx2)?$')"
-	os_allow rebuild-hosted-doorbell "Hosted services: systemd hands your visit on to search or Odysseus, on this machine only" \
-		"$(op_both "$(op_path /usr/lib/systemd/systemd-socket-proxyd)" "$(op_ips '^(127\.[0-9.]+|::1)$')")"
+	#      70-docker writes the same three before it starts anything, on a
+	#      machine where the watcher already runs
+if id -u selfhost &> /dev/null; then
+	os_allow_hosted
 	OSHELPERS+=("${HOSTED_RULES[@]}")
 	note "the services you host go online without asking"
 else

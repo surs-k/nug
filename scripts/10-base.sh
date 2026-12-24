@@ -305,10 +305,12 @@ while IFS= read -r f; do
 		dream/*|scripts/25-shell.sh)                  DREAM=1; continue ;;
 		scripts/00-lib.sh)                            SHARED=1; continue ;;
 		scripts/limine-header-fix.sh|scripts/seal.sh) st=10-base ;;
-		configs/versions.conf)                        st="20-desktop 70-docker" ;;
+		configs/versions.conf)                        DREAM=1; st="20-desktop 40-virt 70-docker" ;;
+		scripts/throwaway.sh)                         st=40-virt ;;
 		scripts/desktop.sh)                           st=26-desktops ;;
 		scripts/chip-check.sh)                        st=30-security ;;
 		scripts/rewind-check.sh|scripts/rewind-rules.sh) st=50-bkp-net ;;
+		scripts/backup*.sh|scripts/outside.sh)        st=50-bkp-net ;;
 			# Ai - given once, a later one never reaches the machine
 		configs/zshrc)                                continue ;;
 		configs/*)                                    st=60-uprefs ;;

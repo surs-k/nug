@@ -751,3 +751,62 @@ IN
 	[ "$(bash "$BATS_TEST_TMPDIR/greet.sh" | grep -c .)" = 1 ]
 	[ -z "$(bash "$BATS_TEST_TMPDIR/greet.sh")" ]
 }
+
+
+#    Whole stages
+
+
+@test "every settings file and command a stage checks at its end is also made by the installer" {
+		# Ai - on 23 December a commit cut Idle and Zoom out of 60-uprefs; their
+		#      checks stayed, and nothing noticed until a laptop was installed
+		#      a path counts as made when it stands outside the check lines too
+	local s f bad=""
+	for s in "$BATS_TEST_DIRNAME"/../scripts/[0-9]*.sh; do
+		while IFS= read -r f; do
+			grep -hvE '^[^#]*\b(check|warn) +"|^\s*#' "$BATS_TEST_DIRNAME"/../scripts/[0-9]*.sh | grep -qF -- "$f" || bad+="${s##*/}: $f"$'\n'
+		done < <(grep -hE '^[^#]*\bcheck +"' "$s" | grep -oE '/(usr/local/(bin|lib|libexec)|etc/systemd)/[A-Za-z0-9_./@-]+[A-Za-z0-9]' | sort -u)
+	done
+	printf '%s' "$bad"
+	[ -z "$bad" ]
+}
+
+@test "no stage lost or gained a part without tests/sections.txt saying so" {
+	local s
+	for s in "$BATS_TEST_DIRNAME"/../scripts/[0-9]*.sh; do
+		sed -nE 's/^section "([^"]+)".*/\1/p' "$s" | sed "s|^|${s##*/}: |"
+	done > now
+	diff <(grep -v '^#' "$BATS_TEST_DIRNAME/sections.txt") now
+}
+
+@test "an update names the stage for every script a stage puts on the machine" {
+	local s f list bad=""
+	list="$(sed -n '/^while IFS= read -r f; do/,/^	esac/p' "$BATS_TEST_DIRNAME/../scripts/10-base.sh" | sed -n '/case "\$f" in/,/esac/p')"
+	[ -n "$list" ]
+	# shellcheck disable=SC2030,SC2031,SC2043  # the list may say continue, which needs a loop
+	while read -r f; do
+		grep -hE "(install|tee|cp|sed) .*(REPO/scripts|SCRIPTS)/$f" "$BATS_TEST_DIRNAME"/../scripts/[1-9]*.sh | grep -q . || continue
+		s="$(f="scripts/$f"; SHARED=0 DREAM=0 st=""; for _ in 1; do eval "$list"; done; echo "$SHARED$DREAM$st")"
+		[[ "$s" != 00 ]] || bad+="$f "
+	done < <(grep -hoE '(\$REPO/scripts|\$SCRIPTS)/[a-z-]+\.sh' "$BATS_TEST_DIRNAME"/../scripts/[1-9]*.sh | sed 's|.*/||' | sort -u)
+	echo "no stage named for: $bad"
+	[ -z "$bad" ]
+}
+
+@test "aur list: a -git recipe is held to the source commit on its line, or not built" {
+	aur_setup
+	printf 'a%.0s' {1..40} > ./head
+	mkdir r; printf 'source=("$n::git+$url.git")\n' > r/PKGBUILD
+	printf 'q-git  @%s  src:%s  why\nbare-git  @%s  why\n' "$(<./head)" "$(printf 'c%.0s' {1..40})" "$(<./head)" >> "$AUR_LIST"
+	run -0 stage 'aur_hold r q-git && echo held; aur bare-git || echo refused'
+	shows 'held'
+	shows 'refused'
+	grep -q '.git#commit=cccccccccc' r/PKGBUILD
+	[[ ! -e built ]]
+}
+
+@test "logs: a number right after a colour is hidden as well" {
+	mkdir -p "$LOGDIR"
+	printf '\e[1m1234567890123456\e[0m end\nplain 1234 5678 9012 3456\n' > "$LOGDIR/x.log"
+	run -0 stage 'hide_numbers'
+	run -1 grep -E '[0-9]{4}' "$LOGDIR/x.log"
+}

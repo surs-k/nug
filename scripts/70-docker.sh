@@ -184,6 +184,13 @@ if contains "$WANT" "searxng"; then
 	fi
 
 	SVC_UID="$(id -u "$SVC")"
+		# Ai - with the watcher already here, the first visit to search came to
+		#      a question nobody answered, and was refused (seen in the VM on
+		#      24 December, an existing machine that got search again)
+	if pacman -Qq opensnitch &> /dev/null; then
+		os_allow_hosted
+		os_settle
+	fi
 	svc_owns
 	SVC_RUN=(runuser -u "$SVC" -- env -C / HOME="$SVC_HOME" XDG_RUNTIME_DIR="/run/user/$SVC_UID")
 	[[ -n "$SUDO" ]] && SVC_RUN=("$SUDO" "${SVC_RUN[@]}")
@@ -1340,7 +1347,11 @@ fi
 
 ## Service
 
-run "enable docker" $SUDO systemctl enable --now docker.service
+	# Ai - only its door at boot: nothing on Docker starts by itself, and the
+	#      service held up every start until the network was there. The first
+	#      docker command wakes it
+run "docker not at boot" $SUDO systemctl disable docker.service
+run "enable docker's door" $SUDO systemctl enable --now docker.socket
 
 	# Ai - docker info prints a page of text, only the answer matters here
 docker_up() { $SUDO docker info > /dev/null 2>&1; }
@@ -1705,7 +1716,7 @@ if contains "$WANT" "portainer"; then
 			#      docker update changes that in place, nothing is recreated
 		soft "portainer off at boot" $SUDO docker update --restart no portainer
 
-	elif ! pull_images portainer $SUDO docker pull portainer/portainer-ce:latest; then
+	elif ! pull_images portainer $SUDO docker pull "$PORTAINER_IMAGE"; then
 		stack_failed portainer
 
 	elif ! run "start portainer" $SUDO docker run -d \
@@ -1714,7 +1725,7 @@ if contains "$WANT" "portainer"; then
 		--restart no \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v portainer_data:/data \
-		portainer/portainer-ce:latest; then
+		"$PORTAINER_IMAGE"; then
 		stack_failed portainer
 
 	else
@@ -1735,7 +1746,7 @@ fi
 
 section "Verify"
 
-check "docker active"    systemctl is-active --quiet docker
+check "docker on demand" systemctl is-active --quiet docker.socket
 check "docker responds"  $SUDO docker info
 	# Ai - you are deliberately NOT in the docker group, so this check could
 	#      never pass, and its failure was the whole reason the stage exited 1

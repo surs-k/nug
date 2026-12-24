@@ -346,6 +346,17 @@ net.ipv4.conf.default.send_redirects = 0
 EOF
 soft "apply the audit's kernel settings" $SUDO sysctl -q -p "$KERN_CONF"
 
+	# Ai - a program that crashes left its whole memory on the disk, passwords
+	#      and pages with it, and the rewind points kept that; now only what
+	#      crashed and where goes into the journal
+$SUDO mkdir -p /etc/systemd/coredump.conf.d
+$SUDO tee /etc/systemd/coredump.conf.d/50-rebuild.conf > /dev/null << 'EOF'
+# rebuild, 30-security: a crash is logged, its memory is not kept
+[Coredump]
+Storage=none
+ProcessSizeMax=2G
+EOF
+
 	# Ai - network protocols nothing here speaks: any program could make the
 	#      kernel load them just by asking, sctp and rds did in the VM, and
 	#      old code nobody uses is where holes stay
