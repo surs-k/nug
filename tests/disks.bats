@@ -124,6 +124,18 @@ make_copy() {
 	[[ "$output" != *f3* && "$output" != *f5* ]]
 }
 
+@test "a file renamed since is not called lost, the same moment is compared" {
+	make_copy
+	mkdir "$BATS_TEST_TMPDIR/snaps"
+	cp -a "$COPY" "$BATS_TEST_TMPDIR/snaps/"
+	mv "$BATS_TEST_TMPDIR/home/cam/f1" "$BATS_TEST_TMPDIR/home/cam/new"
+	SNAP_DIR="$BATS_TEST_TMPDIR/snaps" run bash "$HERE/scripts/backup-check.sh"
+	[ "$status" -eq 0 ]
+	rm "$COPY/cam/f2"
+	SNAP_DIR="$BATS_TEST_TMPDIR/snaps" run bash "$HERE/scripts/backup-check.sh"
+	[ "$status" -ne 0 ]
+}
+
 @test "no copy on the drive is a look" {
 	mkdir -p "$BATS_TEST_TMPDIR/empty"
 	BACKUP_DIR="$BATS_TEST_TMPDIR/empty" LIVE_HOME="$BATS_TEST_TMPDIR" run bash "$HERE/scripts/backup-check.sh"

@@ -52,6 +52,19 @@ setup() {
 	[[ "$(bash "$HERE/scripts/backup.sh" health)" == *"31 days ago"* ]]
 }
 
+@test "health: the monthly test speaks when it failed or stopped running" {
+	echo "$NOW ok" > "$BACKUP_STATE/last"
+	echo "$NOW ok" > "$BACKUP_STATE/check"
+	[ -z "$(bash "$HERE/scripts/backup.sh" health)" ]
+	echo "$(( NOW - 46 * 86400 )) ok" > "$BACKUP_STATE/check"
+	[[ "$(bash "$HERE/scripts/backup.sh" health)" == *"last tested 46 days ago"* ]]
+	echo "$NOW failed" > "$BACKUP_STATE/check"
+	[[ "$(bash "$HERE/scripts/backup.sh" health)" == *"could not read your files back"* ]]
+	bash "$HERE/scripts/backup.sh" tell
+	bash "$HERE/scripts/backup.sh" tell
+	[ "$(grep -c "backup test failed" "$BATS_TEST_TMPDIR/shown")" -eq 1 ]
+}
+
 @test "a bad night is said once, a good one only when you asked" {
 	echo "$NOW ok" > "$BACKUP_STATE/last"
 	bash "$HERE/scripts/backup.sh" tell

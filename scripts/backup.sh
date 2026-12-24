@@ -143,6 +143,14 @@ cmd_health() {
 			printf 'no copy for %d days, type: backup now\n' "$days"
 		fi
 	fi
+	if [[ -s "$STATE/check" ]]; then
+		read -r when how < "$STATE/check"
+		if [[ "$how" != ok ]]; then
+			printf 'the monthly test could not read your files back from the copy, type: backup check\n'
+		elif (( days = (now - when) / 86400, days > 45 )); then
+			printf 'the copy was last tested %d days ago, type: backup check\n' "$days"
+		fi
+	fi
 	if [[ -s "$STATE/outside-ok" ]]; then
 		read -r when _ < "$STATE/outside-ok"
 		days=$(( (now - when) / 86400 ))
@@ -172,7 +180,7 @@ cmd_record() {
 cmd_tell() {
 	local f when how told="${XDG_STATE_HOME:-$HOME/.local/state}/rebuild-backup"
 	mkdir -p "$told"
-	for f in last outside; do
+	for f in last outside check; do
 		[[ -s "$STATE/$f" ]] || continue
 		cmp -s "$STATE/$f" "$told/$f" && continue
 		cp "$STATE/$f" "$told/$f"
@@ -182,11 +190,13 @@ cmd_tell() {
 				notify -u critical "The backup did not finish" "Your files are fine. Open a terminal and type: backup now" ;;
 			last:ok)
 				[[ -e "$RUNDIR/rebuild-backup-asked" ]] && notify "Backup done" "Everything is on the backup drive." ;;
+			check:failed)
+				notify -u critical "The backup test failed" "Files could not be read back from the copy. Open a terminal and type: backup check" ;;
 			outside:running) notify "Copying to the unplugged drive" "Leave it plugged in until I say so." ;;
 			outside:ok)      notify "The copy is done" "The drive is locked. Unplug it and put it away." ;;
 			outside:failed)  notify -u critical "The unplugged drive has no new copy" "Plug it out and in once more. What was on it is still there." ;;
 		esac
-		[[ "$f:$how" == last:running ]] || [[ "$f" == outside ]] || rm -f "$RUNDIR/rebuild-backup-asked"
+		[[ "$f:$how" == last:running ]] || [[ "$f" != last ]] || rm -f "$RUNDIR/rebuild-backup-asked"
 	done
 	return 0
 }

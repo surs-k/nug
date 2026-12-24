@@ -982,7 +982,48 @@ run "notice the unplugged drive" $SUDO udevadm control --reload
 
 run "dry run btrbk" $SUDO btrbk -n run
 
+	# Ai - off at midnight, the copy is caught up at the next start; a few minutes
+	#      later then, so it does not run in the middle of your login
+$SUDO mkdir -p /etc/systemd/system/btrbk.timer.d
+$SUDO tee /etc/systemd/system/btrbk.timer.d/50-rebuild.conf > /dev/null << 'EOF'
+# rebuild: not in the middle of a login
+[Timer]
+RandomizedDelaySec=8min
+AccuracySec=1min
+EOF
+$SUDO systemctl daemon-reload
 run "enable daily snapshots" $SUDO systemctl enable --now btrbk.timer
+
+	# Ai - a copy nobody ever read back is a hope, so once a month the computer
+	#      reads 200 of your files back from it and compares them. A test that
+	#      fails is said like a failed copy; you can run it yourself:
+	#      backup check, which then also writes down how it went
+$SUDO tee /etc/systemd/system/rebuild-backup-check.service > /dev/null << 'EOF'
+[Unit]
+Description=Read files back from the backup and compare them
+After=btrbk.service
+
+[Service]
+Type=oneshot
+Environment=CHECK_FILES=200
+ExecStart=/usr/local/bin/backup-check
+Nice=19
+IOSchedulingClass=idle
+EOF
+$SUDO tee /etc/systemd/system/rebuild-backup-check.timer > /dev/null << 'EOF'
+[Unit]
+Description=The monthly backup test
+
+[Timer]
+OnCalendar=monthly
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+run "reload systemd" $SUDO systemctl daemon-reload
+run "enable the monthly backup test" $SUDO systemctl enable --now rebuild-backup-check.timer
 
 	# Ai - one real run now, so the first undo point for /home exists today
 	#      and the health report does not call backups broken on day one
@@ -1217,10 +1258,14 @@ else
 	check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
 	check "btrbk's list reads" $SUDO btrbk -q -n run
 	check "backup command"     test -x /usr/local/bin/backup
+	check "monthly backup test" systemctl is-enabled --quiet rebuild-backup-check.timer
 	check "backup alarm"       systemctl --user is-enabled --quiet rebuild-backup-tell.path
 fi
 check "menu starts alone"  menu_starts
 if [[ "$SNAPBOOT" == yes ]]; then
+	check "rewind points can write" sh -c "$SUDO lsinitcpio /boot/initramfs-linux.img | grep -c systemd-volatile-root > /dev/null"
+	check "no updates in there" test -f /etc/pacman.d/hooks/00-rebuild-rewind.hook
+	check "no leftover lock"   grep -qs '^r! /var/lib/pacman/db.lck' /etc/tmpfiles.d/rebuild-pacman-lock.conf
 	check "menu waits its turn" grep -qx "COMMANDS_AFTER_SAVE=\"$MENU_AFTER\"" /etc/default/limine
 fi
 check "no stray conf"      sh -c '! test -f /boot/EFI/limine/limine.conf'
@@ -1258,14 +1303,10 @@ snapshot_entries() {
 if [[ "$SNAPBOOT" == yes ]]; then
 	check "approved version" sh -c "pacman -Q limine-snapper-sync | grep -qx 'limine-snapper-sync $LSS_VER'"
 	check "version held"     grep -Eq '^IgnorePkg.*\blimine-snapper-sync\b' /etc/pacman.conf
-	check "monthly backup test" systemctl is-enabled --quiet rebuild-backup-check.timer
 	check "snapshot folder"  grep -Eq '^[[:space:]]*//[+]?Snapshots' /boot/limine.conf
 	warn  "snapshot entries" snapshot_entries
 	warn  "sync watcher"     systemctl is-active --quiet limine-snapper-sync.service
 	warn  "restore tool"     command -v limine-snapper-restore
-	check "rewind points can write" sh -c "$SUDO lsinitcpio /boot/initramfs-linux.img | grep -c systemd-volatile-root > /dev/null"
-	check "no updates in there" test -f /etc/pacman.d/hooks/00-rebuild-rewind.hook
-	check "no leftover lock"   grep -qs '^r! /var/lib/pacman/db.lck' /etc/tmpfiles.d/rebuild-pacman-lock.conf
 	check "rewind check"     test -x /usr/local/bin/rewind-check
 	check "check after update" test -f /etc/pacman.d/hooks/zzz-rewind-check.hook
 	check "daily check"      systemctl is-enabled --quiet rewind-check.timer

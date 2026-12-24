@@ -21,6 +21,13 @@ if [[ $EUID != 0 && -z "${BACKUP_DIR:-}" ]]; then
 	exec sudo "$0" "$@"
 fi
 
+	# Ai - how it went is written down, for the health check and a notification;
+	#      a stand-in folder in a test leaves no note
+	#      stopped halfway it leaves none either, that says nothing
+how=failed
+trap 'how=""; exit 143' INT TERM HUP
+trap '[[ -z "$how" || -n "${BACKUP_DIR:-}" || ! -x /usr/local/bin/backup ]] || /usr/local/bin/backup record check "$how"' EXIT
+
 	# Ai - the drive mounts itself when it is opened, and locks again after
 ls "$BACKUP" > /dev/null 2>&1
 if [[ -z "${BACKUP_DIR:-}" ]] && ! findmnt -n "$BACKUP" > /dev/null; then
@@ -45,7 +52,17 @@ else
 	line ok "The newest home copy is $age_h hours old"
 fi
 
-	# Ai - a sample of files two minutes older than the copy, whose time is
+	# Ai - btrbk keeps the same moment on the system's disk as well; compared with
+	#      that, a file you renamed, changed or deleted since can't look lost
+older=(! -newerct "@$(( taken - 120 ))")
+SNAP="${SNAP_DIR-/mnt/data-root/.btrbk}"
+if [[ -n "$SNAP" && -d "$SNAP/$newest" ]]; then
+	LIVE="$SNAP/$newest"
+	older=()
+fi
+
+	# Ai - without it, against your files as they are now:
+	#      a sample of files two minutes older than the copy, whose time is
 	#      to the minute, not empty
 	#      and under 64 MB so the check stays quick; each one has to be in the
 	#      copy with the same checksum
@@ -61,7 +78,7 @@ while IFS= read -r -d '' f; do
 	else
 		differ=$(( differ + 1 ))
 	fi
-done < <(find "$LIVE" -xdev -type f -size +0 -size -64M ! -newerct "@$(( taken - 120 ))" -print0 2> /dev/null \
+done < <(find "$LIVE" -xdev -type f -size +0 -size -64M "${older[@]}" -print0 2> /dev/null \
 	| shuf -z -n "$FILES")
 
 if (( n == 0 )); then
@@ -69,6 +86,7 @@ if (( n == 0 )); then
 	exit 1
 elif (( same == n )); then
 	line ok "$same of $n files read back the same from the copy"
+	how=ok
 	exit 0
 else
 	line look "$same of $n read back the same; $differ differ, $missing missing from the copy"
