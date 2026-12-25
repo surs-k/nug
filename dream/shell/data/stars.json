@@ -53,7 +53,7 @@
 		},
 		{
 			"id": "bootes", "name": "Bootes", "as": "the stars Odysseus steered by", "turn": 12, "size": 240,
-			"opens": "Odysseus", "do": "sh gtk-launch rebuild-odysseus", "needs": "~/.local/share/applications/rebuild-odysseus.desktop",
+			"opens": "Odysseus", "do": "sh gtk-launch rebuild-odysseus", "needs": "/usr/share/applications/rebuild-odysseus.desktop",
 			"stars": [[5340, 213.915, 19.183, -0.04, 1.23], [5506, 221.247, 27.074, 2.7, 0.97], [5681, 228.876, 33.315, 3.47, 0.95], [5602, 225.487, 40.391, 3.5, 0.97], [5435, 218.02, 38.308, 3.03, 0.19], [5429, 217.958, 30.371, 3.58, 1.3], [5235, 208.671, 18.398, 2.68, 0.58]],
 			"links": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 6]]
 		},

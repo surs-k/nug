@@ -105,13 +105,12 @@ Singleton {
 		command: ["sh", "-c", `
 			while [ $# -gt 1 ]; do
 				case $2 in
-					zsh) case $SHELL in */zsh) [ -d "\${ZDOTDIR:-$HOME/.config/zsh}/conf.d/hyde" ] ;; *) false ;; esac ;;
 					"~"*) [ -e "$HOME\${2#"~"}" ] ;;
 					*/*) [ -e "$2" ] ;;
 					*) command -v "$2" > /dev/null ;;
 				esac || echo "$1"
 				shift 2
-			done`, "sh", ...root.every.reduce((all, h) => all.concat(...(h.zsh ? ["zsh"] : []).concat(h.needs ?? []).map(n => [h.id, n])), [])]
+			done`, "sh", ...root.every.reduce((all, h) => all.concat(...[].concat(h.needs ?? []).map(n => [h.id, n])), [])]
 		stdout: StdioCollector { onStreamFinished: { root.lacks = text.split("\n").filter(l => l); root.write() } }
 	}
 }

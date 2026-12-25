@@ -83,16 +83,14 @@ FAILHIST="$LOGDIR/failures-history.txt"
 	#      a numbered stage that is not one of them, a stage already done, so
 	#      a problem from before the restart is still told at the end
 	#      every other line, from the stash or an older run, moves to the
-	#      history; 25-shell is a stage only where the run installs Dream, a
-	#      line from  desktop add dream  belongs to no run
+	#      history
 roll_failures() {
-	local keep gone own=0
-	with_dream && own=1
+	local keep gone
 	if [[ -s "$FAILLOG" ]]; then
 			# shellcheck disable=SC2016  # expanded by awk
-		local pick='{ split($2, w, " "); k = w[1] ~ /^[0-9][0-9]-/ && (own || w[1] != "25-shell") && !index(run, " " w[1] " ") }'
-		keep="$(awk -F'\t' -v own="$own" -v run=" $* " "$pick k" "$FAILLOG")"
-		gone="$(awk -F'\t' -v own="$own" -v run=" $* " "$pick !k" "$FAILLOG")"
+		local pick='{ split($2, w, " "); k = w[1] ~ /^[0-9][0-9]-/ && !index(run, " " w[1] " ") }'
+		keep="$(awk -F'\t' -v run=" $* " "$pick k" "$FAILLOG")"
+		gone="$(awk -F'\t' -v run=" $* " "$pick !k" "$FAILLOG")"
 		if [[ -n "$gone" ]]; then
 			printf '\n===== %s =====\n%s\n' "$(date -Is)" "$gone" >> "$FAILHIST"
 		fi
@@ -531,54 +529,6 @@ stop_tree() {
 	mapfile -t tree < <(tree_pids "$pid")
 	kill -TERM "${tree[@]}" 2>/dev/null || true
 	wait "$pid" 2>/dev/null || true
-}
-
-	# Ai - capped SECONDS COMMAND: runs it in front, with the keyboard and the
-	#      screen, for a long installer that asks questions of its own
-	#      past the limit it and everything it started are stopped, root's
-	#      parts too; timeout alone stops only the first one, and what hung
-	#      or was still installing would go on beside the next try
-	#      gives 124 then, as timeout does
-capped() {
-	local limit=$1 dir watch rc=0
-	shift
-	dir="$(mktemp -d)"
-	(
-		trap - ERR INT
-		set +e
-		for (( n = 0; n < limit; n++ )); do
-			kill -0 "$$" 2> /dev/null || exit 0
-			sleep 1
-		done
-		: > "$dir/late"
-		mapfile -t tree < <(tree_pids "$(< "$dir/pid")")
-		$SUDO kill -TERM "${tree[@]}" 2> /dev/null
-		for (( n = 0; n < 30; n++ )); do
-			left=0
-				# Ai - one that is dead but not yet cleared away is gone too
-			for p in "${tree[@]}"; do
-				[[ -d "/proc/$p" ]] && ! grep -q '^State:[[:space:]]*Z' "/proc/$p/status" 2> /dev/null && left=1
-			done
-			(( left )) || exit 0
-			sleep 1
-		done
-		$SUDO kill -KILL "${tree[@]}" 2> /dev/null
-	) &
-	watch=$!
-		# shellcheck disable=SC2016  # expanded by the bash it starts
-	bash -c 'echo "$$" > "$1"; shift; exec "$@"' _ "$dir/pid" "$@" || rc=$?
-	if [[ -e "$dir/late" ]]; then
-		wait "$watch" 2> /dev/null || true
-		rc=124
-	else
-		local -a tree
-		mapfile -t tree < <(tree_pids "$watch")
-		kill -TERM "${tree[@]}" 2> /dev/null || true
-		wait "$watch" 2> /dev/null || true
-	fi
-	rm -f "${dir:?}/pid" "${dir:?}/late"
-	rmdir "$dir" 2> /dev/null || true
-	return "$rc"
 }
 
 	# Ai - the spinner line itself, output goes to the log
@@ -1165,76 +1115,6 @@ stashed() { $SUDO test -e "$STASH/$1"; }
 waiting()  { stashed "$1" && ! stashed ".back-$1"; }
 put_back() { $SUDO touch "$STASH/.back-$1"; }
 
-	# Ai - your Hyprland files around HyDE's installer, which overwrites some
-	#      a copy is taken right before it runs, so what goes back is what you
-	#      had that minute; the stash's copy could be weeks older and went
-	#      over newer edits (third review, 21 December 2026)
-	#      Ctrl+C puts them back too, on the way out; a copy that is still there
-	#      means a power cut half way: that one is yours and goes back, and
-	#      what is there now is kept beside it, you may have edited it since
-	#      an empty one means you had no such files yet
-HYPR_OUT=0
-HYPR="$HOME/.config/hypr"
-HYPR_BEFORE="$HOME/.rebuild/hypr-before"
-HYPR_SUMS="$HOME/.rebuild/hypr-from-hyde.sums"
-
-hypr_sums() {
-	[[ -d "$1" ]] || return 0
-	( cd "$1" && find . -type f -print0 | sort -z | xargs -0r sha256sum )
-}
-
-hypr_keep() {
-	local now
-	install -d "${HYPR_BEFORE%/*}"
-	if [[ -n "$(ls -A "$HYPR_BEFORE" 2> /dev/null)" && -d "$HYPR" ]]; then
-		now="$HOME/.rebuild/hypr-$(date +%F-%H%M%S)"
-		cp -a "$HYPR" "$now"
-		aside "HyDE's installer was cut off last time: your Hyprland files from before it go back, the ones there now are kept in $now"
-	elif [[ ! -d "$HYPR_BEFORE" && -d "$HYPR" ]]; then
-		rm -rf "${HYPR_BEFORE:?}.new"
-		cp -a "$HYPR" "$HYPR_BEFORE.new"
-		mv -T "$HYPR_BEFORE.new" "$HYPR_BEFORE"
-	else
-		install -d "$HYPR_BEFORE"
-	fi
-	HYPR_OUT=1
-}
-
-	# Ai - a file still exactly as HyDE wrote it is HyDE's, not yours, and its
-	#      newer one stays; which those are is written down here every time
-hypr_put_back() {
-	local f sum count=0 hyde now
-	install -d "${HYPR_SUMS%/*}"
-	hyde="$(cat "$HYPR_SUMS" 2> /dev/null || true)"
-	now="$(hypr_sums "$HYPR")"
-	{
-		grep -vxFf <(hypr_sums "$HYPR_BEFORE") <<< "$now" || true
-		grep -xFf <(printf '%s' "$hyde") <<< "$now" || true
-	} | sort -u > "$HYPR_SUMS.new"
-	mv "$HYPR_SUMS.new" "$HYPR_SUMS"
-	[[ -d "$HYPR_BEFORE" ]] || return 0
-
-	while IFS= read -r -d '' f; do
-		cmp -s "$HYPR_BEFORE/$f" "$HYPR/$f" && continue
-		if [[ -f "$HYPR/$f" ]]; then
-			sum="$(cd "$HYPR_BEFORE" && sha256sum "./$f")"
-			grep -qxF -- "$sum" <<< "$hyde" && continue
-		fi
-		install -d "$(dirname "$HYPR/$f")"
-		cp -a --remove-destination "$HYPR_BEFORE/$f" "$HYPR/$f"
-		printf 'put back: %s\n' "$f" >&3
-		count=$(( count + 1 ))
-	done < <(find "$HYPR_BEFORE" \( -type f -o -type l \) -printf '%P\0')
-
-	rm -rf "${HYPR_BEFORE:?}"
-	HYPR_OUT=0
-	if (( count )); then
-		aside "HyDE changed $count of your Hyprland files, your versions were put back"
-	else
-		note "HyDE left your Hyprland files alone"
-	fi
-}
-
 	# Ai - logged in means Mullvad names an account and the device still
 	#      counts: one removed on Mullvad's website still names the account,
 	#      but its tunnel never comes up again
@@ -1448,52 +1328,50 @@ export USERNAME
 
 ## Desktop
 
-	# Ai - which desktop the install brings, your call 23 December 2026:
-	#      Dream, your own (dream/, 25-shell), HyDE (20-desktop), or both
-	#      run.sh asks once and saves it as WANT_HYDE and WANT_DREAM
-	#      an install from before the question has HyDE, so it counts as HyDE
-	#      without being asked: its own files say so, or answers to questions
-	#      that were always asked, or a desktop stage that is done
-	#      an answer that is there always wins, also over a kept home that
-	#      still holds HyDE's files
-if [[ -z "${WANT_HYDE:-}" ]] && {
-	[[ -f "${XDG_DATA_HOME:-$HOME/.local/share}/hypr/hyde.lua" || -n "${WANT_CHAOTIC_REMOVE:-}${WANT_DESKTOPS:-}" ]] \
-		|| stage_is_done 20-desktop
-}; then
-	WANT_HYDE=yes
-	WANT_DREAM="${WANT_DREAM:-no}"
-fi
+	# Ai - Dream, your own (dream/, 25-shell), is the only desktop there is,
+	#      your call 24 December 2026; HyDE and the others are gone
 
-with_hyde()  { [[ "${WANT_HYDE:-yes}" != no ]]; }
-with_dream() { [[ "${WANT_DREAM:-no}" == yes ]]; }
+	# Ai - an older system that still runs HyDE, by the program only HyDE's
+	#      install built; a kept home on a new system doesn't count
+runs_hyde() { pacman -Qq hyprquery-git > /dev/null 2>&1; }
 
-	# Ai - no answer yet, or one that leaves the machine without a desktop
-	#      Dream taken off again where another one was added is an answer:
-	#      the desktop command keeps a list of what each brought
-DESKTOP_LISTS="${DESKTOP_LISTS:-/var/lib/rebuild/desktops}"
-desktop_unasked() {
-	[[ -z "${WANT_HYDE:-}" ]] \
-		|| { ! with_hyde && ! with_dream && ! compgen -G "$DESKTOP_LISTS/*.pkgs" > /dev/null; }
-}
-
-	# Ai - which session opens by itself after the PIN: the one that opened so
-	#      far, if it is still there, or Dream, or HyDE's own through uwsm
-	#      a bare Hyprland is nobody's desktop, so without HyDE it never counts
-	#      as the one that opened so far
-WAYLAND_SESSIONS=/usr/share/wayland-sessions
-X_SESSIONS=/usr/share/xsessions
-login_session() {   # the session so far, as sddm.conf names it, or nothing
-	local was=${1:-}
-	if [[ -n "$was" && ( -f "$WAYLAND_SESSIONS/$was" || -f "$X_SESSIONS/$was" ) ]] \
-		&& { with_hyde || [[ "$was" != hyprland* ]]; }; then
-		printf '%s' "$was"
-	elif with_dream && [[ -f "$WAYLAND_SESSIONS/dream.desktop" ]]; then
-		printf 'dream.desktop'
-	elif with_hyde && [[ -f "$WAYLAND_SESSIONS/hyprland-uwsm.desktop" ]]; then
-		printf 'hyprland-uwsm.desktop'
-	else
-		return 1
+	# Ai - HyDE's shell and session files in a home that no longer has HyDE, put
+	#      aside in ~/.rebuild, where they can be fetched back from
+	#      ~/.zshrc goes along: under HyDE zsh never read it, so it is from
+	#      before HyDE, and what it needs may be long gone
+	#      HyDE keeps zsh's other files in the same folder, such as the commands
+	#      you typed; those are copied to where zsh looks without HyDE
+hyde_leftovers_aside() {
+	local to f rel
+	to="$HOME/.rebuild/hyde-aside-$(date +%F-%H%M%S)"
+	local found=()
+	if grep -qs 'ZDOTDIR' "$HOME/.zshenv" && [[ -d "$HOME/.config/zsh/conf.d/hyde" ]]; then
+		found+=(.zshenv .config/zsh .zshrc)
 	fi
+	for f in env env-hyprland env.d/00-hyde.sh env.d/01-gpu.sh env-hyprland.d/00-hyde.sh; do
+		[[ -e "$HOME/.config/uwsm/env.d/00-hyde.sh" ]] && found+=(".config/uwsm/$f")
+	done
+		# Ai - its colours for the newer GNOME programs, a link into its theme;
+		#      Dream leaves a file there alone that is not its own
+	if [[ "$(readlink "$HOME/.config/gtk-4.0")" == */themes/* ]]; then
+		found+=(.config/gtk-4.0)
+	fi
+	(( ${#found[@]} )) || return 0
+	for rel in "${found[@]}"; do
+		[[ -e "$HOME/$rel" || -L "$HOME/$rel" ]] || continue
+		mkdir -p "$to/$(dirname "$rel")"
+		mv "$HOME/$rel" "$to/$rel"
+	done
+	for f in "$to"/.config/zsh/.[!.]*; do
+		case "${f##*/}" in .zshrc|.zshenv|.p10k.zsh|.zcompdump*) continue ;; esac
+			# Ai - the newer of the two is the one in use, such as the
+			#      commands you typed since HyDE came; an older one that
+			#      was in your home already stays beside it as name.~1~
+		if [[ -f "$f" && ( ! -e "$HOME/${f##*/}" || "$f" -nt "$HOME/${f##*/}" ) ]]; then
+			cp -p --backup=numbered "$f" "$HOME/"
+		fi
+	done
+	note "HyDE's shell and session files put aside: ${to/#$HOME/\~}"
 }
 
 
@@ -1596,32 +1474,6 @@ yesno() {
 }
 
 
-## Which desktop
-
-	# Ai - one question, three answers, saved as two; the first letter is enough
-ask_desktop() {
-	local reply
-	act_line "Which desktop do you want on this machine?"
-	act_line ""
-	act_line "  dream   your own: everything grows out of the time at the top"
-	act_line "  hyde    HyDE, a finished desktop made by others"
-	act_line "  both    side by side on the login screen, Dream opens by itself"
-	act_line ""
-	while true; do
-		reply="$(ask 'Dream, HyDE or both' dream)"
-		case "${reply,,}" in
-			d|dream) WANT_HYDE=no  WANT_DREAM=yes ;;
-			h|hyde)  WANT_HYDE=yes WANT_DREAM=no ;;
-			b|both)  WANT_HYDE=yes WANT_DREAM=yes ;;
-			*)       act_line "Type dream, hyde or both."; continue ;;
-		esac
-		break
-	done
-	save_cfg WANT_HYDE "$WANT_HYDE"
-	save_cfg WANT_DREAM "$WANT_DREAM"
-}
-
-
 ## Confirm
 
 	# Ai - YES in capitals says yes, anything else returns false so the caller
@@ -1710,6 +1562,72 @@ online() {
 	fi
 
 	return 0
+}
+
+
+## Kept home
+
+	# Ai - was this home there before this system, so files in it are yours and
+	#      not from here; a new one is made after /etc, a kept one is older
+home_kept() {
+	local home sys
+	home="$(stat -c %W "$HOME" 2> /dev/null || true)"
+	sys="$(stat -c %W "${SYS_ETC:-/etc}" 2> /dev/null || true)"
+	[[ "$home" =~ ^[1-9][0-9]*$ && "$sys" =~ ^[1-9][0-9]*$ ]] && (( home < sys ))
+}
+
+
+## Flathub
+
+	# Ai - programs from Flathub live apart and see none of the theme; the newer
+	#      GNOME ones take their colours from one small file, which they may
+	#      now read, not change
+	#      HyDE told all of them the name of its own theme, which wins over any
+	#      file, so that goes
+flatpaks_see_theme() {
+	flatpak override --user --filesystem=xdg-config/gtk-4.0:ro || return 1
+	if grep -qsE '^(GTK|ICON)_THEME=' "$HOME/.local/share/flatpak/overrides/global"; then
+		flatpak override --user --unset-env=GTK_THEME --unset-env=ICON_THEME
+	fi
+}
+
+
+## At login
+
+	# Ai - a program's window opens with the desktop: its own launcher, copied
+	#      into your autostart folder
+	#      the old one goes first: Mullvad's own switch puts a link to that
+	#      same launcher there, cp will not copy a file onto itself, and that
+	#      ended the Mullvad stage of the practice install on a real, kept
+	#      home (24 December 2026)
+at_login() {   # the launcher
+	mkdir -p "$HOME/.config/autostart"
+	cp --remove-destination "$1" "$HOME/.config/autostart/${1##*/}"
+}
+
+
+## Trial
+
+	# Ai - the December trial left its own odysseus and comfyui in your home,
+	#      with launchers, and what lies in ~/.local/bin answers first: the new
+	#      Odysseus launcher got the old command, which only showed its usage
+	#      line (24 December 2026)
+	#      both say in their first lines that the installer replaces them; they
+	#      go aside, not away, and a command of your own stays
+trial_aside() {   # odysseus or comfyui
+	local to="$HOME/.rebuild/trial-aside" f found=()
+	f=".local/bin/$1"
+	if grep -qs '^# Made .* for the AI trial; the installer will replace it' "$HOME/$f"; then
+		found+=("$f")
+	fi
+	f=".local/share/applications/ai-trial-$1.desktop"
+	[[ -f "$HOME/$f" ]] && found+=("$f")
+	(( ${#found[@]} )) || return 0
+	for f in "${found[@]}"; do
+		mkdir -p "$to/${f%/*}"
+		mv --backup=numbered "$HOME/$f" "$to/$f"
+	done
+	note "the trial's own $1 is put aside in ${to/#$HOME/\~}, the new one answers now"
 }
 
 
@@ -1890,7 +1808,11 @@ boot_medium() {
 disk_labels() {
 	local l
 	l="$(lsblk -rno PARTLABEL "$1" 2> /dev/null || true)"
-	awk 'NF' <<< "$l" | paste -sd, - || true
+	l="$(awk 'NF' <<< "$l" | paste -sd, - || true)"
+	if [[ -z "$l" ]] && grep -qx part <<< "$(lsblk -rno TYPE "$1" 2> /dev/null || true)"; then
+		l="parts without a name"
+	fi
+	printf '%s\n' "$l"
 }
 
 	# Ai - a disk with a part named backup holds your backup copies, and the
@@ -1900,6 +1822,17 @@ holds_backup() {
 	local l
 	l="$(lsblk -rno PARTLABEL "$1" 2> /dev/null || true)"
 	grep -qx backup <<< "$l"
+}
+
+	# Ai - how old the stash in a kept home is, in hours; none when there is
+	#      none
+	#      the package list tells it, every stash writes that one fresh; the
+	#      folder itself also changes when a stage puts a part back
+stash_age() {   # that home folder
+	local made
+	made="$(stat -c %Y "$1/.rebuild/stash/packages.txt" 2> /dev/null || true)"
+	[[ "$made" =~ ^[0-9]+$ ]] || { printf 'none\n'; return 0; }
+	printf '%s\n' "$(( ( $(date +%s) - made ) / 3600 ))"
 }
 
 	# Ai - a part named cryptdata on any disk here: an earlier install's
@@ -2183,9 +2116,6 @@ cleanup() {
 		#      point, a stage that stops half way still has to tell you what
 		#      went wrong before it stopped
 	act_close
-
-		# Ai - stopped while HyDE's installer had your Hyprland files
-	if (( HYPR_OUT )); then hypr_put_back || true; fi
 
 		# Ai - a deliberate exit never passes through the error trap first, so the
 		#      stop is written down here, before the stage summary is printed

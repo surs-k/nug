@@ -35,6 +35,15 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 	[ "$(jq '([.[].id] | length) - ([.[].id] | unique | length)' "$D/keys.json")" = 0 ]
 }
 
+@test "a hint says what it needs, one thing or several, and the check gets each" {
+	command -v node > /dev/null || skip "node is not here"
+	local how
+	how="$(sed -n 's/^.*"sh", \.\.\.root\.every\.reduce(\(.*\), \[\])\]$/\1/p' "$D/shell/core/Hints.qml")"
+	[ -n "$how" ]
+	run node -e "const f = $how; console.log([{id:'a',needs:'x'},{id:'b',needs:['y','z']},{id:'c'}].reduce(f, []).join(' '))"
+	[ "$output" = "a x b y b z" ]
+}
+
 @test "every hint about a key knows that key" {
 	run jq -rn --slurpfile k "$D/keys.json" --slurpfile h "$D/hints.json" '[$k[0][].id] as $ids | [$h[0] | .. | objects | .key? // empty | strings] - $ids | .[]'
 	[ "$output" = "" ]

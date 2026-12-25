@@ -70,7 +70,9 @@ services:
     volumes:
       - invidious-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kemal -d invidious"]
+      # over the network, as Invidious asks: while it sets itself up the first
+      # time it answers inside its own container only, and Invidious came too early
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kemal -d invidious"]
       interval: 30s
       timeout: 5s
       retries: 3

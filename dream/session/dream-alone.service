@@ -1,8 +1,8 @@
 [Unit]
-Description=Dream: keep the helpers of other desktops out while it runs
+Description=Dream: keep doubled helpers out while it runs
 # Dream shows notifications, Wi-Fi and Bluetooth itself. These would do it a
 # second time and take 100 MB. Nothing is changed for good: when you log out
-# they may start again, so HyDE has them as before.
+# they may start again.
 PartOf=graphical-session.target
 
 [Service]

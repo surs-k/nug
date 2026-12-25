@@ -18,16 +18,14 @@ Full runs took 25 and 41 minutes on 6 December 2026; a slow download can stretch
 bash ~/rebuild/scripts/vm-test.sh open
 ```
 
-The installed system opens in a window. At start it asks the PIN, then you log in with the same PIN; both are `AUTO_PIN` in `scripts/vm-answers.conf`, and the admin password is `AUTO_ADMIN`. Every desktop you chose is in the session list on the login screen.
+The installed system opens in a window. At start it asks the PIN, then you log in with the same PIN; both are `AUTO_PIN` in `scripts/vm-answers.conf`, and the admin password is `AUTO_ADMIN`.
 
 | Command | Does |
 |---|---|
 | `vm-test.sh run` | Install from scratch and fetch the report |
 | `vm-test.sh run --until 20-desktop` | Same, but stop after that stage |
 | `vm-test.sh run --first-boot` | Install, then test only the first boot: chip and PIN (one wrong PIN first), spare kernel, PIN login, admin password |
-| `vm-test.sh run --desktops plasma,gnome` | Same, with those extra desktops |
 | `REBUILD_VM_DIR=~/vms/laptop vm-test.sh run --laptop` | The laptop install: one disk on USB, as the external SSD is, and no self hosting. Give it its own folder |
-| `REBUILD_VM_DIR=~/vms/dream-test vm-test.sh run --dream` | The install with Dream, your own desktop, and no HyDE at all. Also with `--laptop` and `--stick`. Give it its own folder |
 | `VM_HEADLESS_GL=1 vm-test.sh probe FILE` | The VM gets the 3D card virt-manager gives the everyday VMs, with no window; Sunshine needs it to see the screen |
 | `vm-test.sh stream on` | Passes Sunshine's streaming ports from this PC's address at home into the running test VM; `stream off` takes them away, `stream status` says which. `STREAM_ADDR=127.0.0.1` passes them on this PC only, for a second test VM |
 | `vm-test.sh run --stick ~/vms/stick/dream-os-DATE.iso` | Starts from the install stick `stick.sh build` made, through the VM's firmware as a USB disk, and pulls it out once it has copied itself in. Also with `--laptop` and `reinstall`. |
@@ -56,7 +54,7 @@ Runs on the VM and on the real PC. It changes nothing. It reads the system and s
 | Sandbox | What each app can touch: which apps are fenced off, which are published by their own author, which can read your whole home folder |
 | Recovery | Undoing a mistake: system snapshots, home snapshots, copies on a second disk |
 | Performance | Startup time and its slowest parts, memory and its largest users, disk, graphics driver, logged errors |
-| Desktops | What you can log in to |
+| Desktop | What you log in to |
 
 Each line carries one of these:
 
@@ -70,46 +68,6 @@ Each line carries one of these:
 Under each line: **why** it matters, and **check**, the command that shows the same thing, so nothing has to be taken on trust.
 
 The report is saved to `~/rebuild-report.txt`. It holds no addresses, serials, or keys.
-
-## Desktops
-
-```bash
-desktop
-```
-
-Lists everything, with what each is like. Also in the app launcher as **Desktops**.
-
-### Hyprland setups like HyDE: try, then go back
-
-These are finished desktops other people publish on GitHub: illogical-impulse (end-4), ML4W, Caelestia, JaKooLit. They all write into the same settings folders HyDE uses, so one replaces the other while you try it.
-
-| Command | Does |
-|---|---|
-| `desktop try end4` | Takes a snapshot, then runs that setup's own installer |
-| `desktop back` | Puts everything back the way it was before the trial |
-| `desktop keep` | Stays on the trial and deletes the snapshot |
-
-What `desktop back` returns: every hidden settings folder in your home, the packages (added ones removed, removed ones reinstalled), system settings files the installer changed, and your login shell. Then restart.
-
-What it never touches, in either direction: Documents, Downloads, and every other visible folder.
-
-Changes to app settings you make during a trial are undone with it. A trial is for looking, not for working in.
-
-The installers are other people's programs. They ask their own questions and for your password. Try a setup in the test VM first: `vm-test.sh open`, log in, open a terminal, `desktop try NAME`.
-
-To add a setup to the list, add one line to `SETUPS` at the top of `scripts/desktop.sh`.
-
-### Classic desktops: add beside HyDE
-
-Plasma, GNOME, COSMIC, Niri, Sway, Xfce. These keep their own settings, so they sit beside HyDE as extra choices on the login screen.
-
-| Command | Does |
-|---|---|
-| `desktop add plasma` | Installs it and puts it on the login screen |
-| `desktop remove plasma` | Removes it and exactly the packages it brought in |
-| `desktop restore plasma` | Puts shared settings back as they were before it was added |
-
-To switch: log out, pick from the list on the login screen, log in.
 
 ## Windows for seeing and changing things
 

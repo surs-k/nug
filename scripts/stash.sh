@@ -87,7 +87,7 @@ not_back_yet() {
 	CARRIED=0
 	$SUDO test -d "$LAST/libvirt" || return 0
 	if $SUDO test -e "$LAST/.back-libvirt"; then return 0; fi
-	for part in libvirt libvirt-swtpm libvirt-nvram; do
+	for part in libvirt libvirt-swtpm libvirt-nvram libvirt-snapshot; do
 		$SUDO test -d "$LAST/$part" || continue
 		while IFS= read -r x; do
 			$SUDO test -e "$STASH/$part/$x" && continue
@@ -123,6 +123,18 @@ if $SUDO sh -c 'ls /etc/libvirt/qemu/*.xml' > /dev/null 2>&1; then
 		pass "VM chips and firmware settings"
 	fi
 
+		# Ai - a VM's saved states lie on @vms, but the list of them is on the
+		#      system disk; without it none can be picked any more, and their
+		#      files look like leftovers while the VM's disk is built on them
+		#      with none the folder is there all the same, empty, so 40-virt
+		#      can tell "none" from "a stash of before 24 December 2026"
+	if $SUDO sh -c 'ls -d /var/lib/libvirt/qemu/snapshot/*/' > /dev/null 2>&1; then
+		$SUDO cp -a /var/lib/libvirt/qemu/snapshot "$STASH/libvirt-snapshot"
+		pass "the list of your VMs' saved states"
+	elif ! from_last libvirt-snapshot "the list of your VMs' saved states"; then
+		$SUDO install -d -m 711 "$STASH/libvirt-snapshot"
+	fi
+
 	not_back_yet
 		# Ai - all of them are on this system, so no stage here needs to put
 		#      them back
@@ -133,6 +145,7 @@ else
 	from_last libvirt "VM definitions" || info "no VMs to save"
 	from_last libvirt-swtpm "VM chips" || true
 	from_last libvirt-nvram "VM firmware settings" || true
+	from_last libvirt-snapshot "the list of your VMs' saved states" || true
 fi
 
 
@@ -251,14 +264,9 @@ pass "package list, $(wc -l < <($SUDO cat "$STASH/packages.txt")) packages"
 
 ## Hypr
 
-	# Ai - a spare copy: these files are in your home, which is kept, and
-	#      20-desktop guards them itself while HyDE's installer runs
-	#      when that was cut off half way, its own copy of yours is the one
-if [[ -n "$(ls -A "$HYPR_BEFORE" 2> /dev/null)" ]]; then
-	$SUDO cp -a "$HYPR_BEFORE" "$STASH/hypr"
-	pass "Hyprland config, from before HyDE's installer was cut off"
-elif [[ -d "$HYPR" && ! -d "$HYPR_BEFORE" ]]; then
-	$SUDO cp -a "$HYPR" "$STASH/hypr"
+	# Ai - a spare copy: these files are in your home, which is kept
+if [[ -d "$HOME/.config/hypr" ]]; then
+	$SUDO cp -a "$HOME/.config/hypr" "$STASH/hypr"
 	pass "Hyprland config"
 else
 	from_last hypr "Hyprland config" || true
@@ -274,7 +282,9 @@ section "System copy"
 	#      the stash leaves out can still be found after the reinstall: a
 	#      setting under /etc, a program's own data under /var
 	#      btrfs sends the system as it is this minute, a few minutes for
-	#      tens of GB; only one copy is kept, the next stash replaces it
+	#      tens of GB; only one copy of each install is kept, its next stash
+	#      replaces it. A copy another install made stays: after a reinstall
+	#      it is all that is left of the system before, and only you delete it
 	#      the PC only: the laptop has no backup drive
 	#      look in it after the reinstall:  ls /mnt/backup/old-system-*
 	#      the snapshot is made beside the system, not inside it, so Snapper
@@ -285,22 +295,44 @@ elif ! { ls /mnt/backup > /dev/null 2>&1; findmnt -n /mnt/backup > /dev/null; };
 	warn "system copy" false
 	note "no backup drive at /mnt/backup, so no copy of today's system"
 else
-	OLDSYS="old-system-$(date +%F)"
+	OLDSYS="old-system-$(date +%F-%H%M)"
 	ROOTDEV="$(findmnt -no SOURCE / | sed 's/\[.*\]$//')"
 	TOP="$(mktemp -d)"
 	$SUDO mount -o subvolid=5 "$ROOTDEV" "$TOP"
-	$SUDO btrfs subvolume delete "$TOP/$OLDSYS" > /dev/null 2>&1 || true
+		# Ai - what a stash that was cut off left behind: its snapshot here,
+		#      and a copy that never got whole, which btrfs leaves writable
+	while read -r old; do
+		$SUDO btrfs subvolume delete "$old" > /dev/null 2>&1 || true
+	done < <($SUDO find "$TOP" -maxdepth 1 -name 'old-system-*')
+	while read -r old; do
+		if says 'ro=false' $SUDO btrfs property get -ts "$old" ro; then
+			$SUDO btrfs subvolume delete "$old" > /dev/null 2>&1 || true
+		fi
+	done < <($SUDO find /mnt/backup -maxdepth 1 -name 'old-system-*')
+
+	COPIED=no
 	if run "snapshot today's system" $SUDO btrfs subvolume snapshot -r / "$TOP/$OLDSYS"; then
-		$SUDO btrfs subvolume delete "/mnt/backup/$OLDSYS" > /dev/null 2>&1 || true
-		if run "copy it to the backup drive" bash -o pipefail -c "$SUDO btrfs send -q '$TOP/$OLDSYS' | $SUDO btrfs receive -q /mnt/backup"; then
+			# Ai - the PC stays awake for it, HyDE's idle timer puts it to sleep
+			#      after some minutes; the screen still locks
+		if run "copy it to the backup drive" $SUDO systemd-inhibit --what=sleep --who=rebuild --why="copying the system" \
+			bash -o pipefail -c "btrfs send -q '$TOP/$OLDSYS' | btrfs receive -q /mnt/backup"; then
+			COPIED=yes
 			pass "today's system on the backup drive: /mnt/backup/$OLDSYS"
-				# Ai - the older copy goes only once the new one is whole
+				# Ai - this install's older copy goes only once the new one is whole
 			while read -r old; do
-				[[ -n "$old" && "$old" != "$OLDSYS" ]] && $SUDO btrfs subvolume delete "/mnt/backup/$old" > /dev/null
+				[[ -n "$old" && "$old" != "$OLDSYS" ]] || continue
+				if $SUDO cmp -s "/mnt/backup/$old$INSTALL_ID" "$INSTALL_ID"; then
+					$SUDO btrfs subvolume delete "/mnt/backup/$old" > /dev/null
+				else
+					note "kept, from the system before this one: /mnt/backup/$old"
+				fi
 			done < <($SUDO find /mnt/backup -maxdepth 1 -name 'old-system-*' -printf '%f\n')
+		else
+			$SUDO btrfs subvolume delete "/mnt/backup/$OLDSYS" > /dev/null 2>&1 || true
 		fi
 		$SUDO btrfs subvolume delete "$TOP/$OLDSYS" > /dev/null || true
 	fi
+	[[ "$COPIED" == yes ]] || flag "today's system was not copied to the backup drive; the last copy, if there was one, is still there"
 	$SUDO umount "$TOP"
 	rmdir "$TOP"
 fi

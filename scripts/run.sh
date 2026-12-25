@@ -29,7 +29,6 @@ while [[ $# -gt 0 ]]; do
 		--list)  MODE=list;  shift ;;
 		stash)   exec bash "$SCRIPTS/stash.sh" ;;
 		verify)  shift; exec bash "$SCRIPTS/verify.sh" "$@" ;;
-		desktop) shift; exec bash "$SCRIPTS/desktop.sh" "$@" ;;
 		-h|--help)
 			cat << 'HELPEOF'
 
@@ -42,7 +41,6 @@ while [[ $# -gt 0 ]]; do
   rebuild --list             show what is done and what is not
   rebuild stash              save the system disk's settings before a reinstall
   rebuild verify             report on security, privacy, recovery and speed
-  rebuild desktop            add, remove or list desktops on the login screen
 
   Stages are safe to run again. Package installs skip what is already
   there, and every section checks before it acts, so a rerun costs
@@ -53,6 +51,9 @@ HELPEOF
 		*)
 			printf 'Unknown option: %s\n' "$1" >&2
 			printf 'Try: rebuild --help\n' >&2
+				# Ai - a typing slip is no fault of the install, so the list of
+				#      problems is left alone
+			STOP_RECORDED=1
 			exit 1 ;;
 	esac
 done
@@ -65,7 +66,6 @@ STAGES=(
 	10-base
 	20-desktop
 	25-shell
-	26-desktops
 	30-security
 	40-virt
 	50-bkp-net
@@ -85,7 +85,6 @@ declare -A ABOUT=(
 	[10-base]="locale, boot menu, swap, AUR helper"
 	[20-desktop]="graphics driver, login screen and what the desktop stands on"
 	[25-shell]="Dream, your own desktop"
-	[26-desktops]="the desktop command, and any extra desktops you chose"
 	[30-security]="Mullvad VPN and the firewall"
 	[40-virt]="KVM and the VM network"
 	[50-bkp-net]="SSH, snapshots, backups, snapshot boot entries"
@@ -98,22 +97,12 @@ declare -A ABOUT=(
 )
 
 
-## Chosen
-
-	# Ai - 25-shell is a stage only where you chose Dream; beside HyDE it can
-	#      also come later, with  desktop add dream , or be asked for by name
-chosen() {
-	[[ "$1" != 25-shell ]] || with_dream || [[ "$TARGET" == 25-shell ]]
-}
-
-
 ## Listing
 
 	# Ai - an early exit, so asking what is done does not print banners at you
 if [[ "$MODE" == list ]]; then
 	printf '\n'
 	for st in "${STAGES[@]}"; do
-		chosen "$st" || stage_is_done "$st" || continue
 		if stage_is_done "$st"; then
 			printf '  done     %s\n' "$st"
 		else
@@ -128,6 +117,20 @@ fi
 section "Order"
 
 
+## Old
+
+	# Ai - a system that still runs HyDE is from before Dream was the only
+	#      desktop; half of each would be neither, so it is left as it is, and
+	#      a new install from the stick, which keeps your files, brings Dream
+	#      stash and verify work here all the same, they never get this far
+if runs_hyde; then
+	flag "This system still runs HyDE, and this version of the scripts only brings Dream."
+	printf '\n  Nothing was changed. Install from the stick, keeping your files, to get Dream.\n\n' >&2
+	STOP_RECORDED=1
+	exit 1
+fi
+
+
 ## Depends
 
 	# Ai - what each stage actually needs, rather than just the one before it
@@ -138,7 +141,6 @@ declare -A DEPENDS=(
 	[10-base]=""
 	[20-desktop]="10-base"
 	[25-shell]="20-desktop"
-	[26-desktops]="20-desktop"
 	[30-security]="10-base"
 	[40-virt]="30-security"
 	[50-bkp-net]="30-security"
@@ -157,10 +159,10 @@ declare -A DEPENDS=(
 	#      40-virt used to force a second one purely for libvirt and kvm group
 	#      membership, but groups are only needed when you actually use
 	#      virt-manager, not by any later stage, so it applies at next login
-	# Ai - with Dream chosen the restart waits for 25-shell, right after, or
-	#      the login screen would have no desktop to open; the note that it is
-	#      still due holds this start's own number, so it is gone by itself
-	#      after any restart, and stays true when the run is stopped in between
+	# Ai - the restart waits for 25-shell, right after, or the login screen
+	#      would have no desktop to open; the note that it is still due holds
+	#      this start's own number, so it is gone by itself after any restart,
+	#      and stays true when the run is stopped in between
 declare -A REBOOT=(
 	[20-desktop]="the desktop and the graphics driver only load after a restart"
 )
@@ -171,7 +173,7 @@ reboot_due() { [[ -f "$REBOOT_DUE" ]] && cmp -s "$REBOOT_DUE" "$BOOT_NOW"; }
 
 	# Ai - true while 25-shell is still going to run right after 20-desktop
 shell_next() {
-	with_dream && ! stage_is_done 25-shell && [[ "$MODE" != only && "$UNTIL" != 20-desktop ]]
+	! stage_is_done 25-shell && [[ "$MODE" != only && "$UNTIL" != 20-desktop ]]
 }
 
 
@@ -197,11 +199,7 @@ valid_stage() {
 case "$MODE" in
 
 	all)
-			# Ai - Dream added by hand beside HyDE keeps its mark, it is not
-			#      going to run
-		for st in "${STAGES[@]}"; do
-			if chosen "$st"; then clear_marker "$st"; fi
-		done
+		for st in "${STAGES[@]}"; do clear_marker "$st"; done
 		note "starting over, every stage will run" ;;
 
 	from)
@@ -209,7 +207,7 @@ case "$MODE" in
 		HIT=0
 		for st in "${STAGES[@]}"; do
 			[[ "$st" == "$TARGET" ]] && HIT=1
-			(( HIT )) && chosen "$st" && clear_marker "$st"
+			(( HIT )) && clear_marker "$st"
 		done
 		note "starting at $TARGET and running everything after it" ;;
 
@@ -229,7 +227,7 @@ case "$MODE" in
 			exit 0
 		fi
 		for st in $BAD; do
-			valid_stage "$st" && chosen "$st" && { clear_marker "$st"; note "will retry $st"; }
+			valid_stage "$st" && { clear_marker "$st"; note "will retry $st"; }
 		done
 		: > "$FAILLOG" ;;
 
@@ -257,7 +255,7 @@ section "Answers"
 ABOUT_TO_RUN=()
 for st in "${STAGES[@]}"; do
 	[[ "$MODE" == only && "$st" != "$TARGET" ]] && continue
-	if chosen "$st" && ! stage_is_done "$st"; then ABOUT_TO_RUN+=("$st"); fi
+	if ! stage_is_done "$st"; then ABOUT_TO_RUN+=("$st"); fi
 	[[ -n "$UNTIL" && "$st" == "$UNTIL" ]] && break
 done
 roll_failures "${ABOUT_TO_RUN[@]}"
@@ -372,14 +370,11 @@ gap() {
 	NEXT_GAP=small
 }
 
-## Settled
+## Old answers
 
-	# Ai - an install from before the desktop question: what 00-lib made of it
-	#      is written down, so it is never asked
-	#      before the laptop's answers, which are saved without asking
-if ! desktop_unasked && ! grep -q '^WANT_HYDE=' "$CONFIG" 2> /dev/null; then
-	save_cfg WANT_HYDE "$WANT_HYDE"
-	save_cfg WANT_DREAM "${WANT_DREAM:-no}"
+	# Ai - answers to questions that are gone
+if grep -qsE '^WANT_(HYDE|DREAM|DESKTOPS|CHAOTIC_REMOVE)=' "$CONFIG"; then
+	sed -i -E '/^WANT_(HYDE|DREAM|DESKTOPS|CHAOTIC_REMOVE)=/d' "$CONFIG"
 fi
 
 
@@ -428,56 +423,13 @@ if [[ "$MODE" == from && "$TARGET" == 80-remote && "${WANT_SUNSHINE:-}" == no ]]
 	fi
 fi
 
-	# Ai - only HyDE brings the chaotic-aur repo, so only then is it a question
-need_chaotic() { with_hyde && need WANT_CHAOTIC_REMOVE; }
-
-if desktop_unasked || need_chaotic || need WANT_DESKTOPS || need WANT_DOCKER || need WANT_STACKS \
+if need WANT_DOCKER || need WANT_STACKS \
 	|| need WANT_TAILSCALE || need WANT_OLLAMA \
 	|| need WANT_SUNSHINE || need WANT_LIBREWOLF || need WANT_WATCH; then
 
 	action "Answer a few questions. Press enter to take each default.
 
 Nothing installs until you are through them."
-
-
-	## Desktop
-
-		# Ai - first, and saved at once: an answer to one of the next two
-		#      without this one is how 00-lib knows an older install
-	if desktop_unasked; then
-		gap
-		ask_desktop
-		NEXT_GAP=big
-	fi
-
-
-	## Chaotic
-
-	if need_chaotic; then
-		gap
-		if yesno "Remove the chaotic-aur repo after HyDE installs" y; then
-			save_cfg WANT_CHAOTIC_REMOVE yes
-		else
-			save_cfg WANT_CHAOTIC_REMOVE no
-		fi
-	fi
-
-
-	## Desktops
-
-		# Ai - these are extra choices on the login screen, and the desktop
-		#      command adds or removes them later; Dream had its own question
-	if need WANT_DESKTOPS; then
-		gap
-		act_line "Extra desktops for the login screen, beside $(with_dream && printf 'Dream' || printf 'HyDE')."
-		act_line "Add or remove them later with:  desktop"
-		act_line ""
-		bash "$SCRIPTS/desktop.sh" catalog | sed '/^  dream /d' | act_feed
-		act_line ""
-		DESKS="$(ask 'Which ones, comma separated, or none' 'none')"
-		save_cfg WANT_DESKTOPS "${DESKS// /}"
-		NEXT_GAP=big
-	fi
 
 
 	## Hosting
@@ -607,15 +559,10 @@ BROKEN=""
 	#      itself at the end instead of the stage printing it
 export REBUILD_RUN=1
 
-	# Ai - only now is the desktop question answered
-with_hyde && ABOUT[20-desktop]="graphics driver and HyDE"
-
-	# Ai - position in the run order, for the banner; Dream counts only where
-	#      it is a stage
+	# Ai - position in the run order, for the banner
 stage_number() {
 	local st n=0 at='?'
 	for st in "${STAGES[@]}"; do
-		chosen "$st" || continue
 		n=$(( n + 1 ))
 		if [[ "$st" == "$1" ]]; then at=$n; fi
 	done
@@ -653,13 +600,7 @@ restart_now() {
 		STOP_RECORDED=1
 		exit 75
 	fi
-	if with_hyde; then
-		action "Reboot now.
-
-Why   $why
-
-After the restart, run:   rebuild"
-	elif ! stage_is_done 25-shell; then
+	if ! stage_is_done 25-shell; then
 		action "Reboot now.
 
 Why   $why
@@ -688,7 +629,6 @@ for s in "${STAGES[@]}"; do
 	PREV=$s
 
 	[[ "$MODE" == only && "$s" != "$TARGET" ]] && continue
-	chosen "$s" || continue
 
 	if stage_is_done "$s"; then
 		printf '  %s[ok]%s   %s already done\n' "$C_OK" "$C_OFF" "$s"
@@ -800,8 +740,10 @@ fi
 
 	# Ai - packages from the old install that are not here, the ones you
 	#      added by hand, as a list you can pick from
+	#      without HyDE's own parts, which nothing here uses any more
+HYDE_PARTS='awww|blueman|dunst|gst-plugin-pipewire|hyprquery-git|kvantum|kvantum-qt5|luarocks|network-manager-applet|nwg-displays|nwg-look|pamixer|qt5ct|qt5-.*|qt6ct|rofi|starship|swaync|udiskie|waybar|wlogout'
 if stashed packages.txt; then
-	MISSING="$(comm -23 <($SUDO sort "$STASH/packages.txt") <(pacman -Qqe | sort) | tr '\n' ' ')"
+	MISSING="$(comm -23 <($SUDO sort "$STASH/packages.txt") <(pacman -Qqe | sort) | { grep -vxE "$HYDE_PARTS" || true; } | tr '\n' ' ')"
 	if [[ -n "${MISSING// /}" ]]; then
 		todo "Packages from your last install that are not here now:
 $MISSING

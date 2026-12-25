@@ -201,6 +201,15 @@ if waiting libvirt; then
 		soft "chips belong to the chip service" $SUDO chown -R tss:tss /var/lib/libvirt/swtpm
 	fi
 
+		# Ai - a VM's install disc can lie in your home, which is closed; libvirt
+		#      then lets its own account pass through, noted down by number, and
+		#      on a new system that number can be another account's
+	KVM_ID="$(id -u libvirt-qemu 2> /dev/null || true)"
+	OLD_ID="$(capture getfacl -np "$HOME" | sed -n 's/^user:\([0-9][0-9]*\):--x.*/\1/p')"
+	if [[ "$KVM_ID" =~ ^[0-9]+$ && "$OLD_ID" =~ ^[0-9]+$ && "$OLD_ID" != "$KVM_ID" ]]; then
+		soft "VMs may reach their discs in your home" setfacl -x "u:$OLD_ID" -m "u:$KVM_ID:x" "$HOME"
+	fi
+
 	DEFINED="$(capture $SUDO virsh list --all --name)"
 		# Ai - names can hold spaces, so this reads them a line at a time, and
 		#      a whole line has to match: win11 is not win11-test
@@ -219,6 +228,26 @@ if waiting libvirt; then
 	while IFS= read -r x; do
 		grep -qxF -- "${x%.xml}" <<< "$DEFINED" || ALL=0
 	done < <($SUDO ls "$STASH/libvirt")
+
+		# Ai - the list of a VM's saved states goes in after the VM: libvirt
+		#      threw away a list that was there before it (tried 24 December
+		#      2026), and it reads the lists only when it starts
+	if stashed libvirt-snapshot; then
+		STATES=/var/lib/libvirt/qemu/snapshot
+		BACK=0
+		while IFS= read -r x; do
+			grep -qxF -- "$x" <<< "$DEFINED" || continue
+			[[ -z "$($SUDO ls -A "$STATES/$x" 2> /dev/null)" ]] || continue
+			$SUDO test -d "$STATES" || $SUDO install -d -m 711 "$STATES"
+			soft "put back the saved states of a kept VM" $SUDO cp -aT "$STASH/libvirt-snapshot/$x" "$STATES/$x"
+			BACK=1
+		done < <($SUDO ls "$STASH/libvirt-snapshot")
+		(( BACK == 0 )) || soft "libvirt reads their list" $SUDO systemctl restart libvirtd.service
+	else
+		aside "The stash is from before it kept the list of your VMs' saved states. If one had
+some, the list is in the old system's copy: /mnt/backup/old-system-*/var/lib/libvirt/qemu/snapshot"
+	fi
+
 	if (( ALL )); then put_back libvirt; fi
 fi
 

@@ -797,19 +797,21 @@ case "\$CMD" in
 esac
 EOF
 	$SUDO chmod 755 /usr/local/bin/odysseus
+	trial_aside odysseus
 
 		# Ai - the launcher entry opens a window that runs odysseus, so Ctrl+C
 		#      there, or closing it, empties the graphics card; Super+O
-		#      (60-uprefs) opens the same; if Odysseus does not answer, the
+		#      (dream/keys.json) opens the same; if Odysseus does not answer, the
 		#      window stays until Enter so the reason can be read
 		#      (your call 15 December)
+		#      the full path, so nothing in your home answers instead
 	$SUDO tee /usr/share/applications/rebuild-odysseus.desktop > /dev/null << 'APPEOF'
 [Desktop Entry]
 Type=Application
 Name=Odysseus
 GenericName=Local AI
 Comment=Opens Odysseus in LibreWolf; Ctrl+C in its window empties the graphics card
-Exec=kitty --title Odysseus bash -c "odysseus open || read -r -p 'Press Enter to close ' _"
+Exec=kitty --title Odysseus bash -c "/usr/local/bin/odysseus open || read -r -p 'Press Enter to close ' _"
 Icon=/usr/local/share/icons/rebuild-odysseus.png
 Terminal=false
 Categories=Utility;
@@ -1115,12 +1117,12 @@ EOF
 ## Launcher
 
 		# Ai - a window that runs comfyui, so Ctrl+C there, or closing it,
-		#      stops ComfyUI; Super+Shift+C (60-uprefs, and Dream's keys) opens
+		#      stops ComfyUI; Super+Shift+C (dream/keys.json) opens
 		#      the same; when it did not open, the window waits for Enter so
 		#      the reason can be read
-		#      the full path, since the trial's own comfyui in ~/.local/bin
-		#      would come first; kitty would ask before closing a window with
-		#      something running in it, and here closing is the way to stop
+		#      the full path, so nothing in your home answers instead; kitty
+		#      would ask before closing a window with something running in it,
+		#      and here closing is the way to stop
 	cu_entry() {
 		$SUDO tee "$1" > /dev/null << APPEOF
 [Desktop Entry]
@@ -1149,12 +1151,18 @@ APPEOF
 	}
 	soft "comfyui's icon" cu_icon
 
-		# Ai - the December trial had its own command and folder in your home
-	if [[ -e "$HOME/.local/bin/comfyui" ]]; then
-		todo "The ComfyUI from the trial still answers to the word comfyui in a terminal.
-To use the new one there:  rm ~/.local/bin/comfyui
-Move the models and pictures you want to keep into $CU_SHARE first or later,
-they are in ~/firelink/ai/comfyui."
+	trial_aside comfyui
+
+		# Ai - a ComfyUI set up by hand in that same folder: the new one uses its
+		#      models, pictures and workflows, but no node packs, which are code
+		#      from strangers and need parts the new one does not have
+	if [[ -f "$CU_SHARE/main.py" ]]; then
+		PACKS="$({ find "$CU_SHARE/custom_nodes" -mindepth 1 -maxdepth 1 -type d ! -name '.*' ! -name '__*' 2> /dev/null || true; } | wc -l)"
+		todo "ComfyUI uses your models, pictures and workflows where they are, in $CU_SHARE.
+Nothing to move; keep that folder.
+It starts without the $PACKS node packs of the ComfyUI from before. When a workflow
+asks for one, install it again: Manager in ComfyUI's window.
+Their names:  ls $CU_SHARE/custom_nodes"
 	fi
 
 	note "ComfyUI opens with: comfyui, from the launcher, or with Super+Shift+C"

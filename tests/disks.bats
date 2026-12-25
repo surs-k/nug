@@ -10,7 +10,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
 	HERE="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-	for f in disk_labels holds_backup has_kept_files wifi_extra_pkgs flat_list; do
+	for f in disk_labels stash_age holds_backup has_kept_files wifi_extra_pkgs flat_list; do
 		eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/scripts/00-lib.sh")"
 	done
 	mkdir -p "$BATS_TEST_TMPDIR/bin"
@@ -19,7 +19,13 @@ setup() {
 	cat > "$BATS_TEST_TMPDIR/bin/lsblk" << 'EOF'
 #!/usr/bin/env bash
 dev="${!#}"
+if [[ "$*" == *TYPE* ]]; then
+	printf 'disk\n'
+	[[ "$dev" == /dev/vdz ]] || printf 'crypt\npart\n'
+	exit
+fi
 case "$dev" in
+	/dev/sdq)     printf '\n\n' ;;
 	/dev/nvme0n1) printf '\nEFI\ncryptsystem\n' ;;
 	/dev/nvme1n1) printf '\ncryptdata\n' ;;
 	/dev/sda)     printf '\nbackup\n' ;;
@@ -51,6 +57,22 @@ EOF
 	[ "$output" = "EFI,cryptsystem" ]
 	run disk_labels /dev/vdz
 	[ -z "$output" ]
+		# Ai - a locked drive of yours has a part, only no name on it
+	run disk_labels /dev/sdq
+	[ "$output" = "parts without a name" ]
+}
+
+@test "a kept home says how old its stash is, by the list every stash writes fresh" {
+	local h="$BATS_TEST_TMPDIR/kept"
+	mkdir -p "$h/.rebuild"
+	run stash_age "$h"
+	[ "$output" = none ]
+	mkdir "$h/.rebuild/stash"
+	touch -d '-50 hours' "$h/.rebuild/stash/packages.txt"
+		# Ai - a stage that puts a part back changes the folder, not the list
+	touch "$h/.rebuild/stash/.back-libvirt"
+	run stash_age "$h"
+	[ "$output" = 50 ]
 }
 
 @test "files from an earlier install make keep the default" {

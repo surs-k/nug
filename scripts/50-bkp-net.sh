@@ -866,9 +866,39 @@ run "system disk opens for a copy" $SUDO systemctl start mnt-system\\x2droot.aut
 $SUDO mkdir -p /mnt/system-root/.btrbk
 $SUDO chmod 700 /mnt/system-root /mnt/system-root/.btrbk
 
+	# Ai - is a copy being made right now
+copying() { [[ "$(systemctl show -P ActiveState btrbk.service 2> /dev/null)" == activating ]]; }
+
+	# Ai - the drive opens when it is touched, so touch it and look
+drive_answers() {
+	$SUDO ls /mnt/backup > /dev/null 2>&1 || return 1
+	[[ "$(findmnt -n -o FSTYPE /mnt/backup | tail -n1)" == btrfs ]]
+}
+
+	# Ai - btrbk goes through its list without copying anything
+	#      half of a copy counts as a fault there, exit 10: after a first copy
+	#      that was cut off, or while one is being made, this stage stopped on
+	#      every run (24 December 2026); what is left of a cut-off copy goes
+	#      first, as before every nightly copy, and while one is being made
+	#      only the snapshots are gone through
+btrbk_reads() {
+	if copying; then
+		$SUDO btrbk -q -n snapshot
+		return
+	fi
+	$SUDO btrbk -q clean || true
+	$SUDO btrbk -q -n run
+}
+
 run "what btrbk copies" write_btrbk_conf
+DRIVE=none
 if grep -q '^  target ' /etc/btrbk/btrbk.conf; then
 	note "copies go to the backup drive, the system too"
+	DRIVE=there
+	if ! drive_answers; then
+		DRIVE=silent
+		flag "the backup drive does not answer, so nothing is copied to it; connect it, then type: rebuild --only 50-bkp-net"
+	fi
 else
 	note "no backup drive, snapshots stay on the data disk only"
 fi
@@ -980,7 +1010,13 @@ run "notice the unplugged drive" $SUDO udevadm control --reload
 
 ## Timer
 
-run "dry run btrbk" $SUDO btrbk -n run
+	# Ai - without its drive btrbk cannot go through the list; that is said
+	#      above, and the rest of this stage is still worth having
+if [[ "$DRIVE" == silent ]]; then
+	note "btrbk's list is not tried out, its drive is not there"
+else
+	run "dry run btrbk" btrbk_reads
+fi
 
 	# Ai - off at midnight, the copy is caught up at the next start; a few minutes
 	#      later then, so it does not run in the middle of your login
@@ -1027,13 +1063,24 @@ run "enable the monthly backup test" $SUDO systemctl enable --now rebuild-backup
 
 	# Ai - one real run now, so the first undo point for /home exists today
 	#      and the health report does not call backups broken on day one
-	#      only when there is none yet, the timer makes the rest; on a kept
-	#      data disk the old ones are there, but this system made none, and
-	#      its log is what the health check reads
-if $SUDO test -s /var/log/btrbk.log && [[ -n "$($SUDO ls -A /mnt/data-root/.btrbk 2> /dev/null)" ]]; then
-	note "home snapshots are already being made"
+	#      only until this system made one that ended well, the timer makes
+	#      the rest; on a kept data disk the old ones are there, but not this
+	#      system's, and its own log is what the health check reads
+if $SUDO test -s /var/lib/rebuild-backup/last-ok; then
+	note "the copies are already being made"
 else
-	soft "first copy" $SUDO systemctl start btrbk.service
+	if [[ "$DRIVE" == there ]]; then
+		note "everything that is not on the backup drive yet is copied now, with a lot of"
+		note "files that can take an hour; leave it running, later copies are quick"
+	fi
+		# Ai - a drive that does not answer is waited for 90 s at each area,
+		#      twice; the undo points on the data disk need no drive, and with
+		#      --preserve btrbk never asks for it
+	if [[ "$DRIVE" == silent ]]; then
+		soft "first undo points" $SUDO btrbk -q snapshot --preserve
+	else
+		soft "first copy" $SUDO systemctl start btrbk.service
+	fi
 fi
 
 fi	# the PC only, from Config
@@ -1256,7 +1303,7 @@ if laptop; then
 	check "it catches up"      sh -c '[ "$(systemctl show -p Persistent --value snapper-timeline.timer)" = yes ]'
 else
 	check "btrbk timer"        systemctl is-enabled --quiet btrbk.timer
-	check "btrbk's list reads" $SUDO btrbk -q -n run
+	[[ "$DRIVE" == silent ]] || check "btrbk's list reads" btrbk_reads
 	check "backup command"     test -x /usr/local/bin/backup
 	check "monthly backup test" systemctl is-enabled --quiet rebuild-backup-check.timer
 	check "backup alarm"       systemctl --user is-enabled --quiet rebuild-backup-tell.path

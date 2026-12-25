@@ -3,6 +3,8 @@
 	#      the numbers of kept files after a reinstall; btrbk's log and the
 	#      notes are stand-ins
 
+bats_require_minimum_version 1.5.0
+
 setup() {
 	HERE="$BATS_TEST_DIRNAME/.."
 	export BACKUP_STATE="$BATS_TEST_TMPDIR/state" BACKUP_LOG="$BATS_TEST_TMPDIR/btrbk.log"
@@ -110,4 +112,50 @@ setup() {
 	python3 -I "$HERE/scripts/places.py" "$F" "file:///mnt/backup|Backup drive|drive-harddisk"
 	[ "$(grep -o '<bookmark ' "$F" | wc -l)" -eq 2 ]
 	grep -q '<title>Home</title>' "$F"
+}
+
+@test "a copy that was cut off, or is being made, does not stop the backup stage" {
+	# shellcheck disable=SC1090
+	source <(sed -n '/^copying() {/p;/^btrbk_reads() {/,/^}/p' "$HERE/scripts/50-bkp-net.sh")
+		# shellcheck disable=SC2034  # the functions above say it
+	SUDO=""
+	mkdir -p "$BATS_TEST_TMPDIR/cut/in"
+	cd "$BATS_TEST_TMPDIR/cut" || return 1
+		# Ai - btrbk as it is: half of a copy is a fault to run, clean takes it away
+	printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> calls' \
+		'case "$*" in *clean) rm -f half ;; *"-n run") [[ ! -e half ]] || exit 10 ;; esac' > in/btrbk
+	printf '%s\n' '#!/usr/bin/env bash' 'cat state' > in/systemctl
+	chmod +x in/*
+	PATH="$PWD/in:$PATH"
+
+	echo inactive > state; touch half
+	run -10 btrbk -q -n run
+	btrbk_reads
+
+		# Ai - never tidied up while a copy is being made, that half is needed
+	echo activating > state; touch half; : > calls
+	btrbk_reads
+	[ -e half ]
+	run ! grep -q clean calls
+}
+
+@test "a stash deletes only its own install's older system copy" {
+	local part hdd="$BATS_TEST_TMPDIR/hdd" d
+	part="$(sed -n '/older copy goes only once the new one is whole/,/^\t\t\tdone </p' "$BATS_TEST_DIRNAME/../scripts/stash.sh" | sed "s|/mnt/backup|$hdd|g")"
+	[ -n "$part" ]
+	for d in A-1 A-2 B-1 C-none; do mkdir -p "$hdd/old-system-$d/id"; done
+	echo A | tee "$hdd/old-system-A-1/id/me" "$hdd/old-system-A-2/id/me" > /dev/null
+	echo B > "$hdd/old-system-B-1/id/me"
+	mkdir -p "$BATS_TEST_TMPDIR/id"; echo A > "$BATS_TEST_TMPDIR/id/me"
+	run bash -c '
+		cd "$1" || exit
+		btrfs() { echo "GONE ${3##*/}" >&2; }
+		note() { echo "KEPT ${*##*/}"; }
+		SUDO= OLDSYS=old-system-A-2 INSTALL_ID=/id/me
+		cmp() { command cmp "$1" "$2" "$PWD$3"; }
+		eval "$2"' _ "$BATS_TEST_TMPDIR" "$part"
+	echo "$output"
+	[ "$(sort <<< "$output")" = "GONE old-system-A-1
+KEPT old-system-B-1
+KEPT old-system-C-none" ]
 }

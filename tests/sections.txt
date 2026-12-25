@@ -16,7 +16,6 @@
 20-desktop.sh: Firelink
 20-desktop.sh: Graphics
 20-desktop.sh: Desktop
-20-desktop.sh: Repos
 20-desktop.sh: Keyboard
 20-desktop.sh: Verify
 20-desktop.sh: End
@@ -31,12 +30,6 @@
 25-shell.sh: Login screen
 25-shell.sh: Verify
 25-shell.sh: End
-26-desktops.sh: Check
-26-desktops.sh: Command
-26-desktops.sh: Mango
-26-desktops.sh: Extras
-26-desktops.sh: Verify
-26-desktops.sh: End
 30-security.sh: Check
 30-security.sh: Firewall
 30-security.sh: Mullvad
@@ -71,10 +64,8 @@
 60-uprefs.sh: Packages
 60-uprefs.sh: Aur
 60-uprefs.sh: Flatpak
-60-uprefs.sh: Idle
+60-uprefs.sh: Laptop
 60-uprefs.sh: Zoom
-60-uprefs.sh: Hyprland
-60-uprefs.sh: Keyboard
 60-uprefs.sh: Monitors
 60-uprefs.sh: Brightness
 60-uprefs.sh: Login

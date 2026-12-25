@@ -10,9 +10,6 @@
 	#      vm-test.sh run --laptop
 	#                          the same as the laptop: one disk on USB, no
 	#                          self hosting, in its own folder (REBUILD_VM_DIR)
-	#      vm-test.sh run --dream
-	#                          with Dream, your own desktop, and no HyDE at all;
-	#                          goes together with --laptop and --stick too
 	#      vm-test.sh run --stick FILE
 	#                          start from the install stick image stick.sh built,
 	#                          through the VM's firmware as a USB disk, and pull
@@ -62,14 +59,12 @@ RUN_LIMIT="${VM_RUN_LIMIT:-300}"
 
 ISO="${VM_ISO:-}"
 ANSWERS="${VM_ANSWERS:-$SCRIPTS/vm-answers.conf}"
-DESKTOPS=""
 KEEP=0
 UNTIL=""
 GL=1
 FIRSTBOOT=0
 WRONG_PIN=0
 LAPTOP=0
-DREAM=0
 KEEPFILES=0
 WRONGPASS=0
 STICK=""
@@ -80,13 +75,11 @@ shift || true
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--iso)      ISO="${2:-}"; shift 2 ;;
-		--desktops) DESKTOPS="${2:-}"; shift 2 ;;
 		--keep)     KEEP=1; shift ;;
 		--first-boot) FIRSTBOOT=1; shift ;;
 		--no-gl)    GL=0; shift ;;
 		--wrong-pin) WRONG_PIN=1; shift ;;
 		--laptop)   LAPTOP=1; shift ;;
-		--dream)    DREAM=1; shift ;;
 		--wrong-pass) WRONGPASS=1; shift ;;
 		--until)    UNTIL="${2:-}"; shift 2 ;;
 		--stick)    STICK="${2:-}"; shift 2 ;;
@@ -128,9 +121,6 @@ KIND=pc
 	# Ai - an install that has to fail is only ever tried over kept files
 (( ! WRONGPASS )) || [[ "$CMD" == reinstall ]] || die "--wrong-pass goes with: vm-test.sh reinstall"
 
-	# Ai - a reinstall keeps the home and the answers in it, so the desktop
-	#      can only be chosen for a fresh one
-(( ! DREAM )) || [[ "$CMD" == run ]] || die "--dream goes with: vm-test.sh run"
 
 
 #    Parts
@@ -525,10 +515,6 @@ cmd_run() {
 	tar -C "$REPO" --exclude=.git -cf "$DIR/www/repo.tar" . || die "Could not pack the repo."
 
 	cp "$ANSWERS" "$DIR/www/answers.conf"
-	[[ -n "$DESKTOPS" ]] && { sed -i '/^WANT_DESKTOPS=/d' "$DIR/www/answers.conf"; printf 'WANT_DESKTOPS=%q\n' "$DESKTOPS" >> "$DIR/www/answers.conf"; }
-		# Ai - the desktop question, answered: Dream alone; without --dream the
-		#      answers name none, which the install takes for HyDE
-	(( DREAM )) && { sed -i '/^WANT_HYDE=/d; /^WANT_DREAM=/d' "$DIR/www/answers.conf"; printf 'WANT_HYDE=no\nWANT_DREAM=yes\n' >> "$DIR/www/answers.conf"; }
 	sed -i '/^MACHINE=/d' "$DIR/www/answers.conf"
 	printf 'MACHINE=%s\n' "$KIND" >> "$DIR/www/answers.conf"
 	(( KEEPFILES )) && printf 'AUTO_KEEP=yes\n' >> "$DIR/www/answers.conf"
@@ -1058,5 +1044,5 @@ case "$CMD" in
 	clean)   cmd_clean ;;
 	*)
 		sed -n '/^\t# Ai - vm-test:/,/^$/p' "$0" | sed 's/^\t# Ai - /  /; s/^\t#      /  /; s/^\t#$//'
-		printf '\n  Options for run:  --first-boot   --desktops plasma,gnome   --iso FILE   --stick FILE   --keep\n\n' ;;
+		printf '\n  Options for run:  --first-boot   --iso FILE   --stick FILE   --keep\n\n' ;;
 esac

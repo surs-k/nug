@@ -349,7 +349,9 @@ cmd_make() {
 	#      through to the stick, and once installed it starts by itself
 define() {
 	local img=$1 xml="$DIR/$NAME.xml"
-	DREAM_VM_NAME="$NAME" DREAM_VM_DIR="$DIR" VM_RAM_GB="${VM_RAM_GB:-8}" VM_CPUS="${VM_CPUS:-6}" \
+		# Ai - 6 GB, as the test VMs and dream-own have: 8 left a PC of 16 GB
+		#      with next to nothing for itself
+	DREAM_VM_NAME="$NAME" DREAM_VM_DIR="$DIR" VM_RAM_GB="${VM_RAM_GB:-6}" VM_CPUS="${VM_CPUS:-6}" \
 		bash "$REPO/scripts/dream-vm.sh" virt > /dev/null
 		# Ai - that also sets a watcher that hands test VMs fresh scripts; this
 		#      VM lives from the stick, as the PC will
@@ -362,7 +364,9 @@ dom = tree.getroot()
     # the same VM as the one just written, not a second with its name
 if dom.find("uuid") is None:
     E.SubElement(dom, "uuid").text = uuid
-dom.find("title").text = "Dream OS, install day rehearsal"
+    # virt-manager lists a VM by its title, so the title holds its name, as
+    # the other VMs' titles do
+dom.find("title").text = "Dream OS, " + dom.find("name").text
 dom.find("description").text = "A copy of this PC's files, to try install day on. rehearse.sh delete removes it."
 dev = dom.find("devices")
 kinds = [("nvme0n1", "nvme"), ("nvme1n1", "nvme"), ("sda", "sata")]
@@ -413,6 +417,9 @@ top, name = sys.argv[1:]
 f = open(os.path.join(top, name), "rb").read().split(b"\0")[:-1]
 gone, other, n = [], 0, 0
 moved = [d for d in os.listdir(os.path.join(top, "@home/" + os.environ.get("SUDO_USER", ""))) if d.startswith("rebuild.before-")]
+# HyDE's own files, which the install puts aside
+keep = os.path.join(top, "@home", os.environ.get("SUDO_USER", ""), ".rebuild")
+aside = [os.path.join(keep, d) for d in (os.listdir(keep) if os.path.isdir(keep) else []) if d.startswith("hyde-aside-")]
 for p, size in zip(f[::2], f[1::2]):
     n += 1
     rel = os.fsdecode(p)
@@ -420,11 +427,16 @@ for p, size in zip(f[::2], f[1::2]):
     parts = rel.split("/")
     if not os.path.lexists(full) and len(parts) > 3 and parts[0] == "@home" and parts[2] == "rebuild":
         full = next((q for d in moved if os.path.lexists(q := os.path.join(top, *parts[:2], d, *parts[3:]))), full)
+    if not os.path.lexists(full) and len(parts) > 2 and parts[0] == "@home":
+        full = next((q for d in aside if os.path.lexists(q := os.path.join(d, *parts[2:]))), full)
     try:
         other += os.lstat(full).st_size != int(size)
     except FileNotFoundError:
-        gone.append("/".join(parts[:5]))
+        gone.append(rel)
 print(f"\n  {n} files copied in, {n - len(gone)} still there, {len(gone)} gone, {other} changed since\n")
+# a few are named in full, many by their folder
+if len(gone) > 20:
+    gone = ["/".join(g.split("/")[:5]) for g in gone]
 for d, c in collections.Counter(gone).most_common(20):
     print(f"    {c:6}  {d}")
 if gone:

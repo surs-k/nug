@@ -1,6 +1,6 @@
 -- Where each screen is, and how big things are on it.
--- First the file nwg-displays writes, which other desktops here use too, then
--- what you chose in Dream's own Settings.
+-- First the file 60-uprefs writes, or you by hand, then what you chose
+-- in Dream's own Settings.
 
 pcall(require, dream.home .. "/.config/hypr/monitors")
 

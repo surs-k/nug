@@ -411,7 +411,7 @@ aur_setup() {
 		'# AUR packages this PC may have' \
 		'' \
 		'yay-bin          installs from the AUR' \
-		"   wlogout       @$(printf 'a%.0s' {1..40})  HyDE needs it" \
+		"   wlogout       @$(printf 'a%.0s' {1..40})  something needs it" \
 		'# old-name       a note, not a name' > "$AUR_LIST"
 		# Ai - stand-ins: they write what was asked of them, and build nothing
 		#      git answers with the commit in ./head when asked where it is
@@ -603,32 +603,6 @@ watcher() {
 }
 
 
-#    Long installers
-
-
-@test "capped: a command that ends in time keeps its own exit code" {
-	run stage 'SUDO=; rc=0; capped 20 bash -c "exit 7" || rc=$?; echo "code $rc"'
-	shows "code 7"
-	hides FAIL
-	[ ! -s "$FAILLOG" ]
-}
-
-@test "capped: past the limit the command and all it started are stopped" {
-	cat > bin/installer <<'IN'
-#!/usr/bin/env bash
-sleeping &
-wait
-IN
-	chmod +x bin/installer
-	run stage 'SUDO=; rc=0; capped 2 installer || rc=$?; echo "code $rc"'
-	shows "code 124"
-	hides FAIL
-	[ ! -s "$FAILLOG" ]
-	[ -s sleeping.pid ]
-	run ! grep -q '^State:[[:space:]]*[^Z[:space:]]' "/proc/$(<sleeping.pid)/status"
-}
-
-
 #    End of a run
 
 
@@ -650,73 +624,7 @@ IN
 }
 
 
-#    Your Hyprland files around HyDE's installer
-
-	# Ai - put_back gives back what you had the minute before, and nothing
-	#      older; hyde below stands in for the installer
-
-@test "hypr: what HyDE overwrites or deletes goes back, what it adds stays" {
-	mkdir -p "$HOME/.config/hypr/lock"
-	echo mine > "$HOME/.config/hypr/hyprland.lua"
-	echo mine > "$HOME/.config/hypr/lock/own layout.conf"
-	run stage 'hypr_keep
-		echo hyde > "$HYPR/hyprland.lua"; rm "$HYPR/lock/own layout.conf"; echo hyde > "$HYPR/new.lua"
-		hypr_put_back'
-	[ "$status" -eq 0 ]
-	shows "changed 2 of your Hyprland files"
-	[ "$(<"$HOME/.config/hypr/hyprland.lua")" = mine ]
-	[ "$(<"$HOME/.config/hypr/lock/own layout.conf")" = mine ]
-	[ "$(<"$HOME/.config/hypr/new.lua")" = hyde ]
-	[ ! -e "$HOME/.rebuild/hypr-before" ]
-	hides FAIL
-}
-
-@test "hypr: a first install has nothing to keep, and nothing goes wrong" {
-	run stage 'hypr_keep; mkdir -p "$HYPR"; echo hyde > "$HYPR/a"; hypr_put_back; echo "end $?"'
-	shows "end 0"
-	hides "your versions were put back"
-	[ "$(<"$HOME/.config/hypr/a")" = hyde ]
-	[ ! -s "$FAILLOG" ]
-}
-
-@test "hypr: HyDE's own file, never touched by you, takes HyDE's newer one" {
-	run stage 'hypr_keep; mkdir -p "$HYPR"; echo hyde-1 > "$HYPR/shader"; echo hyde-1 > "$HYPR/b"; hypr_put_back
-		echo edited > "$HYPR/b"
-		hypr_keep; hypr_put_back
-		hypr_keep; echo hyde-2 > "$HYPR/shader"; echo hyde-2 > "$HYPR/b"; hypr_put_back'
-	shows "changed 1 of your Hyprland files"
-	[ "$(<"$HOME/.config/hypr/shader")" = hyde-2 ]
-	[ "$(<"$HOME/.config/hypr/b")" = edited ]
-	hides FAIL
-}
-
-@test "hypr: stopped half way, your files go back on the way out" {
-	mkdir -p "$HOME/.config/hypr"
-	echo mine > "$HOME/.config/hypr/a"
-	ctrl_c 'hypr_keep; echo hyde > "$HYPR/a"; sleeping'
-	[ "$status" -eq 130 ]
-	[ "$(<"$HOME/.config/hypr/a")" = mine ]
-	[ ! -e "$HOME/.rebuild/hypr-before" ]
-}
-
-@test "hypr: after a power cut your files go back, and later edits are kept beside" {
-	mkdir -p "$HOME/.config/hypr"
-	echo mine > "$HOME/.config/hypr/a"
-	run stage 'hypr_keep; echo hyde > "$HYPR/a"; kill -KILL $$'
-	echo later > "$HOME/.config/hypr/b"
-	run stage 'hypr_keep; echo hyde > "$HYPR/a"; hypr_put_back'
-	[ "$(<"$HOME/.config/hypr/a")" = mine ]
-	[ "$(cat "$HOME"/.rebuild/hypr-2*/b)" = later ]
-}
-
-@test "hypr: a power cut in a first install leaves HyDE's files HyDE's" {
-	run stage 'hypr_keep; mkdir -p "$HYPR"; echo half > "$HYPR/a"; echo hyde-1 > "$HYPR/b"; kill -KILL $$'
-	run stage 'hypr_keep; echo whole > "$HYPR/a"; hypr_put_back
-		hypr_keep; echo hyde-2 > "$HYPR/b"; hypr_put_back'
-	hides "your versions were put back"
-	[ "$(<"$HOME/.config/hypr/a")" = whole ]
-	[ "$(<"$HOME/.config/hypr/b")" = hyde-2 ]
-}
+#    The end of a run
 
 @test "end of run.sh: what it listed itself is not listed again" {
 	run stage 'STAGE=run; record_fail "85 skipped"; LISTED=1; STOP_RECORDED=1; exit 1'
@@ -809,4 +717,34 @@ IN
 	printf '\e[1m1234567890123456\e[0m end\nplain 1234 5678 9012 3456\n' > "$LOGDIR/x.log"
 	run -0 stage 'hide_numbers'
 	run -1 grep -E '[0-9]{4}' "$LOGDIR/x.log"
+}
+
+@test "a window at login: works on a kept home, where the app's own link is there already" {
+	mkdir -p ./apps "$HOME/.config/autostart"
+	echo new > ./apps/app.desktop
+	T="$HOME/.config/autostart/app.desktop"
+
+		# Ai - nothing there, then again over its own copy
+	run -0 stage "run 'opens' at_login '$PWD/apps/app.desktop'; run 'again' at_login '$PWD/apps/app.desktop'"
+	[ "$(cat "$T")" = new ]
+
+		# Ai - a link to the very file it copies, what stopped the practice
+		#      install; plain cp still refuses, or this test proves nothing
+	ln -sf "$PWD/apps/app.desktop" "$T"
+	run ! cp "$PWD/apps/app.desktop" "$T"
+	run -0 stage "run 'opens' at_login '$PWD/apps/app.desktop'"
+	[ ! -L "$T" ]
+	[ "$(cat "$T")" = new ]
+	[ "$(cat ./apps/app.desktop)" = new ]
+
+		# Ai - a link to a launcher that is gone
+	ln -sf /nowhere/app.desktop "$T"
+	run -0 stage "run 'opens' at_login '$PWD/apps/app.desktop'"
+	[ "$(cat "$T")" = new ]
+}
+
+@test "no stage uses plain cp on a file in the home, where a link to its source can wait" {
+	run grep -nE '^[^#]*\bcp +("|/)[^|;&]*"?\$HOME/' "$BATS_TEST_DIRNAME"/../scripts/[1-9]*.sh
+	echo "$output"
+	[ "$status" -eq 1 ]
 }

@@ -230,9 +230,7 @@ for d in mullvad-vpn.desktop mullvad-gui.desktop; do
 done
 
 if [[ -n "$GUI" ]]; then
-	mkdir -p "$HOME/.config/autostart"
-	cp "/usr/share/applications/$GUI" "$HOME/.config/autostart/$GUI"
-	note "app will launch at login"
+	run "Mullvad's window opens at login" at_login "/usr/share/applications/$GUI"
 else
 	flag "no Mullvad desktop file found, set launch on startup in the app"
 fi
@@ -384,8 +382,8 @@ section "Chip"
 	#      the question is a zenity window, two plain buttons
 
 pac zenity
-	# Ai - chip-check reads the disk's pairing with jq; HyDE brings jq too,
-	#      but without it chip-check sees no pairing and never notices a thing
+	# Ai - chip-check reads the disk's pairing with jq; without
+	#      it chip-check sees no pairing and never notices a thing
 pac jq
 
 $SUDO install -m 755 "$SCRIPTS/chip-check.sh" /usr/local/bin/chip-check

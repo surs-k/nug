@@ -256,11 +256,16 @@ vm_home_route() {
 	[[ -n "$con" ]] || { flag "no network connection found to add the home route to, a laptop can't stream this VM"; return 0; }
 	if contains "$(capture nmcli -g ipv4.routes connection show "$con")" "$net"; then
 		note "answers to the home network already stay out of the VPN"
-		return 0
+	else
+		run "home network answers stay out of the VPN" \
+			$SUDO nmcli connection modify "$con" +ipv4.routes "$net $gw"
+		soft "use the route now" $SUDO nmcli device reapply "$dev"
 	fi
-	run "home network answers stay out of the VPN" \
-		$SUDO nmcli connection modify "$con" +ipv4.routes "$net $gw"
-	soft "use the route now" $SUDO nmcli device reapply "$dev"
+		# Ai - the connection was tied to one network card; started another way
+		#      a VM has another card, got a new connection without the route,
+		#      and the laptop heard nothing again (24 December)
+	run "the same on any network card" \
+		$SUDO nmcli connection modify "$con" connection.interface-name "" 802-3-ethernet.mac-address ""
 }
 vm_home_route
 

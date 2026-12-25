@@ -350,6 +350,52 @@ if [[ "$KEEP_DATA" == yes ]]; then
 		LUKS_PASS="$(secret_twice 'Spare passphrase, the old one')"
 	done
 	note "the passphrase opens your files"
+
+		# Ai - a mistyped name would give you a new, empty home, and without
+		#      a stash the VMs' chips, the services' passwords and the backup
+		#      drive's key go with the old system; both showed only after the
+		#      erase, so your files are looked at first, read only
+	LOOK=/run/kept-look
+	mkdir -p "$LOOK"
+	if printf '%s' "$LUKS_PASS" | cryptsetup open --readonly --key-file - "$KEPT_PART" keptlook 2> /dev/null \
+		&& mount -o ro,rescue=nologreplay,subvol=@home /dev/mapper/keptlook "$LOOK" 2> /dev/null; then
+		until [[ -n "$USERNAME" && -d "$LOOK/$USERNAME" ]]; do
+			act_next
+			act_line "Your kept files have no home folder named ${USERNAME:-(empty)}."
+			act_line "There is:  $(find "$LOOK" -mindepth 1 -maxdepth 1 -type d -printf '%f ')"
+			act_line ""
+			confirmed "Type YES for a new, empty home, anything else to type the name again" && break
+			USERNAME="$(ask 'Username')"
+			save_cfg USERNAME "$USERNAME"
+		done
+		STASH_AGE="$(stash_age "$LOOK/$USERNAME")"
+		umount "$LOOK"
+	else
+		STASH_AGE=unseen
+	fi
+	if [[ -e /dev/mapper/keptlook ]]; then
+		cryptsetup close keptlook || stop_with "your files could not be closed again; restart the stick, nothing was erased"
+	fi
+	[[ -n "$USERNAME" ]] || stop_with "no user name, nothing was erased"
+
+	case "$STASH_AGE" in
+		unseen) WHY="Your files could not be looked at, so whether a stash is there is not known." ;;
+		none)   WHY="There is no stash in your kept home." ;;
+		*)      WHY="Your stash is $STASH_AGE hours old."
+			(( STASH_AGE > 24 )) || WHY="" ;;
+	esac
+	if [[ -n "$WHY" ]]; then
+		act_next
+		act_line "$WHY"
+		act_line "What only the old system disk holds is gone after this: the VMs' settings,"
+		act_line "service passwords, the backup drive's key. To save it, stop here, start the"
+		act_line "old system and type:  rebuild stash"
+		act_line ""
+		confirmed "Type YES to go on as it is, anything else to stop" \
+			|| stop_with "stopped before the stash was renewed, nothing was erased"
+	else
+		note "your stash is there, $STASH_AGE hours old"
+	fi
 fi
 
 act_next

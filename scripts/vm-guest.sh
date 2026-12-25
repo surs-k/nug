@@ -76,12 +76,6 @@ if [[ -z "${VM_GUEST_FRESH:-}" ]] && { take_copy || { ! online && wait_net && ta
 	VM_GUEST_FRESH=1 exec bash "$HERE/vm-guest.sh"
 fi
 
-	# Ai - the installed desktop command follows the fresh copy, so a change
-	#      to it can be tried in the open VM without a reinstall
-if [[ -n "${VM_GUEST_FRESH:-}" && -x /usr/local/bin/desktop ]]; then
-	sudo -n install -m755 "$HOME/rebuild/scripts/desktop.sh" /usr/local/bin/desktop
-fi
-
 	# Ai - vm-test.sh probe: the host may offer one script of questions to
 	#      run in here, its answers go back over the same log
 	#      this is how a problem inside the VM is looked at without a login
@@ -112,7 +106,7 @@ fi
 #    Session
 
 	# Ai - a service has no login session, so no /run/user folder and no user
-	#      services, and HyDE's installer and several stages need both
+	#      services, and several stages need both
 	#      lingering starts them for this user without anyone logged in
 sudo -n loginctl enable-linger "$USER"
 

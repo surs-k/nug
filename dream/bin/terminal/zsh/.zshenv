@@ -4,8 +4,8 @@
 #    before a prompt ("%", for output that ended without a new line) then stayed behind,
 #    with an empty line after it. Nothing has been printed yet, so the first prompt goes
 #    without the mark.
-# 2. Without the big picture of the system (terminal.picture). HyDE prints it with
-#    "pokego" when there is one, so until the first prompt there is one that says nothing.
+# 2. Without the big picture of the system (terminal.picture). Your ~/.zshrc prints it
+#    unless there is a "pokego", so until the first prompt there is one that says nothing.
 
 if [[ ${DREAM_ZDOTDIR:-} == /* ]]; then export ZDOTDIR=$DREAM_ZDOTDIR; else unset ZDOTDIR; fi
 unset DREAM_ZDOTDIR

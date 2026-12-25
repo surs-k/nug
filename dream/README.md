@@ -1,17 +1,13 @@
 # Dream
 
 Your own desktop, on Hyprland. At rest there is only the time at the top of the
-screen; everything else grows out of it when you ask for it. It stands alone, or
-beside HyDE: the installer asks which you want, and neither changes the other.
+screen; everything else grows out of it when you ask for it. It is
+the desktop the installer in this repo brings, and the only one.
 
-## On, off, up to date
+## Up to date
 
-| Command | What it does |
-|---|---|
-| `desktop add dream` | puts it on the login screen; run again, it brings it up to date |
-| `desktop default dream` | the PC opens it by itself after the PIN |
-| `desktop default hyde` | back to HyDE at every start, where you have HyDE |
-| `desktop remove dream` | takes it off; your own things in `~/.config/dream` stay |
+`rebuild --only 25-shell` brings it up to date with the repo. Your own things in
+`~/.config/dream` stay as they are.
 
 ## The first keys
 
@@ -44,7 +40,7 @@ alone lists everything it can do.
 
 | Folder | What is in it |
 |---|---|
-| `login/` | the login screen, used where HyDE is not; its colours are in `theme.conf` |
+| `login/` | the login screen; its colours are in `theme.conf` |
 | `shell/` | what you see, drawn by Quickshell |
 | `shell/core/` | what it knows: settings, look, sound, network, windows, one file each |
 | `shell/island/` | the island, and one file for each view of it |

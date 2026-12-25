@@ -36,8 +36,8 @@
 	#      and chip, so deleting either VM in virt-manager leaves the other
 	#      as it is; every command here takes the same name the same way
 	#
-	#      with Dream, your own desktop, and no HyDE at all; its name says so:
-	#        DREAM_VM_NAME=dream-own dream-vm.sh install --dream
+	#      your own everyday one, named after its desktop:
+	#        DREAM_VM_NAME=dream-own dream-vm.sh install
 	#        DREAM_VM_NAME=dream-own dream-vm.sh virt
 	#
 	#      the laptop as a VM, one SSD on USB and nothing hosted:

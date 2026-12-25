@@ -419,11 +419,8 @@ run "start the watcher" $SUDO systemctl enable --now opensnitchd
 
 	# Ai - the window has to be running for the questions to appear, so it
 	#      starts with the desktop and sits in the tray
-mkdir -p "$HOME/.config/autostart"
-
 if [[ -f /usr/share/applications/opensnitch_ui.desktop ]]; then
-	cp /usr/share/applications/opensnitch_ui.desktop "$HOME/.config/autostart/opensnitch_ui.desktop"
-	note "the OpenSnitch window starts with the desktop"
+	run "OpenSnitch's window opens at login" at_login /usr/share/applications/opensnitch_ui.desktop
 else
 	flag "OpenSnitch launcher entry not found, start it by hand from the app launcher"
 fi

@@ -13,7 +13,7 @@ export ELECTRON_OZONE_PLATFORM_HINT=auto
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 
 # Programs take their colours, letters and icons from here. Dream writes into a
-# list of its own that lies over yours, so it never changes how they look in HyDE.
+# list of its own that lies over yours, so it changes nothing of yours.
 # A name without a file behind it would stop programs, hence the test.
 [ -f /etc/dconf/profile/dream ] && export DCONF_PROFILE=dream
 

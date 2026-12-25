@@ -305,9 +305,8 @@ while IFS= read -r f; do
 		dream/*|scripts/25-shell.sh)                  DREAM=1; continue ;;
 		scripts/00-lib.sh)                            SHARED=1; continue ;;
 		scripts/limine-header-fix.sh|scripts/seal.sh) st=10-base ;;
-		configs/versions.conf)                        DREAM=1; st="20-desktop 40-virt 70-docker" ;;
+		configs/versions.conf)                        DREAM=1; st="40-virt 70-docker" ;;
 		scripts/throwaway.sh)                         st=40-virt ;;
-		scripts/desktop.sh)                           st=26-desktops ;;
 		scripts/chip-check.sh)                        st=30-security ;;
 		scripts/rewind-check.sh|scripts/rewind-rules.sh) st=50-bkp-net ;;
 		scripts/backup*.sh|scripts/outside.sh)        st=50-bkp-net ;;
@@ -324,10 +323,9 @@ while IFS= read -r f; do
 	done
 done <<< "$(git diff --name-only "$WAS" HEAD)"
 
-	# Ai - your own desktop is brought up to date by adding it again, also
-	#      where it came in as a stage of the install
+	# Ai - your own desktop is brought up to date by its own stage
 if (( DREAM )) && [[ -f /usr/share/wayland-sessions/dream.desktop ]]; then
-	printf 'Dream, your own desktop, changed. Bring it up to date with:\n\n  desktop add dream\n\n'
+	printf 'Dream, your own desktop, changed. Bring it up to date with:\n\n  rebuild --only 25-shell\n\n'
 fi
 
 if [[ -n "$RERUN" ]]; then

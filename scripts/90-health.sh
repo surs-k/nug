@@ -533,8 +533,11 @@ printf '  Health checks installed.\n\n'
 printf '  Runs every 12 hours and at boot.\n'
 printf '  A popup appears when something breaks, and the\n'
 printf '  next terminal you open says it in one line.\n\n'
-printf '  Lockdown mode is left off. Turn it on in the Mullvad app\n'
-printf '  once your settings are done.\n\n'
+	# Ai - on a reinstall Mullvad's settings came back, lockdown with them
+if ! grep -qiE ':\s*on\s*$' <<< "$(capture timeout 8 mullvad lockdown-mode get)"; then
+	printf '  Lockdown mode is left off. Turn it on in the Mullvad app\n'
+	printf '  once your settings are done.\n\n'
+fi
 printf '  Check any time with:\n\n'
 printf '    rebuild-health\n\n'
 

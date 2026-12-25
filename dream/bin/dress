@@ -76,7 +76,7 @@ else
 fi
 
 	# Ai - the newer GNOME programs (GTK 4) take colours from one file only, in
-	#      ~/.config. One that is not from Dream, such as HyDE's, stays as it is.
+	#      ~/.config. One that is not from Dream stays as it is.
 	#      They read it when they start, so an open one keeps its colours till then
 mark='/* written by Dream from the look you chose; delete this line to keep your own file */'
 own="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/gtk.css"
@@ -130,7 +130,7 @@ fi
 
 #    Files, and the other programs made by KDE
 
-	# Ai - they read kdeglobals. HyDE has one in ~/.config, so Dream keeps its
+	# Ai - they read kdeglobals. You may have one in ~/.config, so Dream keeps its
 	#      own in a folder that session/env.sh puts on their list, and locks
 	#      ($i) only the few parts that make up the look
 rgb() { local c=${1#\#}; printf '%d,%d,%d' "0x${c:0:2}" "0x${c:2:2}" "0x${c:4:2}"; }
