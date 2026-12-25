@@ -111,8 +111,18 @@ Singleton {
 	// the few that use the most: "use" or "ram". The system is only named when it takes a lot
 	function top(what, n) {
 		const least = what === "use" ? 0.005 : 20000, much = what === "use" ? 0.08 : 1500000
-		return Object.values(lines).filter(x => !x.ended && x[what] > (x.yours ? least : much)).sort((a, b) => b[what] - a[what]).slice(0, n)
+		return Object.values(lines).filter(x => !x.ended && x.key !== linux && x[what] > (x.yours ? least : much)).sort((a, b) => b[what] - a[what]).slice(0, n)
 	}
+
+	// the memory of all the others, so that a short list adds up to all that is used
+	readonly property string linux: "part Linux itself"
+	function others(few) {
+		let yours = 0, parts = 0
+		for (const k in lines) if (k !== linux && !few.some(x => x.key === k)) { if (lines[k].yours) yours += lines[k].ram; else parts += lines[k].ram }
+		return [{ key: "-rest", name: "Your other programs", ram: yours }, { key: "-parts", name: "The desktop and the system", ram: parts },
+			{ key: linux, name: "Linux itself", ram: lines[linux]?.ram ?? 0, tip: "Its core, the drivers, what programs share, and a reserve it always keeps" }].filter(x => x.ram > 1024)
+	}
+	function sum(keys) { return keys.reduce((n, k) => n + (lines[k]?.ram ?? 0), 0) }
 
 	// ---- names and pictures ----------------------------------------------------------
 	property var known: ({})

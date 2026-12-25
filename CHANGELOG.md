@@ -117,6 +117,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
   - A reinstall that keeps your files looks at them before it erases anything: it says when no home has the name you typed, and asks when the stash is missing or older than a day.
   - `50-bkp-net` with a backup drive that does not answer makes the undo points at once; it waited for the drive again at every area. `70-docker` no longer stops when a ComfyUI from before has lost its node packs folder.
   - The closing words ask for lockdown mode only when it is off.
+- Dream's Memory view adds up: under the three biggest programs come your other programs, the desktop and the system, and Linux itself, together all that is used. Before, only programs of yours were named. In the list of programs each fold says how much it holds, and memory moved out to swap no longer counts as used by a program.
 - A VM that streams to the laptop keeps its way home on any network card. Started another way it got a second connection without it, and Moonlight could not connect.
 - Invidious starts on a fresh install. Its database said it was ready during its own first setup, a second before it was, and Invidious gave up.
 - Home folders with files of yours in them are left alone without the install calling that a problem.

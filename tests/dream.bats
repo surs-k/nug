@@ -244,3 +244,24 @@ EOF
 		# Ai - killed, never stopped: a clean stop ends the shells of other kitties
 	grep -q 'kill --kill-whom=main --signal=KILL dream-terminal.service' "$BATS_TEST_TMPDIR/asked"
 }
+
+@test "the memory of all programs adds up to what is used" {
+	command -v gawk > /dev/null || skip "no gawk"
+	local p="$BATS_TEST_TMPDIR/proc" i
+	mkdir -p "$p"/{1,2,50,60}
+	printf 'cpu 10 0 10 100 0 0 0 0 0 0\n' > "$p/stat"
+	printf 'MemTotal: 8000000 kB\nMemFree: 5000000 kB\nMemAvailable: 6000000 kB\n' > "$p/meminfo"
+	i=0
+	for n in "1 systemd 0 20000" "2 kthreadd 0 0" "50 Hyprland 1 300000" "60 firefox 1 700000"; do
+			# shellcheck disable=SC2086  # four words, four arguments
+		set -- $n
+		printf '%s (%s) S %s 1 1 0 0 0 0 0 0 0 1 1 0 0 20 0 1 0 %s 0 0\n' "$1" "$2" "$3" "$((++i))" > "$p/$1/stat"
+			# Ai - what was moved out to swap is not in the memory any more
+		printf 'Name: %s\nUid: %s 0 0 0\nRssAnon: %s kB\nVmSwap: 5000 kB\n' "$2" "$UID" "$4" > "$p/$1/status"
+		printf '0::/user.slice\n' > "$p/$1/cgroup"
+	done
+	run timeout 5 sh -c 'DREAM_PROC="$1" LC_ALL=C gawk -f "$2" | head -n 1' _ "$p" "$D/shell/computer/programs.awk"
+	echo "$output"
+	[ "$(jq '[.all[][6]] | add' <<< "$output")" = 2000000 ]
+	[ "$(jq '.all[] | select(.[0] == 2) | .[6]' <<< "$output")" = 980000 ]
+}

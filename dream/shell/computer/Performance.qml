@@ -134,7 +134,7 @@ FocusScope {
 				Part { dot: Look.track; text: "Free"; value: Math.max(0, (root.n.memAll ?? 0) - (root.n.mem ?? 0) - (root.n.memKept ?? 0)) }
 				Part { visible: root.n.swap > 1024; dot: "transparent"; text: "Put aside"; value: root.n.swap ?? 0; tip: "Not used for a while, so it was moved out of the way (swap)" }
 			}
-			Busiest { x: -8; width: parent.width + 16; by: "ram"; show: p => Load.say(Load.room(p.ram)); onPicked: key => root.program(key) }
+			Busiest { x: -8; width: parent.width + 16; by: "ram"; whole: true; show: p => Load.say(Load.room(p.ram)); onPicked: key => root.program(key) }
 		}
 	}
 	Place {

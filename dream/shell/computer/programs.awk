@@ -6,6 +6,7 @@
 #   [number, start time, name, name of its heaviest part, name of its place, share of
 #    the processor, memory in kB, kind, the program that started it, all its numbers]
 # kind: 0 yours   1 yours, but a service or a part of the desktop   2 not yours
+# Linux itself holds what is used and no program has: so all of it adds up to "used".
 # "The program that started it" is negative when it has let go of that one since.
 
 @load "readdir"
@@ -52,12 +53,15 @@ function scan(    l, f, i, n, pid, id, u, all, idle) {
 	count()
 }
 
-# what it has for itself, in kB, with what Linux moved out of the way meanwhile
-function holds(p,    l, n, i) {
+# what it has for itself, in kB; what Linux moved out of the way is not in the memory
+function holds(p,    l, i) {
 	RS = "^$"; l = read(proc "/" p "/status"); RS = "\n"
-	if ((i = index(l, "RssAnon:"))) n = substr(l, i + 8, 20) + 0
-	if ((i = index(l, "VmSwap:"))) n += substr(l, i + 7, 20) + 0
-	return n + 0
+	return (i = index(l, "RssAnon:")) ? substr(l, i + 8, 20) + 0 : 0
+}
+# what is used of all the memory, in kB, as core/load.awk counts it
+function used(    l, f, m) {
+	while ((getline l < (proc "/meminfo")) > 0) { split(l, f, / +/); m[f[1]] = f[2]; if (f[1] == "MemAvailable:") break }
+	close(proc "/meminfo"); return m["MemTotal:"] - m["MemAvailable:"]
 }
 
 # up to where a program goes
@@ -67,14 +71,15 @@ function top(p,    q, i, from) {
 	return root[from] = p
 }
 
-function count(    pid, p, w, uses, rams, most, heavy, all, first, s, unit) {
+function count(    pid, p, w, own, uses, rams, most, heavy, all, first, s, unit) {
 	for (pid in com) {
 		if (pid + 0 == self || par[pid] == self) continue
 		p = top(pid); w = use[pid] * 1e6 + ram[pid ":" born[pid]] / 1e3
-		uses[p] += use[pid]; rams[p] += ram[pid ":" born[pid]]; all[p] = all[p] (all[p] == "" ? "" : ",") pid
+		uses[p] += use[pid]; rams[p] += ram[pid ":" born[pid]]; own += ram[pid ":" born[pid]]; all[p] = all[p] (all[p] == "" ? "" : ",") pid
 		if (!(p in most) || w > most[p]) { most[p] = w; heavy[p] = com[pid] }
 	}
 	if (rest > 0) uses[2] += rest                                         # and what ended meanwhile
+	if ((w = used() - own) > 0) { uses[2] += 0; rams[2] += w }
 	for (p in uses) if (com[par[p]] == "systemd" && (unit = where(p)) ~ /^a:/ && (!(unit in first) || born[p] + 0 < born[first[unit]] + 0)) first[unit] = p
 	for (p in uses) {
 		unit = com[par[p]] == "systemd" ? where(p) : ""; w = unit in first ? first[unit] : p

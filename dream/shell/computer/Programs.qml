@@ -40,6 +40,7 @@ FocusScope {
 	function seek() {
 		if (!Running.ready) return
 		if (!go) { if (fresh && Ui.keyboard && activeFocus) step(0); fresh = false; return }      // came by keyboard: it shows where you are
+		if (go === "-rest" || go === "-parts") { more = true; all = all || go === "-parts"; on = go; keys = true; Qt.callLater(show); go = ""; return }
 		if (Running.rest.includes(go)) more = true
 		else if (Running.parts.includes(go)) { more = true; all = true }
 		if (Running.lines[go]) { on = go; keys = true; Qt.callLater(show) }
@@ -188,6 +189,7 @@ FocusScope {
 			onMenu: root.arm(line.modelData)
 		}
 		Label { id: use; visible: !line.fold; anchors { right: ram.left } width: Math.round(64 * Look.k); height: parent.height; horizontalAlignment: Text.AlignRight; even: true; color: (line.p?.use ?? 0) > 0.25 ? Look.text : Look.text2; text: line.p && !line.ended ? Load.say(Load.fine(line.p.use)) : "" }
+		Label { visible: line.fold && line.modelData !== "-none"; anchors { right: parent.right; rightMargin: 14 } height: parent.height; even: true; color: Look.text2; text: visible ? Load.say(Load.room(Running.sum(line.modelData === "-rest" ? Running.rest : Running.parts))) : "" }
 		Label { id: ram; visible: !line.fold; anchors { right: parent.right; rightMargin: 14 } width: Math.round(76 * Look.k); height: parent.height; horizontalAlignment: Text.AlignRight; even: true; color: Look.text2; text: line.p && !line.ended ? Load.say(Load.room(line.p.ram)) : "" }
 	}
 	Fact { visible: Running.failed; icon: "monitoring"; title: "No list"; about: "The small program that reads it did not start." }
