@@ -333,6 +333,16 @@ qemu_args() {
 			-drive "file=$DIR/backup.qcow2,if=virtio,discard=unmap"
 		)
 	fi
+		# Ai - VM_USB_DISK=FILE plugs that disk image in as a USB drive, such as
+		#      one that stands in for the drive with the outside copy
+	if [[ -n "${VM_USB_DISK:-}" ]]; then
+		[[ -f "$VM_USB_DISK" ]] || die "No disk image at $VM_USB_DISK"
+		QARGS+=(
+			-device "qemu-xhci,id=usbext"
+			-drive "file=$VM_USB_DISK,if=none,id=ext,discard=unmap"
+			-device "usb-storage,bus=usbext.0,drive=ext"
+		)
+	fi
 		# Ai - edid off in a window, or the VM copies the window's shape, and a
 		#      tiling desktop squeezing the window into a column switched the
 		#      VM screen off, so the PIN question at start could not be seen

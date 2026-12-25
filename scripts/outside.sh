@@ -8,9 +8,16 @@
 	#                         plug it in, wait for the message, unplug it
 	#                         (type: backup drive)
 	#
-	#      in it: your home, AI, Docker, VMs, mods, and games that aren't
-	#      Steam's; also today's system, when rebuild stash saved one
-	#      not in it: Steam's games, which Steam downloads again
+	#      in it: your home, AI, Docker, mods, and games that aren't Steam's;
+	#      also today's system, when rebuild stash saved one
+	#      not in it: Steam's games, which Steam downloads again (the saves of
+	#      Windows games are in it, Steam need not have those), and every VM,
+	#      your call, 24 December 2026: those in ~/vms lie apart from your
+	#      home, so its snapshots never hold them; nor earlier versions of
+	#      your files
+	#      the drive that renews itself holds the nightly copies instead, with
+	#      earlier versions: your home, AI, Docker, mods, services and win11;
+	#      no games, no saves of Windows games, no copy of the old system
 	#      the drive is locked with a passphrase, and opens on any Linux
 	#      computer: plug it in and type that passphrase
 	#      it reads from read-only snapshots, so nothing here can change the
@@ -23,7 +30,11 @@ SNAPS="$TOP/.outside"
 NAME=outside
 AT=/run/rebuild-outside
 KEY=/etc/cryptsetup-keys.d/outside.key
-AREAS=(home:@home ai:@ai docker:@docker vms:@vms modding:@games/modding games:@games)
+AREAS=(home:@home ai:@ai docker:@docker modding:@games/modding games:@games)
+	# Ai - in the games area, what Steam fetches again; compatdata, beside it,
+	#      holds the saves of Windows games and is copied
+STEAM_AGAIN=(--exclude=steamapps/common --exclude=steamapps/shadercache --exclude=steamapps/workshop
+	--exclude=steamapps/downloading --exclude=steamapps/temp '--exclude=.Trash-*')
 
 say() { printf '\n  %s\n' "$*"; }
 die() { printf '\n  %s\n\n' "$*" >&2; exit 1; }
@@ -54,6 +65,25 @@ busy() { [[ -n "$(lsblk -nro MOUNTPOINTS "$1" 2> /dev/null | tr -d '[:space:]')"
 part1() { if [[ "$1" =~ [0-9]$ ]]; then printf '%sp1' "$1"; else printf '%s1' "$1"; fi; }
 
 
+	# Ai - what is on a disk, a line for each part, before it is erased; a
+	#      locked part shows nothing of what is in it, so that is said
+describe() {
+	local p size fs label name
+	while read -r p; do
+		size="$(lsblk -dno SIZE "$p" 2> /dev/null | tr -d ' ')"
+		fs="$(lsblk -dno FSTYPE "$p" 2> /dev/null)"
+		label="$(lsblk -dno LABEL "$p" 2> /dev/null)"
+		name="$(lsblk -dno PARTLABEL "$p" 2> /dev/null)"
+		printf '         holds: %s %s %s\n' "$size" "$fs" "${label:-$name}"
+		if [[ "$name" == "$NAME" ]]; then
+			printf '           an outside copy from before, with any older copies it keeps\n'
+		elif [[ "$fs" == crypto_LUKS ]]; then
+			printf '           locked, so what is in it does not show here; not sure? stop, and\n'
+			printf '           open it in the file manager first\n'
+		fi
+	done < <(lsblk -nrpo NAME,TYPE "$1" | awk '$2 == "part" { print $1 }')
+}
+
 	# Ai - the USB drive to erase, after you typed YES to its name; in DEV
 pick_drive() {
 	local free=() found=() i=1 pick dev
@@ -70,7 +100,7 @@ pick_drive() {
 	(( ${#free[@]} )) || die "No USB drive big enough was found. Nothing was erased."
 	for dev in "${free[@]}"; do
 		printf '\n    %s  %s  %s  %s\n' "$i" "$dev" "$(lsblk -dno SIZE "$dev" | tr -d ' ')" "$(lsblk -dno MODEL "$dev")"
-		lsblk -nro TYPE,SIZE,FSTYPE,LABEL "$dev" | sed -n 's/^part /         holds: /p'
+		describe "$dev"
 		i=$(( i + 1 ))
 	done
 	dev="${free[0]}"
@@ -142,6 +172,27 @@ cleanup() {
 	exit "$rc"
 }
 
+	# Ai - the newest copy of a system on the backup drive that is whole: one
+	#      that was cut off is still writable, and can't be sent on
+newest_system() {
+	local d
+	while read -r d; do
+		grep -q 'ro=true' <<< "$(sudo btrfs property get -ts "$d" ro 2> /dev/null)" || continue
+		printf '%s\n' "$d"
+		return 0
+	done < <(find "$HDD" -maxdepth 1 -name 'old-system-*' 2> /dev/null | sort -r)
+}
+
+	# Ai - hours of copying, and the PC may not go to sleep in the middle; the
+	#      screen still locks
+awake() {
+	if systemd-inhibit --what=sleep --who=rebuild --why=test true 2> /dev/null; then
+		exec systemd-inhibit --what=sleep --who=rebuild --why="writing the outside copy" bash "$0" "$@"
+	fi
+	say "This PC may go to sleep while it copies: touch the mouse now and then."
+	exec bash "$0" "$@"
+}
+
 cmd_write() {
 	local a b d need=0 old skip
 	[[ -d "$TOP/@home" ]] || die "$TOP does not show the data disk. Run this on the PC."
@@ -162,16 +213,16 @@ cmd_write() {
 
 	## Size
 
-	say "Measuring your files, a few minutes"
+	say "Measuring your files, a few minutes. VMs and Steam's games stay out."
 	for a in "${AREAS[@]%%:*}"; do
 		sudo test -d "$SNAPS/$a" || continue
 		skip=()
-		[[ "$a" == games ]] && skip=(--exclude=steamapps '--exclude=.Trash-*')
+		[[ "$a" == games ]] && skip=("${STEAM_AGAIN[@]}")
 		b="$(sudo du -sB1 "${skip[@]}" "$SNAPS/$a" | cut -f1)"
 		printf '    %-8s %5s GB\n' "$a" "$(( b / 1000000000 ))"
 		need=$(( need + b ))
 	done
-	old="$(find "$HDD" -maxdepth 1 -name 'old-system-*' 2> /dev/null | sort | tail -n1 || true)"
+	old="$(newest_system)"
 	[[ -z "$old" ]] || need=$(( need + $(sudo du -sB1 "$old" | cut -f1) ))
 		# Ai - a little over, for btrfs itself
 	need=$(( need + need / 50 + 2000000000 ))
@@ -191,7 +242,7 @@ cmd_write() {
 		say "Copying $a   $(date +%H:%M)"
 		if [[ "$a" == games ]]; then
 			sudo mkdir "$AT/games"
-			sudo tar -C "$SNAPS/games" --xattrs --acls --exclude=steamapps --exclude='.Trash-*' -cf - . \
+			sudo tar -C "$SNAPS/games" --xattrs --acls "${STEAM_AGAIN[@]}" -cf - . \
 				| sudo tar -C "$AT/games" --xattrs --acls -xpf -
 		else
 			send "$SNAPS/$a"
@@ -285,6 +336,7 @@ cmd_drive() {
 	sudo /usr/local/bin/backup record outside new
 	sudo systemctl start --no-block rebuild-outside.service
 	say "Copying now. Leave it plugged in; a message says when to unplug it."
+	say "On it: your home, AI, Docker, mods, services and win11, with earlier versions. Not on it: games and the saves of Windows games."
 	say "From now on: plug it in, wait for the message, unplug it."
 	printf '\n'
 }
@@ -358,7 +410,8 @@ plugged_end() {
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	case "${1:-}" in
-		write)   cmd_write ;;
+		write)   awake write-now ;;
+		write-now) cmd_write ;;
 		drive)   cmd_drive ;;
 		plugged) cmd_plugged ;;
 		*)     sed -n '5,10s/^\t# \(Ai - \)\?/  /p' "$0"; exit 1 ;;

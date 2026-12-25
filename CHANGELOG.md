@@ -9,6 +9,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- `VM_USB_DISK=FILE` plugs a disk image into the test VM as a USB drive; the outside copy is tested with it.
 - A throwaway computer: `throwaway`, or Throwaway computer in the launcher. Fedora's live system in a window, with no disk; it reaches the internet but nothing in your home. What lies in `~/Throwaway` goes in on a read-only disc. Close the window and all of it is gone. PC only.
 - The install stick has a fifth choice, repair, for a machine that no longer starts: it asks the spare passphrase and makes kernels, start files and start menu again. It erases nothing and leaves your files shut. Restart is now the sixth.
 - `remote game`: for a game in a VM. The VM's screen goes to 1280x720, which streams at 60 pictures a second; 1080p gave about 38, because a VM's processor has to pack every picture. `remote off` gives the size back. On the PC it is the same as `remote on`.
@@ -112,6 +113,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
   - Of two shell files with one name, HyDE's and an older one in your home, the newer is used; the other stays beside it.
 - Found by a second reading of everything on 24 December, before the PC's own reinstall:
   - `rebuild stash` deleted every older system copy on the backup drive, also the one another install had made. After a reinstall that is all that is left of the system before, so it stays now. A copy that fails is said to have failed and is on the list of problems, and the PC stays awake while it is made.
+  - The outside copy left out the saves of Windows games, which lie beside Steam's own games. They are in it now. It keeps the PC awake for its hours of copying, says when a drive is locked and can't show what is in it, and never picks a system copy that was cut off.
   - A reinstall that keeps your files looks at them before it erases anything: it says when no home has the name you typed, and asks when the stash is missing or older than a day.
   - `50-bkp-net` with a backup drive that does not answer makes the undo points at once; it waited for the drive again at every area. `70-docker` no longer stops when a ComfyUI from before has lost its node packs folder.
   - The closing words ask for lockdown mode only when it is off.
