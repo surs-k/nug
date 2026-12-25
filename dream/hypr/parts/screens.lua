@@ -2,9 +2,14 @@
 -- First the file 60-uprefs writes, or you by hand, then what you chose
 -- in Dream's own Settings.
 
-pcall(require, dream.home .. "/.config/hypr/monitors")
+if not dream.used_from_away() then pcall(require, dream.home .. "/.config/hypr/monitors") end
 
 function dream.screens()
+	if dream.used_from_away() then
+		hl.monitor({ output = "", disabled = true })
+		hl.monitor({ output = "SUNSHINE", mode = "1920x1080@60", position = "0x0", scale = 1 })
+		return
+	end
 	for name, s in pairs(dream.set.screens or {}) do
 		if type(s) == "table" then hl.monitor({
 			output = name,
@@ -25,7 +30,7 @@ local function count()
 	return on
 end
 local function look()
-	if count() > 0 then return end
+	if dream.used_from_away() or count() > 0 then return end
 	dream.alone = true
 	dream.screens()
 end

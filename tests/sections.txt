@@ -44,6 +44,13 @@
 35-tailnet.sh: Firewall
 35-tailnet.sh: Verify
 35-tailnet.sh: End
+36-away.sh: Check
+36-away.sh: Command
+36-away.sh: Door
+36-away.sh: Restart
+36-away.sh: Power
+36-away.sh: Verify
+36-away.sh: End
 40-virt.sh: Check
 40-virt.sh: Libvirt
 40-virt.sh: Network

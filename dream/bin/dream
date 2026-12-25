@@ -202,13 +202,18 @@ idle() {
 			# Ai - the last word is only for hypridle: it holds back sleep until the
 			#      lock is up when it reads "hyprlock" here
 		printf 'general {\n\tlock_cmd = "%s/bin/dream" lock now hyprlock\n' "$ROOT"
-		printf '\tbefore_sleep_cmd = loginctl lock-session\n'
+			# Ai - put to sleep while used from away, it would wake up at home with
+			#      dark screens and a dead keyboard; "remote off" brings them back,
+			#      in a place of its own, so it goes on when this one starts anew
+		printf '\tbefore_sleep_cmd = loginctl lock-session; [ ! -e %s/rebuild-away ] || systemd-run --user --quiet --collect /usr/local/bin/remote off\n' "${XDG_RUNTIME_DIR:-/run/user/$UID}"
 		printf "\\tafter_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'\\n}\\n"
 		if (( lock > 0 )); then
 			printf 'listener {\n\ttimeout = %d\n\ton-timeout = loginctl lock-session\n}\n' "$lock"
 		fi
+			# Ai - with the PC used from away the only screen is the streamed one,
+			#      and a laptop that shows a film from it would see it go dark
 		if (( off > 0 )); then
-			printf "listener {\\n\\ttimeout = %d\\n\\ton-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'\\n" "$off"
+			printf "listener {\\n\\ttimeout = %d\\n\\ton-timeout = test -e %s/rebuild-away || hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'\\n" "$off" "${XDG_RUNTIME_DIR:-/run/user/$UID}"
 			printf "\\ton-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'\\n}\\n"
 		fi
 	} > "$STATE/hypridle.conf"

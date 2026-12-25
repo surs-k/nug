@@ -663,6 +663,31 @@ if systemctl is-active --quiet tailscaled 2>/dev/null; then
 	fi
 fi
 
+	# Ai - 36-away: the start file is asked, not the folder it is made from
+if grep -qx 'WANT_AWAY=yes' "$HOME/.install-config" 2> /dev/null; then
+	if [[ "$MACHINE" == laptop ]]; then
+		if [[ -s "$HOME/.config/rebuild/pc.ssh" ]]; then
+			line ok "This laptop knows the PC at home" "pc wakes it and brings its screen here" "pc help"
+		else
+			line look "This laptop does not know the PC at home yet" "with the PC on, type: pc setup" "pc help"
+		fi
+	elif (( ROOT_OK )); then
+		if ! root test -s /etc/rebuild-door/keys; then
+			line look "No laptop may start this PC from away" "none is let in; on the laptop, then here: rebuild --only 36-away" \
+				"sudo cat /etc/rebuild-door/keys"
+		elif ! grep -qx 'etc/rebuild-door/hostkey.cred' <<< "$(root lsinitcpio /boot/initramfs-linux.img 2> /dev/null)"; then
+			line look "This PC can't be started from away" "the door for your PIN is not in its start file; rebuild --only 36-away puts it there" \
+				"sudo lsinitcpio /boot/initramfs-linux.img | grep rebuild-door"
+		elif ! root /usr/local/bin/chip-check --door-opens; then
+			line look "This PC can't be started from away" "the chip no longer opens the door for your PIN; the next start repairs that, or rebuild --only 36-away does" \
+				"sudo chip-check --door-opens"
+		else
+			line ok "This PC can be started from away" "its start file asks your laptop for the PIN, and does nothing else for a visitor" \
+				"sudo lsinitcpio /boot/initramfs-linux.img | grep rebuild-door"
+		fi
+	fi
+fi
+
 if systemctl --user is-active --quiet syncthing 2>/dev/null; then
 	line info "Syncthing is running" "it sends the folders you shared to your other devices" "systemctl --user status syncthing"
 fi

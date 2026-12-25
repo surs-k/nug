@@ -68,9 +68,29 @@ SUN_CONF="$HOME/.config/sunshine/sunshine.conf"
 mkdir -p "$(dirname "$SUN_CONF")"
 touch "$SUN_CONF"
 
-	# Ai - only these two lines are managed, anything set in the web page stays
+	# Ai - only these lines are managed, anything set in the web page stays
 sed -i '/^capture *=/d; /^output_name *=/d' "$SUN_CONF"
 printf 'capture = wlr\noutput_name = SUNSHINE\n' >> "$SUN_CONF"
+
+	# Ai - Sunshine takes the graphics card a monitor is plugged into, and with
+	#      none, or none that has power, the first card in the PC: here the
+	#      small Intel one (its src/platform/linux/misc.cpp, September 2026)
+	#      the laptop's screen is drawn by the NVIDIA card, so that one is
+	#      named, by its place, since the numbers behind renderD can swap
+	#      the encoder is only the first it tries, the others stay a way out
+nvidia_card() {
+	local d
+	for d in "${PCI:-/sys/bus/pci/devices}"/*; do
+		[[ "$(cat "$d/vendor" "$d/class" 2> /dev/null | tr '\n' ' ')" == "0x10de 0x030"* ]] || continue
+		printf '/dev/dri/by-path/pci-%s-render' "${d##*/}"
+		return 0
+	done
+	return 1
+}
+if NV="$(nvidia_card)"; then
+	sed -i '/^encoder *=/d; /^adapter_name *=/d' "$SUN_CONF"
+	printf 'encoder = nvenc\nadapter_name = %s\n' "$NV" >> "$SUN_CONF"
+fi
 
 
 ## Input

@@ -7,6 +7,7 @@
 
 dream = require("parts.read")      -- one table, shared by the parts and by the shell
 
+require("parts.away")              -- used from the laptop while nobody is here
 require("parts.look")              -- colours, gaps, frames, motion
 require("parts.input")             -- keyboard, mouse, touchpad
 require("parts.tablet")            -- a drawing tablet and its pen
@@ -19,7 +20,7 @@ require("parts.start")             -- what starts with the desktop
 function dream.apply()
 	dream.fresh()
 	-- each by itself: a slip in one must not take the keys away
-	for _, part in ipairs({ "look", "input", "tablet", "screens", "keys" }) do
+	for _, part in ipairs({ "look", "input", "tablet", "screens", "keys", "away" }) do
 		local ok, why = pcall(dream[part])
 		if not ok then print("dream: " .. part .. ": " .. tostring(why)) end
 	end
@@ -32,3 +33,6 @@ for _, file in ipairs(dream.files(dream.mine .. "/hypr", "%.lua$")) do
 	local ok, why = pcall(dofile, file)
 	if not ok then print("dream: " .. tostring(why)) end
 end
+
+-- used from away nobody sits here, so that has the last word, over your files too
+if dream.used_from_away() then dream.screens() dream.away() end

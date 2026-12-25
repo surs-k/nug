@@ -2,6 +2,10 @@
 # What only the Dream desktop gets, and no other one on this computer.
 # uwsm reads this file last, so it wins over what other files set before it.
 
+# left over from a session that was used from away and ended there; with it the
+# screens would stay dark although somebody just logged in (hypr/parts/away.lua)
+rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/rebuild-away"
+
 export DREAM_DIR="$HOME/.local/share/dream"
 export HYPRLAND_CONFIG="$DREAM_DIR/hypr/hyprland.lua"
 

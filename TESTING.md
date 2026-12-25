@@ -161,6 +161,7 @@ Before the first stage, the VM turns its blank third disk into a stand-in for yo
 
 ## What the VM cannot show
 
+- Starting the PC from away: the board waking up from off, the BIOS settings, and the streamed screen on the NVIDIA card. The rest of it is proven between two VMs.
 - The NVIDIA card, monitors, sound, and game performance.
 - The VPN connected: the test has no account, so the VPN lines read as not connected.
 - Secure Boot with your real firmware.

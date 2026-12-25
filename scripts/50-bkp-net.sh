@@ -134,7 +134,8 @@ $SUDO mkdir -p /etc/ssh/sshd_config.d
 	#      shuts your own login screen too
 	#      the login screen and sudo on this PC keep using the password
 	#      the firewall only opens SSH on the tailnet, so with Tailscale off
-	#      nothing can reach it at all
+	#      nothing can reach it at all; 36-away, when you ask for it, opens it
+	#      for your network at home too
 $SUDO tee /etc/ssh/sshd_config.d/10-harden.conf > /dev/null << 'EOF'
 PermitRootLogin no
 PasswordAuthentication no
@@ -148,11 +149,7 @@ if laptop; then
 		run "turn off sshd" $SUDO systemctl disable --now sshd.service
 	fi
 	note "SSH takes no logins here; this laptop logs in to the PC"
-	if [[ ! -f "$HOME/.ssh/id_ed25519.pub" ]]; then
-		todo "Make this laptop's SSH key:  ssh-keygen -t ed25519
-Then copy ~/.ssh/id_ed25519.pub to the PC and add it there:
-cat FILE >> ~/.ssh/authorized_keys"
-	fi
+	note "to reach the PC from here, also when it sleeps:  rebuild --only 36-away"
 else
 		# Ai - ssh-copy-id can't send the laptop's key without a password, so the
 		#      key is added here, at the PC; a .pub file is safe to copy anywhere
@@ -161,7 +158,7 @@ else
 		note "SSH takes keys only, a laptop key is added"
 	else
 		note "SSH takes keys only, no laptop key added yet"
-		note "copy the laptop's .pub file here, then: cat FILE >> ~/.ssh/authorized_keys"
+		note "rebuild --only 36-away brings it, on the laptop first, then here"
 	fi
 
 	if ! ip link show tailscale0 &> /dev/null; then

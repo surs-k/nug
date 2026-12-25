@@ -16,6 +16,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 ZONES="${ZONES:-/usr/share/zoneinfo}"
 NET="${NET:-/sys/class/net}"
+TAILNET="100.64.0.0/10,fd7a:115c:a1e0::/48"
 
 say() { printf '\n  %s\n' "$*"; }
 die() { printf '\n  %s\n\n' "$*" >&2; exit 1; }
@@ -94,12 +95,14 @@ fill() {
 
 	# Ai - every answer, ready for the templates; the wake command, the setup
 	#      and the firewall travel inside user-data
-	#      the laptop's key, when there is one, can only run wake: a lost
-	#      laptop then can't be used to reach into your home
+	#      the laptop's key, when there is one, can only run wake, which wakes
+	#      the PC and carries the laptop to it, and only from your own tailnet
+	#      (those two ranges are Tailscale's), not from the Wi-Fi at home
+	#      when the laptop is lost, "remote forget" on the PC takes it off here
 set_values() {
 	local wifi=$1 pass=$2 country=$3 zone=$4 mac=$5 key=$6 laptop=$7 keys
 	keys="$(yaml_quote "$key")"
-	[[ -z "$laptop" ]] || keys+=", $(yaml_quote "restrict,command=\"/usr/local/bin/wake\" $laptop")"
+	[[ -z "$laptop" ]] || keys+=", $(yaml_quote "restrict,from=\"$TAILNET\",command=\"/usr/local/bin/wake\" $laptop")"
 	VALUES=(
 		[WIFI_NAME]="$(yaml_quote "$wifi")"
 		[WIFI_PASSWORD]="$(yaml_quote "$pass")"
@@ -162,7 +165,7 @@ read_card() {
 }
 
 cmd_write() {
-	local at=${1:-} wifi pass again country guess zone mac key laptop own='' f
+	local at=${1:-} wifi pass again country guess zone mac key laptop own theirs='' f
 	[[ -n "$at" && -d "$at" ]] || die "Give the folder where the card's bootfs part is open, for example: pi.sh write /run/media/$USER/bootfs"
 	card_ok "$at"
 
@@ -192,12 +195,21 @@ cmd_write() {
 		printf '  Two letters, like GB.\n'
 	done
 
-	[[ -r "$HOME/.ssh/id_ed25519.pub" ]] && own="$HOME/.ssh/id_ed25519.pub"
+	own="$HOME/.ssh/id_ed25519.pub"
+	if [[ ! -e "$own" ]]; then
+			# Ai - this PC has no key of its own yet, so it gets one; with no
+			#      answer to its question, ssh-keygen replaces nothing
+		[[ -d "$HOME/.ssh" ]] || mkdir -m 700 "$HOME/.ssh"
+		ssh-keygen -q -t ed25519 -N '' -C '' -f "${own%.pub}" < /dev/null > /dev/null 2>&1 || own=''
+	fi
+		# Ai - the PC lets the laptop in already (36-away): the same key, when it
+		#      is the only one there
+	pub_clean "$HOME/.ssh/authorized_keys" > /dev/null 2>&1 && theirs="$HOME/.ssh/authorized_keys"
 	say "Your public SSH key, the .pub file. It can do everything on the Pi."
 	key="$(read_key "File${own:+, Enter for $own}: " "$own")" || die "Nothing written."
 	[[ -n "$key" ]] || die "A key is needed, the Pi takes no password. Make one with: ssh-keygen -t ed25519"
 	say "The laptop's public key. It will only be able to wake the PC."
-	laptop="$(read_key "File, or Enter for none: " "")" || die "Nothing written."
+	laptop="$(read_key "File, or Enter for ${theirs:-none}: " "$theirs")" || die "Nothing written."
 	[[ "$laptop" != "$key" ]] || die "That is the same key twice. Give the laptop a key of its own, or press Enter."
 
 	say "The PC"

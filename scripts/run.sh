@@ -75,6 +75,7 @@ STAGES=(
 	85-connections
 	90-health
 	35-tailnet
+	36-away
 )
 
 
@@ -94,6 +95,7 @@ declare -A ABOUT=(
 	[85-connections]="windows that show and control what connects where"
 	[90-health]="health report and alerts"
 	[35-tailnet]="Tailscale remote access, off unless chosen"
+	[36-away]="starting the PC from away, off unless asked for"
 )
 
 
@@ -150,6 +152,7 @@ declare -A DEPENDS=(
 	[85-connections]="20-desktop 30-security"
 	[90-health]="10-base"
 	[35-tailnet]="30-security"
+	[36-away]="35-tailnet 50-bkp-net"
 )
 
 
@@ -409,6 +412,13 @@ if [[ "$MODE" == only && "$TARGET" == 35-tailnet && "${WANT_TAILSCALE:-}" == no 
 		WANT_TAILSCALE=""
 		TAILNET_DEFAULT=y
 	fi
+fi
+
+	# Ai - starting the PC from away changes the start file, so no question at
+	#      install offers it; asking for it by name is the answer
+if [[ "$MODE" == only && "$TARGET" == 36-away && "${WANT_AWAY:-no}" != yes ]]; then
+	WANT_AWAY=yes
+	save_cfg WANT_AWAY yes
 fi
 
 	# Ai - Sunshine the same way: a PC VM installed with it turned down gets it

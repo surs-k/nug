@@ -125,7 +125,7 @@ fill_all() {
 @test "the laptop's key can only run wake" {
 	fill_all Home password1 GB Europe/London "$CARD" "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" "$(pub_clean "$BATS_TEST_TMPDIR/b.pub")"
 	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" 'd["user"]["ssh_authorized_keys"][0]')" = "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" ]
-	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" 'd["user"]["ssh_authorized_keys"][1]')" = "restrict,command=\"/usr/local/bin/wake\" $(pub_clean "$BATS_TEST_TMPDIR/b.pub")" ]
+	[ "$(yaml_get "$BATS_TEST_TMPDIR/user-data" 'd["user"]["ssh_authorized_keys"][1]')" = "restrict,from=\"100.64.0.0/10,fd7a:115c:a1e0::/48\",command=\"/usr/local/bin/wake\" $(pub_clean "$BATS_TEST_TMPDIR/b.pub")" ]
 }
 
 @test "a name without a value stops the filling in" {
@@ -188,4 +188,57 @@ sys.stdout.write(str(eval(sys.argv[2], {"w": w, "ipaddress": ipaddress, "arg": s
 	[ "$output" = 253 ]
 	run wake_py 'len(w.neighbours(ipaddress.ip_interface(arg[0])))' "$net/8"
 	[ "$output" = 253 ]
+}
+
+	# Ai - wake's own main, on this computer instead of a home: the PC answers
+	#      or not, and its two doors are ports that say one word and hang up
+wake_here() {   # the word asked for, then: on, pin or gone
+	WORD="$1" HOW="$2" timeout 20 python3 -B - "$HERE/pi/wake" <<- 'PY'
+	import io, ipaddress, os, socket, sys, threading, types
+	w = types.ModuleType("wake")
+	exec(compile(open(sys.argv[1]).read(), "wake", "exec"), w.__dict__)
+	how, sys.argv = os.environ["HOW"], ["wake"]
+	os.environ["SSH_ORIGINAL_COMMAND"] = os.environ["WORD"]
+	def door(word):
+	    s = socket.create_server(("localhost", 0))
+	    def serve():
+	        while True:
+	            c, _ = s.accept()
+	            c.sendall(word); c.shutdown(socket.SHUT_WR); c.recv(10); c.close()
+	    threading.Thread(target=serve, daemon=True).start()
+	    return s.getsockname()[1]
+	shut = socket.create_server(("localhost", 0)); gone = shut.getsockname()[1]; shut.close()
+	w.PORTS = {"door": door(b"PIN?") if how == "pin" else gone, "ssh": door(b"SSH!")}
+	w.home = lambda: ("lo", ipaddress.ip_interface("127.0.0.1/8"))
+	w.open = lambda p, *a, **k: io.StringIO("02:00:5e:10:0a:01")
+	w.look = lambda *a: None if how == "gone" else "localhost"
+	w.WAIT = 0.1
+	w.time.sleep = lambda s: None
+	w.main()
+	PY
+}
+
+@test "wake says in its ending whether the PC is on, at its PIN, or silent" {
+	run wake_here "" on
+	[ "$status" -eq 0 ]
+	run wake_here wake pin
+	[ "$status" -eq 3 ]
+	[[ "$output" == *"waits for its PIN"* ]]
+	run wake_here wake gone
+	[ "$status" -eq 1 ]
+}
+
+@test "the laptop's key is led to the PC's two doors, and nowhere else" {
+	run wake_here door pin
+	[ "$output" = "PIN?" ]
+	run wake_here ssh on
+	[ "$output" = "SSH!" ]
+	run wake_here door on
+	[ "$status" -ne 0 ]
+	local bad
+	for bad in "sh" "wake; id" "door 22" "ssh -v" "/usr/bin/id"; do
+		run wake_here "$bad" on
+		[ "$status" -ne 0 ]
+		[[ "$output" == *"can only wake the PC"* ]]
+	done
 }

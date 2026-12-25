@@ -315,10 +315,14 @@ while IFS= read -r f; do
 		configs/*)                                    st=60-uprefs ;;
 		scripts/stack.sh|scripts/comfyui*.sh|stacks/*)                    st=70-docker ;;
 		scripts/remote.sh)                            st=80-remote ;;
+		scripts/pc.sh)                                st=36-away ;;
 		scripts/[1-9][0-9]-*.sh)                      st="${f#scripts/}"; st="${st%.sh}" ;;
 		*) continue ;;
 	esac
 	for one in $st; do
+			# Ai - asking for this one by name turns it on (run.sh), so only a
+			#      machine that has it is told to
+		[[ "$one" == 36-away ]] && ! grep -qsx 'WANT_AWAY=yes' ~/.install-config && continue
 		grep -qw -- "$one" <<< "$STAGES" && RERUN+="$one"$'\n'
 	done
 done <<< "$(git diff --name-only "$WAS" HEAD)"

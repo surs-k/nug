@@ -1,16 +1,28 @@
-# The Pi that wakes the PC
+# Starting the PC from away
 
-A Raspberry Pi Zero 2 W, always on at home. From anywhere, `ssh pi wake` on the laptop wakes the sleeping PC and says when it is on.
+You type `pc` on the laptop, wherever you are. A Raspberry Pi Zero 2 W, always on at home, wakes the PC. If the PC was switched off, it asks for your disk's PIN on the laptop. Then it locks, and its screen opens on the laptop.
 
-You need the Pi, its power supply, a microSD card of 8 GB or more, the PC on a network cable, and Tailscale on the laptop (`rebuild --only 35-tailnet`).
+You need the Pi, its power supply, a microSD card of 8 GB or more, the PC on a network cable, and Tailscale on the PC and the laptop: `rebuild --only 35-tailnet` on each.
 
-## Keys
+## The laptop's key
 
-1. On the laptop, open a terminal and type `ssh-keygen -t ed25519`.
-2. Copy the new file that ends in `.pub` to the PC. It is in the hidden folder `.ssh`, and it is not secret.
-3. On the PC, type `ssh-keygen -t ed25519` too, unless you have a key there already.
+1. On the laptop, type `rebuild --only 36-away`. It puts the command `pc` there and the file `laptop-key.pub` in your home folder, and shows the last six letters of that key.
+2. Copy that file onto a stick. It is not secret.
+3. Plug the stick into the PC and open it once in Files.
+4. On the PC, type `rebuild --only 36-away`. It shows six letters too. Type `y` when they are the same.
+5. Restart the PC and press Del again and again, until its setup screen comes. F7 shows all settings. These are the ones that matter:
 
-The PC's key can do everything on the Pi. The laptop's key can only wake the PC, so a lost laptop opens nothing at home.
+   | Where | Setting | Value |
+   |---|---|---|
+   | Advanced, APM Configuration | ErP Ready | Disabled |
+   | Advanced, APM Configuration | Restore AC Power Loss | Power On |
+   | Advanced, APM Configuration | Power On By PCI-E | Enabled |
+   | Boot, Boot Configuration | Fast Boot | Disabled |
+   | Boot, Boot Configuration | Wait For 'F1' If Error, if it is there | Disabled |
+
+   The board's manual prints only the first name; the other four come from ASUS's help pages and manuals of its sister boards. Leave out what is not there.
+
+6. Press F10 to save. The PC starts as always.
 
 ## Card
 
@@ -21,7 +33,7 @@ The PC's key can do everything on the Pi. The laptop's key can only wake the PC,
 5. Skip the customisation, and write.
 6. Pull the card out and put it back in.
 7. Open `bootfs` in the file manager.
-8. Type `bash ~/rebuild/scripts/pi.sh write /run/media/$USER/bootfs` and answer its questions.
+8. Type `bash ~/rebuild/scripts/pi.sh write /run/media/$USER/bootfs` and answer its questions. For the two keys, press Enter.
 9. Eject the card.
 
 ## Pi
@@ -32,31 +44,48 @@ The PC's key can do everything on the Pi. The laptop's key can only wake the PC,
 4. On the PC, type `ssh pi@` followed by that address, and answer `yes`.
 5. Type `sudo tailscale up`. If it says "command not found", wait five minutes more.
 6. Open the link it shows, and approve the Pi.
-7. On [Tailscale's Machines page](https://login.tailscale.com/admin/machines), open the menu beside `pi` and choose Disable key expiry. Without this the Pi drops off after 180 days.
+7. On [Tailscale's Machines page](https://login.tailscale.com/admin/machines), open the menu beside `pi` and choose Disable key expiry. Do the same for the PC. Without this they drop off after 180 days.
 
 ## Laptop
 
-1. Open the file `config` in the hidden folder `.ssh`, or make it, and add:
+1. With the PC on and you logged in there, type `pc setup` and answer its two questions. Moonlight opens and closes by itself: it and the PC get to know each other.
+2. Type `pc`.
+3. Start a game for a minute. The picture from the PC's NVIDIA card is the one thing no virtual PC could show.
 
-   ```
-   Host pi
-       User pi
-       ProxyCommand tailscale nc %h %p
-   ```
+It is done when the PC's screen is on the laptop. Ctrl Alt Shift Q leaves it.
 
-2. Put the PC to sleep.
-3. Type `ssh pi wake`.
+## Try it at home first
 
-It is done when it says "The PC is on."
+Type `pc` each time:
+
+1. The PC sleeps.
+2. The PC was shut down a minute ago.
+3. The PC was shut down, its plug was out for ten minutes, and is in again.
+
+If only the second fails, the board does not wake from off. If the third comes up without the settings from above, the coin battery on the board is empty: a CR2032.
+
+## The words
+
+| On the laptop | Does |
+|---|---|
+| `pc` | Wakes the PC if needed, asks for the PIN if needed, shows its screen |
+| `pc shell` | A terminal on the PC. It goes through the Pi when Tailscale on the PC is what broke |
+| `pc sleep`, `pc restart`, `pc off` | What they say |
+| `pc setup` | Learns the PC and the Pi and pairs Moonlight, once, and again after either was installed anew |
 
 ## Good to know
 
-- It wakes a sleeping PC, not one that is switched off: starting from off stops at the PIN, which can't be typed from away.
-- The installer lets the PC's network card be woken. A PC installed before 23 December 2026 needs `rebuild --only 50-bkp-net` once, then a restart.
-- If the PC does not wake, look in its BIOS under APM Configuration: ErP Ready has to be disabled.
+- A PC that crashed starts again by itself after 10 seconds, one that froze after 3 to 6 minutes. It waits for your PIN then, and so does a PC whose power came back, also when you are home.
+- After several wrong PINs the chip stops answering for a while. Type your spare passphrase instead, or leave the PC on at its question and wait. A restart does not help.
+- Somebody at home needs the PC while you use it from away, or you forgot to leave: one press on its power button locks it and gives its own screens and keyboards back.
+- Type the PIN from away only when the PC had a reason to start: you shut it down, or there was an update or a power cut. If it was only asleep and asks all the same, somebody may have carried it off.
+- While the disk waits, the PC answers your laptop's key only, and can do nothing but take the PIN. That answer is locked to the way the PC starts: after `sudo seal on`, a change in the setup screen or a new chip, `pc` can't reach it until you typed the spare passphrase once at the PC and said yes at login. The rest it puts right by itself.
+- Before a long trip: `sudo seal on`, or somebody alone with the PC and a stick could make it keep the PIN you type. And a new coin battery on the board, a CR2032: an empty one and a power cut together undo the settings, and then only somebody at home can start the PC.
+- Leave updates of the kernel, the start menu and the firmware for when you are home. If the PC stops before Linux runs, nobody can see it from away.
+- A lost laptop: remove it on [Tailscale's Machines page](https://login.tailscale.com/admin/machines) with your phone. Its key opens the PC as you, so its own disk lock is what protects it until then. At home, type `remote forget` on the PC: no laptop's key opens it any more, nor its start, nor the Pi. Until then the lost one also gets in from your own Wi-Fi.
 - The Pi updates itself each day, and restarts at 04:30 when an update needs it.
-- The Wi-Fi password is on the card, as in any computer without a disk lock. Keep the card, or erase it before giving it away.
-- Something wrong? Start again at Card. Nothing on the Pi needs saving.
+- The Wi-Fi password is on the Pi's card, as in any computer without a disk lock. Keep the card, or erase it before giving it away.
+- Something wrong with the Pi? Start again at Card. Nothing on it needs saving.
 
 ## What is in this folder
 
@@ -67,7 +96,7 @@ It is done when it says "The PC is on."
 | `meta-data` | A name for this card, new each time, so a rewritten card is set up again |
 | `setup` | Fetches Tailscale and the updates; tries each minute until it has worked |
 | `nftables.conf` | The firewall: SSH from home and from your own Tailscale devices, nothing else |
-| `wake` | The wake command |
+| `wake` | The one command the laptop may run there: wake the PC, and pass its PIN or a terminal on |
 | `tailscale-key.b64` | Tailscale's public signing key, which its packages are checked against |
 
 None of them holds an answer of yours; `scripts/pi.sh` puts those on the card only.

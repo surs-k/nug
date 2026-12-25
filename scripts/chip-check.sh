@@ -12,14 +12,23 @@
 	#                                 the chip opened
 	#      chip-check --repair        as root: pair the chip again, reading the
 	#                                 spare passphrase, then the PIN, from input
+	#      chip-check --door          at start, as root: when the chip no longer
+	#                                 opens the key of the door for your PIN
+	#                                 (36-away), make the start files anew
+	#      chip-check --door-opens    as root: 0 when it does
+	#      chip-check --known         0 unless this start differs from the last
+	#                                 one the chip opened, and you have not said
+	#                                 yet that this was you
 	#
 	#      the sign: when the chip refuses, the disk's own start step logs one
-	#      of two lines and asks the spare passphrase: "Failed to unseal secret
-	#      using TPM2" for a cleared chip, "TPM policy does not match current
+	#      of three lines and asks the spare passphrase: "Failed to unseal
+	#      secret using TPM2" or "TPM key integrity check failed" for a chip that
+	#      was emptied or is another one, "TPM policy does not match current
 	#      system state" for a changed start fingerprint (BIOS update, seal on)
 	#      one mistyped PIN logs "Bad password" instead, so a typo never asks
-	#      the first and the typo seen in the test VM on 2026-12-02, the second
-	#      on 2026-12-07 with systemd 262, after the seal went on
+	#      the first and the typo seen in the test VM on 2026-12-02, the third
+	#      on 2026-12-07 with systemd 262, after the seal went on, the second on
+	#      2026-12-25 with another chip
 	#
 	#      nothing secret is kept: the firmware version, the Secure Boot state,
 	#      and PCR 7, a public measurement of how the PC started
@@ -30,8 +39,12 @@ NOTE_DIR=/run/chip-check
 NOTE="$NOTE_DIR/shut"
 DONE="$NOTE_DIR/repaired"
 GOOD=/var/lib/rebuild/chip-last-good
-SIGN='Failed to unseal secret using TPM2|TPM policy does not match current system state'
+SIGN='Failed to unseal secret using TPM2|TPM key integrity check failed|TPM policy does not match current system state'
 SB_VAR=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+DOOR=/etc/rebuild-door
+KERNELS=/usr/lib/modules
+PACMAN_LOCK=/var/lib/pacman/db.lck
+VM_KEY=/var/lib/libvirt/secrets/secrets-encryption-key
 
 	# Ai - the system disk's name, from the start line: rd.luks.name=ID=NAME
 disk_name() {
@@ -195,6 +208,68 @@ Did you update the BIOS or change the seal?" \
 }
 
 
+## Door
+
+	# Ai - the door's key is locked by the chip to the way this PC starts. After
+	#      a repair from the stick, a pairing by hand, or a seal switched on, it
+	#      can be shut for good while the door still looks whole, and you would
+	#      find out from away (found in review, 25 December 2026)
+	#      a start the chip does not know is left alone: the question at login
+	#      comes first, and your yes makes the door anew
+known() {
+	[[ ! -f "$NOTE" || "$(val "$NOTE" pcr7)" == "$(val "$GOOD" pcr7)" ]]
+}
+
+	# Ai - the hook of 36-away keeps what it put into each start file; it is as
+	#      locked there as it is in the start file
+door_opens() {
+	local d n=0
+	for d in "$KERNELS"/*/; do
+		[[ -s "$d/pkgbase" ]] || continue
+		[[ "$(systemd-creds decrypt --name=hostkey "$DOOR/sealed/$(basename "$d")" - 2> /dev/null)" == "$(< "$DOOR/hostkey")" ]] || return 1
+		n=$(( n + 1 ))
+	done
+	(( n > 0 ))
+}
+
+	# Ai - no key, no door: "remote forget" leaves it that way
+	#      while pacman works, or was cut off, the start menu would not learn of
+	#      the new start files (seal.sh), and a sealed one would refuse them
+	#      what did not work once is not tried at every start: 36-away does it
+	#      anew, and so does a chip that is paired again
+door() {
+	[[ -s "$DOOR/keys" ]] || return 0
+		# Ai - the look at start and your yes at login can meet here
+	mkdir -p "$NOTE_DIR"
+	exec 9> "$NOTE_DIR/door.lock"
+	flock 9
+	if ! known || door_opens; then return 0; fi
+	[[ ! -e "$DOOR/failed" && ! -e "$PACMAN_LOCK" ]] || return 1
+	printf x | systemd-creds encrypt --with-key=tpm2 --tpm2-device=auto --tpm2-pcrs=7 --name=hostkey - - > /dev/null 2>&1 || return 1
+	if mkinitcpio -P > /dev/null 2>&1 && door_opens; then return 0; fi
+	rm -rf "$DOOR/sealed"
+	: > "$DOOR/failed"
+	return 1
+}
+
+
+## VMs
+
+	# Ai - libvirt, which runs the VMs, locks a key of its own with the chip, for
+	#      passwords it could keep, and does not start without it (libvirt 12.10,
+	#      seen in the test VM on 25 December 2026). A new chip, or one that a
+	#      reset has emptied, never opens that key again, so no VM would start.
+	#      Then it is set aside, and libvirt makes itself a new one
+vm_key() {
+	[[ -s "$VM_KEY" ]] || return 0
+	systemd-creds decrypt --name="${VM_KEY##*/}" "$VM_KEY" - > /dev/null 2>&1 && return 0
+	mv -f "$VM_KEY" "$VM_KEY.old-chip"
+	systemctl restart virt-secret-init-encryption.service
+	systemctl reset-failed libvirtd.service
+	systemctl restart libvirtd.service
+}
+
+
 ## Repair
 
 	# Ai - the same pairing as the install (iso.sh, Chip): PCR 7 and a PIN
@@ -227,6 +302,10 @@ repair() {
 		mkdir -p "$NOTE_DIR"
 		: > "$DONE"
 		rm -f "$NOTE"
+			# Ai - the door for your PIN has its key locked to the same fingerprint
+		rm -f "$DOOR/failed"
+		door || true
+		vm_key || true
 	fi
 	return "$rc"
 }
@@ -237,7 +316,10 @@ case "${1:-}" in
 	--ask)          ask ;;
 	--what-changed) what_changed ;;
 	--repair)       repair ;;
+	--door)         door ;;
+	--door-opens)   door_opens ;;
+	--known)        known ;;
 	*)
-		printf 'usage: chip-check [--ask | --what-changed | --repair]\n' >&2
+		printf 'usage: chip-check [--ask | --what-changed | --repair | --door | --door-opens | --known]\n' >&2
 		exit 2 ;;
 esac

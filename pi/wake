@@ -3,13 +3,25 @@
 #      it sends the magic packet, 6 bytes of ff and then the PC's network card
 #      address 16 times, to every device at home; only that card reacts
 #      then it looks for the PC with ARP, the question "who has this address"
-#      that every computer at home answers below its firewall, so no door is
-#      opened on the PC and its address at home may change
+#      that every computer at home answers below its firewall, so its address
+#      at home may change
 #      no root and no web server: the card's address is in /etc/wake.conf
+#
+#      wake         wakes it. Ends with 0 when the PC is on, 3 when it started
+#                   from off and waits for its disk's PIN, 1 without an answer
+#      wake door    carries your laptop to that question (rebuild, 36-away)
+#      wake ssh     carries it to the PC's own SSH, for when the PC runs but
+#                   its Tailscale does not
+#      the last two only pass bytes on: what goes through is locked between
+#      the laptop and the PC, and the Pi can't read it
+#      the laptop's key can run nothing else here, so the word it asks for
+#      comes in SSH_ORIGINAL_COMMAND (sshd(8), command="")
 
 import ipaddress
 import json
+import os
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -17,6 +29,8 @@ import time
 
 CONF = "/etc/wake.conf"
 WAIT = 120
+PORTS = {"door": 2222, "ssh": 22}
+PIN = 3
 
 
 def card(text):
@@ -73,7 +87,66 @@ def answers(mac, dev, addr):
     return f"[{mac.hex(':')}]" in out.lower()
 
 
+# Ai - the door is only there while the disk waits for its PIN
+def at_the_door(addr):
+    try:
+        with socket.create_connection((addr, PORTS["door"]), 3):
+            return True
+    except OSError:
+        return False
+
+
+# Ai - the PC's address at home, or nothing when it does not answer now
+def look(mac, dev, me):
+    return next((addr for addr in find(mac, dev, me) if answers(mac, dev, addr)), None)
+
+
+# Ai - passes bytes both ways until the PC hangs up. When the laptop is done
+#      talking the PC is told so and may still finish
+def carry(addr, port):
+    with socket.create_connection((addr, port), 10) as pc:
+        pc.settimeout(None)
+        ears = [pc, 0]
+        while True:
+            ready, _, _ = select.select(ears, [], [])
+            if pc in ready:
+                data = pc.recv(65536)
+                if not data:
+                    return
+                while data:
+                    data = data[os.write(1, data):]
+            if 0 in ready:
+                data = os.read(0, 65536)
+                if data:
+                    pc.sendall(data)
+                else:
+                    ears.remove(0)
+                    pc.shutdown(socket.SHUT_WR)
+
+
+def wake(mac, dev, me):
+    print("Waking the PC. This takes up to 2 minutes.", flush=True)
+    start = time.monotonic()
+    while time.monotonic() - start < WAIT:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            s.sendto(packet(mac), (str(me.network.broadcast_address), 9))
+        addr = look(mac, dev, me)
+        if addr:
+            after = f"It answered after {time.monotonic() - start:.0f} seconds."
+            if at_the_door(addr):
+                print(f"The PC started from off and waits for its PIN. {after}")
+                return PIN
+            print(f"The PC is on. {after}")
+            return 0
+        time.sleep(3)
+    sys.exit("The PC did not answer. The signal was sent; it may have no power, or not start from off by itself.")
+
+
 def main():
+    word = " ".join(sys.argv[1:]) or os.environ.get("SSH_ORIGINAL_COMMAND", "")
+    if word not in ("", "wake", *PORTS):
+        sys.exit("This key can only wake the PC and lead to it: wake, door, ssh.")
     try:
         with open(CONF, encoding="ascii") as f:
             mac = card(f.read())
@@ -83,17 +156,15 @@ def main():
     except (IndexError, StopIteration, subprocess.CalledProcessError):
         sys.exit("The Pi is not on your home network.")
 
-    print("Waking the PC. This takes up to 2 minutes.", flush=True)
-    start = time.monotonic()
-    while time.monotonic() - start < WAIT:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            s.sendto(packet(mac), (str(me.network.broadcast_address), 9))
-        if any(answers(mac, dev, addr) for addr in find(mac, dev, me)):
-            print(f"The PC is on. It answered after {time.monotonic() - start:.0f} seconds.")
-            return
-        time.sleep(3)
-    sys.exit("The PC did not answer. The signal was sent; it may be switched off, not asleep.")
+    if word not in PORTS:
+        sys.exit(wake(mac, dev, me))
+    addr = look(mac, dev, me)
+    if not addr:
+        sys.exit("The PC does not answer.")
+    try:
+        carry(addr, PORTS[word])
+    except OSError:
+        sys.exit("The PC answers, but lets nobody in there.")
 
 
 if __name__ == "__main__":

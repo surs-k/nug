@@ -47,6 +47,8 @@ function dream.look(game)
 			disable_hyprland_logo = true, disable_splash_rendering = true, force_default_wallpaper = 0,
 			background_color = rgba(l.base), allow_session_lock_restore = true, focus_on_activate = true,
 			disable_xdg_env_checks = true,         -- the name "Hyprland:Dream" is meant that way
+			-- a dark screen always comes back, whoever made it dark
+			key_press_enables_dpms = true, mouse_move_enables_dpms = true,
 		},
 		ecosystem = { no_update_news = true, no_donation_nag = true },
 		xwayland = { force_zero_scaling = true },

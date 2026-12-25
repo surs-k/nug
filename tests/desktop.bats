@@ -172,7 +172,7 @@ calls() { tr '\n' ' ' < "$CALLS"; }
 	: > "$CALLS"
 	run bash repo/scripts/run.sh
 	[ "$status" -eq 0 ]
-	[[ "$(calls)" == "30-security "*"35-tailnet " ]]
+	[[ "$(calls)" == "30-security "*"35-tailnet 36-away " ]]
 }
 
 @test "when Dream fails the restart still comes, and Dream is tried again after it" {
@@ -216,7 +216,7 @@ calls() { tr '\n' ' ' < "$CALLS"; }
 	: > "$CALLS"
 	run bash repo/scripts/run.sh
 	[ "$(calls)" = "10-base 20-desktop 25-shell REBOOT " ]
-	[[ "$output" == *"stage 2 of 12"* ]]
+	[[ "$output" == *"stage 2 of 13"* ]]
 }
 
 @test "without Dream in, the restart doesn't send you to the login screen" {

@@ -36,6 +36,13 @@ file. What you make yourself lives in `~/.config/dream`, and no update touches i
 `dream new piece` and `dream new look`. A saved change shows at once. `dream`
 alone lists everything it can do.
 
+## Used from the laptop
+
+`remote away` on the PC, or `pc` on the laptop, locks Dream and shows it there.
+Only the streamed screen is on then, and only the laptop's keys count. `remote off`
+brings the PC's own screens and keyboards back; so do a press on its power button and
+leaving it alone for 12 minutes.
+
 ## In this folder
 
 | Folder | What is in it |
