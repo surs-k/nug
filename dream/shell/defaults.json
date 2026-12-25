@@ -78,6 +78,12 @@
 		"naturalScroll": true,
 		"tapToClick": true
 	},
+	"tablet": {
+		"screen": "current",
+		"shape": true,
+		"turned": false,
+		"eraser": true
+	},
 	"away": {
 		"lockMinutes": 10,
 		"screenOffMinutes": 11

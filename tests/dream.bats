@@ -90,6 +90,40 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 	[ "$output" = "$(jq -r '[.look.name, .island.height, 9, true, "table"] | @tsv' "$D/shell/defaults.json")" ]
 }
 
+@test "of a drawing tablet the pen uses what has the shape of the screen" {
+	command -v lua > /dev/null || skip "lua is not here"
+	mine '{}'
+	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		dream = require("parts.read")
+		local screen, pen, keys
+		local seen = {}
+		hl = { on = function() end, config = function() end,
+			get_monitor = function() end, get_active_monitor = function() return screen end, get_monitors = function() return { screen } end,
+			device = function(d) seen[d.name] = d if d.name == "ugtablet-deco-01-v3-pen" then pen = d elseif d.name:match("^ugtablet.*keyboard$") then keys = d end end }
+		require("parts.tablet")
+		local function field(w, h, turn)
+			screen = w and { width = w, height = h, transform = turn }
+			dream.tablet()
+			local s, p = pen.active_area_size, pen.active_area_position
+			print(("%.1f x %.1f at %.1f %.1f"):format(s[1], s[2], p[1], p[2]))
+		end
+		field(1920, 1080, 0) field(1920, 1080, 1) field(2560, 1600, 0) field()
+		dream.set.tablet.shape = false field(1920, 1080, 0)
+		print(keys.name, keys.kb_layout, keys.kb_variant == "")
+		-- the other make of the same tablet
+		dream.set.tablet.shape = true field(1920, 1080, 0)
+		local x = seen["xppen-deco-01-v3-pen"].active_area_size
+		print(("%.1f x %.1f"):format(x[1], x[2]), seen["xppen-deco-01-v3-keyboard"].kb_layout)'
+	[ "$status" -eq 0 ] || { echo "$output"; false; }
+	[ "${lines[0]}" = "254.0 x 142.9 at 0.0 7.9" ]
+	[ "${lines[1]}" = "89.3 x 158.8 at 82.4 0.0" ]          # a screen on its side
+	[ "${lines[2]}" = "254.0 x 158.8 at 0.0 0.0" ]          # 16 to 10, as the tablet
+	[ "${lines[3]}" = "${lines[0]}" ]                       # no screen yet
+	[ "${lines[4]}" = "254.0 x 158.8 at 0.0 0.0" ]          # you want all of it
+	[ "${lines[5]}" = "$(printf 'ugtablet-deco-01-v3-keyboard\tus\ttrue')" ]
+	[ "${lines[7]}" = "$(printf '256.0 x 144.0\tus')" ]
+}
+
 @test "a settings file that is no JSON at all still gives a lock screen" {
 	mine 'oops {'
 	run "$D/bin/dream" look

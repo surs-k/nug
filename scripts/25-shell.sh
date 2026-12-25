@@ -177,6 +177,32 @@ printf '[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde KDE_SESSION_VERSION=6\n'
 note "wears the theme from the next login on"
 
 
+#    Drawing tablet
+
+
+section "Drawing tablet"
+
+	# Ai - a drawing tablet needs no driver of its maker: the kernel reads the
+	#      pen, libinput and Hyprland bring it to your programs. All three are
+	#      open source and here already
+	# Ai - the XP-Pen Deco 01 V3 only tells its tilt wrong: its pen leans 60
+	#      degrees at most, but it says the scale goes to 127, so a program saw
+	#      half the tilt. Here is the true scale, 57 steps to a radian; it goes
+	#      by the tablet's number and is read when you plug it in
+	#      source: the kernel's drivers/hid/bpf/progs/XPPen__Deco01V3.bpf.c
+sudo tee /etc/udev/hwdb.d/61-drawing-tablets.hwdb > /dev/null << 'EOF'
+# Written by rebuild, 25-shell. XP-Pen Deco 01 V3: the pen's tilt, in degrees
+evdev:input:b0003v28BDp0947e*-e*,ra*1A,1B,*
+ EVDEV_ABS_1A=-60:60:57
+ EVDEV_ABS_1B=-60:60:57
+EOF
+sudo systemd-hwdb update
+	# Ai - one that is plugged in already has the true scale at once; the desktop
+	#      reads it when the tablet is plugged in the next time
+sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_TABLET=1 --action=change || true
+
+
+
 #    Session
 
 

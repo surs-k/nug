@@ -24,7 +24,7 @@ Singleton {
 	// hypr/hyprland.lua reads your settings file again: look, gaps, input, screens, keys
 	function apply() { run("function() if dream then dream.apply() end end") }
 	function look(game) { run(`function() if dream then dream.look(${game}) end end`) }
-	readonly property string cares: JSON.stringify([Settings.look, Settings.windows, Settings.input, Settings.keys, Settings.all.ownKeys, Settings.all.screens, Settings.apps])
+	readonly property string cares: JSON.stringify([Settings.look, Settings.windows, Settings.input, Settings.all.tablet, Settings.keys, Settings.all.ownKeys, Settings.all.screens, Settings.apps])
 	property string told: ""
 	Component.onCompleted: told = cares
 	Connections { target: Settings; function onSaved() { if (root.told !== root.cares) { root.told = root.cares; root.apply() } } }

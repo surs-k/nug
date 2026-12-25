@@ -1248,7 +1248,6 @@ fi
 check "flatpak"            command -v flatpak
 if laptop; then
 	warn  "no obsidian here"   sh -c '! pacman -Qq obsidian > /dev/null 2>&1'
-	warn  "no krita here"      sh -c '! flatpak info org.kde.krita > /dev/null 2>&1'
 else
 	check "obsidian"           command -v obsidian
 	check "back up now"        test -f /usr/share/applications/rebuild-backup.desktop
@@ -1294,7 +1293,7 @@ if [[ "${WANT_LIBREWOLF:-yes}" == yes ]]; then
 fi
 warn  "claude desktop"     command -v claude-desktop
 warn  "freetube"           flatpak info io.freetubeapp.FreeTube
-laptop || warn  "krita"    flatpak info org.kde.krita
+warn  "krita"              flatpak info org.kde.krita
 warn  "flatseal"           flatpak info com.github.tchx84.Flatseal
 warn  "warehouse"          flatpak info io.github.flattool.Warehouse
 warn  "places installed"   test -f "$HOME/.local/share/user-places.xbel"

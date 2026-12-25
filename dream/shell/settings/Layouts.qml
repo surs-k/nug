@@ -1,6 +1,7 @@
 pragma Singleton
 
-// The keyboard layouts the computer knows, and whether it has a touchpad.
+// The keyboard layouts the computer knows, and whether it has a touchpad or a
+// drawing tablet.
 
 import QtQuick
 import Quickshell
@@ -12,6 +13,8 @@ Singleton {
 	property var known: []
 	property string computers: ""          // what "from this computer" gives
 	property bool touchpad: false
+	property bool pen: false
+	property bool decoKeys: false          // one with the eight keys of the XP-Pen Deco 01 V3
 	readonly property var list: [{ value: "auto", text: "From this computer" + (computers ? ": " + computers : "") }].concat(known)
 	readonly property string now: Settings.input.layout === "auto" ? "auto" : Settings.input.layout + (Settings.input.variant && Settings.input.variant !== "auto" ? " " + Settings.input.variant : "")
 
@@ -50,6 +53,13 @@ Singleton {
 			}
 		}
 	}
+	// a tablet comes and goes, so it is asked for as long as you look at the page
+	Process {
+		id: pens
+		command: ["hyprctl", "devices", "-j"]
+		stdout: StdioCollector { onStreamFinished: { let l = []; try { l = JSON.parse(text).tablets } catch (e) {} root.pen = l.length > 0; root.decoKeys = l.some(t => /^(ugtablet|xppen)-deco-01-v3/.test(t.name)) } }
+	}
+	Timer { running: Ui.settings && Ui.settingsPage === "input"; interval: 2000; repeat: true; triggeredOnStart: true; onTriggered: pens.running = true }
 	property string from: ""
 	onKnownChanged: name()
 	onFromChanged: name()

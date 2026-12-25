@@ -96,7 +96,7 @@ Singleton {
 		{ id: "screens", name: "Screens", icon: "monitor", words: "display", groups: [{ bare: true, rows: [
 			{ name: "Where each screen stands", block: "Screens", words: "monitor display resolution speed hertz scale size turn rotate off position" }
 		] }] },
-		{ id: "input", name: "Mouse and keyboard", icon: "mouse", words: "pointer layout touchpad", groups: [
+		{ id: "input", name: "Mouse and keyboard", icon: "mouse", words: "pointer layout touchpad drawing tablet pen", groups: [
 			{ name: "Keyboard", rows: [
 				{ name: "Layout", value: () => Layouts.now, choose: () => Layouts.list, set: v => Layouts.set(v), changed: () => Settings.changed("input.layout") || Settings.changed("input.variant"), reset: () => Layouts.set("auto"), words: "language letters colemak qwerty dvorak" },
 				{ name: "Try it", block: "TryKeys", words: "test type" }
@@ -108,6 +108,14 @@ Singleton {
 			{ name: "Touchpad", when: () => Layouts.touchpad, rows: [
 				{ name: "The page follows your fingers", path: "input.naturalScroll", flip: true, words: "scroll direction natural touchpad" },
 				{ name: "Tap to click", path: "input.tapToClick", flip: true, words: "touchpad press" }
+			] },
+			{ name: "Drawing tablet", when: () => Layouts.pen, rows: [
+				{ name: "Try the pen", block: "TryPen", words: "test draw pressure tablet" },
+				{ name: "The pen covers", path: "tablet.screen", when: () => Monitors.on.length > 1 || Settings.changed("tablet.screen"), choose: () => root.penScreens, none: "A screen that is not here", words: "tablet screen monitor map output" },
+				{ name: "A circle stays a circle", path: "tablet.shape", flip: true, about: "Uses only as much of the tablet as has the shape of the screen", words: "tablet proportions ratio area stretch" },
+				{ name: "The pen's upper button", path: "tablet.eraser", pick: [[true, "Eraser"], [false, "A button"]], words: "tablet rubber stylus" },
+				{ name: "Turned around", path: "tablet.turned", flip: true, about: "For the left hand: its keys are then on the right", words: "tablet left handed rotate" },
+				{ name: "Its keys", when: () => Layouts.decoKeys, about: () => "From the " + (Settings.all.tablet.turned ? "bottom" : "top") + ": brush, eraser on and off, Alt, hold to move the page, save, undo, closer, farther. Made for Krita; save and undo work nearly everywhere", words: "tablet buttons shortcuts express" }
 			] }
 		] },
 		{ id: "sleep", name: "Lock and sleep", icon: "lock_clock", words: "away", groups: [
@@ -141,6 +149,7 @@ Singleton {
 	]
 	function page(id) { return pages.find(p => p.id === id) ?? pages[0] }
 
+	readonly property var penScreens: [{ value: "current", text: "The screen you are on" }].concat(Monitors.on.map(s => ({ value: s.name, text: s.label })))
 	readonly property var minutes: [[0, "Never"], [1, "After 1 minute"], [2, "After 2 minutes"], [3, "After 3 minutes"], [5, "After 5 minutes"], [10, "After 10 minutes"], [11, "After 11 minutes"], [15, "After 15 minutes"],
 		[20, "After 20 minutes"], [30, "After 30 minutes"], [45, "After 45 minutes"], [60, "After 1 hour"]].map(m => ({ value: m[0], text: m[1] }))
 	readonly property var times: {

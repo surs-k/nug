@@ -9,6 +9,7 @@ dream = require("parts.read")      -- one table, shared by the parts and by the 
 
 require("parts.look")              -- colours, gaps, frames, motion
 require("parts.input")             -- keyboard, mouse, touchpad
+require("parts.tablet")            -- a drawing tablet and its pen
 require("parts.screens")           -- where each screen is, how big things are
 require("parts.keys")              -- every key
 require("parts.rules")             -- which windows float, and other exceptions
@@ -18,7 +19,7 @@ require("parts.start")             -- what starts with the desktop
 function dream.apply()
 	dream.fresh()
 	-- each by itself: a slip in one must not take the keys away
-	for _, part in ipairs({ "look", "input", "screens", "keys" }) do
+	for _, part in ipairs({ "look", "input", "tablet", "screens", "keys" }) do
 		local ok, why = pcall(dream[part])
 		if not ok then print("dream: " .. part .. ": " .. tostring(why)) end
 	end
