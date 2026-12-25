@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road to your PC</title>
+<meta name="claude:search" content="A road map drawn as a metro line: the steps left to put the new Dream system on the PC, then to start that PC from away and use it from a laptop with nobody at home. Open a stop for its commands, tap its circle when it is done; ticks are remembered. Also the remote start plan, with pictures of how it works and what happens when something fails.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0e1116);--ink:light-dark(#10141a,#f3f5f8);--soft:light-dark(#535d68,#aab4c0);--rule:light-dark(#dde2e7,#2b323c);--pale:light-dark(#f1f3f6,#191f27);--plate:light-dark(#10141a,#191f27);
+--blue:light-dark(#0a5cff,#4c89ff);--red:light-dark(#e6261f,#ff5b52);--amber:light-dark(#f5a800,#ffb400)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}
+p{margin:0}
+a{color:inherit;text-underline-offset:3px}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+code{font:600 15px/1.45 ui-monospace,"SF Mono",Consolas,monospace;overflow-wrap:anywhere}
+
+.now{--f:#0a5cff;background:var(--f);color:#fff;padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.now h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+.now>p{margin:14px 0 0;max-width:44ch}
+.next{margin-top:clamp(24px,3vw,40px);max-width:560px}
+.next small{font-size:15px;font-weight:600}
+.next h2{font-size:clamp(26px,3vw,34px);font-weight:800;margin:2px 0 14px}
+.ok{margin-top:18px;border:0;border-radius:99px;background:#fff;color:var(--f);font-weight:800;min-height:48px;padding:0 28px}
+.do{display:grid;grid-template-columns:68px minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid color-mix(in srgb,currentColor 24%,transparent)}
+.do i{font-style:normal;font-weight:800;font-size:14px;line-height:24px}
+.do p+.cmd{margin-top:8px}
+.cmd{display:flex;gap:8px;align-items:stretch}
+.cmd code{flex:1;padding:11px 12px;border-radius:8px;background:color-mix(in srgb,currentColor 11%,transparent)}
+.now .cmd code{background:rgb(0 0 0/.26)}
+.copy{flex:none;min-width:76px;min-height:44px;border:0;border-radius:8px;background:color-mix(in srgb,currentColor 11%,transparent);color:inherit;font-weight:600;font-size:14px}
+.now .copy{background:rgb(255 255 255/.2)}
+.until{padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 24%,transparent)}
+.until b{display:block;font-size:14px}
+
+.road{padding:clamp(20px,3vw,48px) max(5vw,16px) clamp(28px,4vw,56px)}
+ol{list-style:none;margin:0;padding:0;max-width:680px}
+li{--x:22px;position:relative;padding-left:calc(var(--x) + 34px)}
+li::before{content:"";position:absolute;left:calc(var(--x) - 6px);width:12px;top:0;bottom:0;background:var(--c)}
+li.last::before{bottom:auto;height:34px}
+.b{--x:58px}
+.dot{position:absolute;left:calc(var(--x) - 22px);top:8px;width:44px;height:44px;border:0;padding:0;background:none;color:var(--c)}
+.dot::before{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--bg);border:5px solid var(--c)}
+.done .dot::before{background:var(--c)}
+.done .dot::after{content:"";position:absolute;left:17px;top:15px;width:9px;height:5px;border:solid var(--bg);border-width:0 0 3px 3px;transform:rotate(-45deg)}
+.hub .dot::before{inset:4px;border-color:var(--ink);border-width:6px}
+.here .dot::before{inset:3px;border-width:9px}
+summary{list-style:none;cursor:pointer;padding:15px 0 13px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary b{font-weight:800;font-size:20px;line-height:1.25}
+summary span{grid-column:1;color:var(--soft);font-size:15px}
+summary u{grid-column:2;grid-row:1/3;display:flex;gap:8px;text-decoration:none;color:var(--soft)}
+summary u svg{width:30px;height:30px}
+.done summary u{opacity:.45}
+summary em{font-style:normal;font-weight:800;font-size:13px;line-height:22px;display:inline-block;background:var(--c);color:var(--bg);padding:0 9px;border-radius:99px;margin-left:8px;vertical-align:3px}
+li:not(.here) summary em{display:none}
+.done summary b{font-weight:600;color:var(--soft)}
+details[open] summary span{margin-bottom:0}
+.in{padding:0 0 20px}
+.sign{position:relative;padding-top:2px}
+.sign h2{display:inline-block;background:var(--c);color:var(--on,var(--bg));font-size:17px;font-weight:800;padding:8px 14px;border-radius:6px}
+.turn{height:92px;padding:0}
+.turn::before{display:none}
+.turn svg{position:absolute;left:0;top:0;width:84px;height:92px}
+.turn .sign{position:static}.turn h2{position:absolute;left:92px;bottom:10px}
+.past ul{margin:0 0 14px;padding:0;list-style:none;color:var(--soft)}
+.past li{padding:3px 0}.past li::before{display:none}
+.past summary b{font-size:16px;font-weight:600;color:var(--soft)}
+.bios{margin:4px 0 14px;background:#0b1f4d;color:#fff;border-radius:8px;padding:6px 16px 12px}
+.bios h3{font-size:14px;font-weight:600;padding:12px 0 6px}
+.bios div{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-top:1px solid #ffffff2e}
+.bios div b{color:#ffd34d;white-space:nowrap}
+.note{color:var(--soft);font-size:15px;margin-top:18px;max-width:640px}
+@media(min-width:1000px){.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.now{position:sticky;top:0;height:100vh;overflow:auto;align-self:start}}
+
+.band{padding:clamp(32px,4.5vw,68px) max(5vw,16px)}
+.how{background:var(--plate);color:#fff}
+.wrap{max-width:1160px;margin:auto}
+.band h2{font-size:clamp(26px,3.4vw,38px);font-weight:800}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px) clamp(14px,2vw,28px);margin-top:clamp(20px,3vw,36px)}
+.strip svg{display:block;width:100%;height:auto;border-radius:10px;background:#243044}
+.strip b{display:block;margin-top:12px;font-weight:800;font-size:18px;line-height:1.25}
+.strip p{color:#c3ccd8;font-size:15px;margin-top:3px}
+.strip text{font:800 15px Figtree,system-ui,sans-serif}
+.how>.wrap>p{color:#c3ccd8;margin-top:26px;max-width:66ch}
+.if{background:#d4201a;color:#fff}
+.if .wrap>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,3.4vw,56px);margin-top:clamp(20px,3vw,34px)}
+.if h3{font-size:clamp(20px,1.9vw,23px);font-weight:800;margin-bottom:16px}
+dl{margin:0}dt{font-weight:800;border-top:1px solid color-mix(in srgb,currentColor 35%,transparent);padding-top:11px}dd{margin:0 0 13px}
+@media(max-width:760px){.if .wrap>div{grid-template-columns:1fr}}
+@media(max-width:600px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.strip text{font-size:23px}.do{grid-template-columns:58px minmax(0,1fr)}}
+footer{padding:28px max(5vw,16px) 48px}
+footer details{margin-top:14px}footer summary{font-weight:600;padding:8px 0}
+footer ul{padding-left:18px;margin:6px 0}
+footer li{padding:3px 0}footer li::before{display:none}
+</style>
+</head>
+<body>
+<div class="top">
+<header class="now" id="now">
+	<h1>Your PC, from anywhere</h1>
+	<p id="count">Blue puts the new system on your PC. Red lets you start it while nobody is home.</p>
+	<div class="next" id="next" aria-live="polite"></div>
+</header>
+<main class="road">
+	<ol id="road"></ol>
+	<p class="note" id="note">Tap a stop to see what to do there. Tap its circle when it is done.</p>
+</main>
+</div>
+
+<section class="band how"><div class="wrap">
+	<h2>What happens when you type “pc”</h2>
+	<div class="strip" id="strip"></div>
+	<p id="proof">Tested on 25 December between two virtual PCs: from asleep, from off, after a restart, a crash and a freeze, and with wrong PINs. Two things only your own PC can show: waking from off, and the picture from its NVIDIA card. You see both at home, before you rely on it.</p>
+</div></section>
+
+<section class="band if"><div class="wrap"><h2>When nobody is home and something goes wrong</h2><div id="if"></div></div></section>
+
+<footer>
+	<p>Every decision and its reason is in the <a href="https://claude.ai/artifact/J6nFUUXCQ3Y1FHLYA969aK">Dream OS Plan</a>.</p>
+	<details><summary>Sources</summary><ul id="src"></ul></details>
+</footer>
+
+<script>
+{
+const line = { a: ['var(--blue)', '#0a5cff'], b: ['var(--red)', '#d4201a'], c: ['var(--amber)', '#ffb400'] }
+const past = ['Laptop runs Dream, 24 December', 'Minecraft played on the laptop, streamed from the PC’s VM, 24 December', 'Practice install with a copy of your own files: nothing wrong, 24 December', 'Drawing tablet, outside copy and start from away built and tested in VMs, 25 December']
+const stops = [
+	{ id: 'tablet', l: 'a', name: 'Tablet on your laptop', sub: 'An update, no reinstall', do: [
+		['Chat', 'Say: commit'],
+		['PC', '', 'git -C ~/rebuild push'],
+		['Laptop', '', 'rebuild-update'],
+		['Laptop', '', 'rebuild --only 25-shell'],
+		['Laptop', 'This one brings Krita.', 'rebuild --only 60-uprefs'],
+		['Laptop', 'Plug the tablet in. Then Settings, Mouse and keyboard, Drawing tablet.']],
+		until: 'the line in its test box gets thicker as you press harder.' },
+	{ id: 'order', l: 'a', name: 'A card and a plug for the Pi', sub: 'The Pi itself you have', do: [
+		['You', 'A microSD card of 8 GB or more; everything on it is erased later.'],
+		['You', 'A micro-USB power supply, 5 volts and 2.5 amps.']],
+		until: 'both lie beside the Pi, or are ordered.' },
+	{ id: 'copy', l: 'a', name: 'Outside copy', sub: 'Your files on the 2 TB drive, then unplugged', do: [
+		['PC', 'Plug the drive in. Everything on it is erased.', 'bash ~/rebuild/scripts/outside.sh write'],
+		['PC', 'Write the passphrase you choose on your paper. Then leave it alone for some hours; the PC stays awake by itself.']],
+		until: 'it says: Unplug the drive and put it away.' },
+	{ id: 'practice', l: 'a', name: 'Practice VM out', sub: 'Up to 471 GB come back', do: [
+		['VM', 'Log out of Mullvad in it, then shut it down. That frees one of your five Mullvad places.'],
+		['PC', '', 'bash ~/rebuild/scripts/rehearse.sh delete']],
+		until: 'dream-rehearsal is gone from virt-manager.' },
+	{ id: 'stick', l: 'a', name: 'New stick', sub: 'With everything found since 24 December', do: [
+		['PC', 'Plug the stick in.', 'bash ~/rebuild/scripts/stick.sh write']],
+		until: 'it says: Stick written and checked.' },
+	{ id: 'evening', l: 'a', name: 'The evening before', sub: 'What the new system needs from the old one', do: [
+		['PC', 'Shut the VMs down.', 'rebuild stash']],
+		until: 'it says: Stash saved.' },
+	{ id: 'pcday', l: 'a', hub: 1, name: 'The PC’s day', sub: 'A free morning, your files stay', do: [
+		['PC', 'Stick in, restart, F8, pick the stick, then 3, install.'],
+		['PC', 'Laptop: no. Keep the data disk: yes. System: the 477 GB disk. Files: the 1.8 TB NVMe, not the HDD of the same size.'],
+		['PC', 'Restart, PIN, log in.', 'bash ~/rebuild/scripts/run.sh'],
+		['PC', '', 'rebuild verify']],
+		until: 'the report says 0 wrong and your files are there.' },
+	{ id: 'tailnet', l: 'b', name: 'A private network for both', sub: 'Tailscale on the PC and the laptop', do: [
+		['PC', '', 'rebuild --only 35-tailnet'],
+		['Laptop', '', 'rebuild --only 35-tailnet'],
+		['Both', 'Each shows a link: open it and log in, the same account on both.'],
+		['Web', 'On <a href="https://login.tailscale.com/admin/machines">Tailscale’s Machines page</a>: the menu beside the PC, Disable key expiry.']],
+		until: 'both stand on that page.' },
+	{ id: 'key', l: 'b', name: 'The laptop’s key', sub: 'One small file on a stick', do: [
+		['Laptop', '', 'rebuild --only 36-away'],
+		['Laptop', 'It ends with six letters. Copy laptop-key.pub from your home folder onto a stick.'],
+		['PC', 'Stick in, open it once in Files. It asks to let your laptop in: type y when the six letters are the same as on the laptop.', 'rebuild --only 36-away']],
+		until: 'it says: The door is in.' },
+	{ id: 'bios', l: 'b', name: 'Five settings', sub: 'Once, in the PC’s own setup screen', do: [
+		['PC', 'Restart it and press Del again and again, until this screen comes. F7 shows all settings.']],
+		extra: `<div class="bios"><h3>Advanced, APM Configuration</h3><div>ErP Ready<b>Disabled</b></div><div>Restore AC Power Loss<b>Power On</b></div><div>Power On By PCI-E<b>Enabled</b></div><h3>Boot, Boot Configuration</h3><div>Fast Boot<b>Disabled</b></div><div>Wait For ‘F1’ If Error<b>Disabled</b></div></div><p style="padding-bottom:14px">One of them is not there? Leave it, and tell Claude which.</p>`,
+		until: 'you saved with F10 and the PC started as always.' },
+	{ id: 'pi', l: 'b', name: 'The Pi moves in', sub: 'It stays on, at home, and wakes the PC', do: [
+		['PC', 'Follow Card and Pi in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
+		['Web', 'On Tailscale’s Machines page: the menu beside pi, Disable key expiry.']],
+		until: 'pi stands on that page.' },
+	{ id: 'first', l: 'b', name: 'First time, at home', sub: 'The laptop meets the PC and the Pi', do: [
+		['Laptop', 'The PC is on. Choose it from the list, press Enter for your name. The rest happens by itself, also with Moonlight.', 'pc setup'],
+		['Laptop', '', 'pc'],
+		['Laptop', 'Start a game for a minute. The picture from your NVIDIA card is what no test PC could show.']],
+		until: 'your PC’s screen is on the laptop. Ctrl Alt Shift Q leaves it.' },
+	{ id: 'tests', l: 'b', name: 'Three tests', sub: 'Still at home, so you can help it', do: [
+		['One', 'The PC sleeps. Type pc on the laptop.'],
+		['Two', 'Shut the PC down, wait a minute. Type pc.'],
+		['Three', 'Shut the PC down. Pull its plug for ten minutes, put it back. Type pc.']],
+		extra: '<p style="padding:10px 0 14px">Only the second fails? Your board does not wake from off. A small relay on the Pi can press its power button: “Hands and eyes”, below. The five settings are gone after the third? The coin battery on the board is empty, a CR2032.</p>',
+		until: 'each one ends with its screen on your laptop.' },
+	{ id: 'outside', l: 'b', hub: 1, name: 'From outside', sub: 'You turn it on, and nobody is there', do: [
+		['Laptop', 'On your phone’s hotspot. Nobody touches the PC.', 'pc']],
+		until: 'you work on your PC from there for ten minutes.' },
+	{ id: 'seal', l: 'c', name: 'The start seal', sub: 'About a week after the PC’s day, and before a long trip', do: [
+		['Why', 'Without it, somebody alone with your PC and a stick could make it keep the PIN you type.'],
+		['PC', 'The next start asks for the spare passphrase once, then your PIN again.', 'sudo seal on']],
+		until: 'the PC starts with your PIN, and pc works once more.' },
+	{ id: 'hands', l: 'c', name: 'Hands and eyes', sub: 'Only if test two fails, or before a long trip', do: [
+		['Hands', 'A relay on the Pi, about 8 dollars, presses the PC’s power button. Claude adds the command.'],
+		['Eyes', 'A KVM box shows the PC’s screen before Linux runs. About 40 dollars, or about 110 with a part that presses the power button too.']],
+		until: 'you decided you need them, or that you don’t.' },
+	{ id: 'leaks', l: 'c', name: 'Leak test with Mullvad on', sub: 'Claude, in a VM', do: [['Claude', 'Sees whether anything leaves beside the VPN.']], until: 'the result is on the plan.' },
+	{ id: 'steam', l: 'c', name: 'Steam, measured', sub: 'Arch’s or Flathub’s', do: [['You', 'Play the same spot of two or three games in both. The numbers decide.']], until: 'one of the two is gone.' },
+	{ id: 'odysseus', l: 'c', name: 'Odysseus on the PC', sub: 'Proven in a VM', do: [['PC', 'Log in and use it for an evening.']], until: 'it did what you wanted.' },
+	{ id: 'bright', l: 'c', name: 'Screens by the clock', sub: 'Optional, dimmer in the evening', do: [['Claude', 'Builds it on your PC; no test PC has your two monitors.']], until: 'a week of evenings went right.' },
+	{ id: 'wifi', l: 'c', last: 1, name: 'The stick’s Wi-Fi question', sub: 'Claude; it refused a right password twice', do: [['Claude', 'Until then the laptop can use the command iwctl on the stick.']], until: 'a test laptop gets online from the menu.' },
+]
+// what each stop needs, drawn small
+const thing = {
+	pc: ['PC', '<rect x="9" y="3" width="14" height="26" rx="2"/><path d="M13 8h6M13 12h6"/><circle cx="16" cy="23" r="1.6"/>'],
+	laptop: ['laptop', '<rect x="6" y="6" width="20" height="14" rx="2"/><path d="M2 25h28l-3-5H5z"/>'],
+	pi: ['Pi', '<rect x="4" y="9" width="24" height="14" rx="2"/><path d="M8 9v4M12 9v4M16 9v4M20 9v4M24 9v4"/><rect x="12" y="16" width="6" height="4"/>'],
+	stick: ['USB stick', '<rect x="10" y="12" width="12" height="17" rx="2"/><path d="M12 12V4h8v8M15 7v2M18 7v2"/>'],
+	drive: ['USB drive', '<rect x="5" y="4" width="22" height="24" rx="3"/><circle cx="16" cy="14" r="6"/><path d="M9 24h4"/>'],
+	phone: ['phone', '<rect x="9" y="2" width="14" height="28" rx="3"/><path d="M14 26h4"/>'],
+	shop: ['order', '<path d="M3 5h4l4 15h13l4-11H9"/><circle cx="13" cy="26" r="2"/><circle cx="22" cy="26" r="2"/>'],
+	claude: ['Claude', '<path d="M4 6h24v16H15l-6 6v-6H4z"/><path d="M10 12h12M10 16h7"/>'],
+}
+const need = { tablet: 'claude pc laptop', order: 'pi shop', copy: 'pc drive', practice: 'pc', stick: 'pc stick', evening: 'pc', pcday: 'pc stick', tailnet: 'pc laptop', key: 'laptop stick pc', bios: 'pc', pi: 'pc pi', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', seal: 'pc', hands: 'shop', leaks: 'claude', steam: 'pc', odysseus: 'pc', bright: 'claude pc', wifi: 'claude' }
+const pics = id => { const l = need[id].split(' ').map(k => thing[k]); return `<u role="img" aria-label="Needs: ${l.map(t => t[0]).join(', ')}">${l.map(([n, d]) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>${n}</title>${d}</svg>`).join('')}</u>` }
+const $ = s => document.querySelector(s), main = stops.filter(s => s.l !== 'c')
+const step = ([on, t, c]) => `<div class="do"><i>${on}</i><div>${t ? `<p>${t}</p>` : ''}${c ? `<div class="cmd"><code>${c}</code><button type="button" class="copy">Copy</button></div>` : ''}</div></div>`
+const body = s => s.do.map(step).join('') + (s.extra || '') + `<p class="until"><b>Done when</b>${s.until}</p>`
+const turn = (from, to, x, y, name) => `<li class="turn ${to}" style="--c:${line[to][0]}${to === 'c' ? ';--on:#10141a' : ''}"><svg viewBox="0 0 84 92" fill="none" stroke-width="12" aria-hidden="true"><path d="M${x} 0V20L${(x + y) / 2} 38" stroke="${line[from][0]}"/><path d="M${(x + y) / 2} 38L${y} 56V92" stroke="${line[to][0]}" stroke-linejoin="round"/></svg><div class="sign"><h2>${name}</h2></div></li>`
+const row = s => `<li id="s-${s.id}" class="${s.l}${s.hub ? ' hub' : ''}${s.last ? ' last' : ''}" style="--c:${line[s.l][0]}"><button type="button" class="dot" data-id="${s.id}" aria-pressed="false" aria-label="Done: ${s.name}"></button><details><summary><b>${s.name}<em>next</em></b><span>${s.sub}</span>${pics(s.id)}</summary><div class="in">${body(s)}</div></details></li>`
+const all = l => stops.filter(s => s.l === l).map(row).join('')
+$('#road').innerHTML = `<li class="past" style="--c:${line.a[0]}"><details><summary><b>Behind you: ${past.length} stops</b></summary><ul>${past.map(p => `<li>${p}</li>`).join('')}</ul></details></li>
+<li class="sign" style="--c:${line.a[0]};padding-bottom:6px"><h2>The new system on your PC</h2></li>` + all('a') + turn('a', 'b', 22, 58, 'Start it from anywhere') + all('b') + turn('b', 'c', 58, 22, 'Later, in any order') + all('c')
+
+const done = new Set(), known = new Set(stops.map(s => s.id))
+let store = null, shown = null
+try { JSON.parse(localStorage.stops || '[]').forEach(i => known.has(i) && done.add(i)) } catch {}
+const paint = () => {
+	const n = main.find(s => !done.has(s.id)), left = main.filter(s => !done.has(s.id)).length
+	for (const s of stops) {
+		const li = $('#s-' + s.id), d = done.has(s.id)
+		li.classList.toggle('done', d); li.classList.toggle('here', s === n)
+		li.querySelector('.dot').setAttribute('aria-pressed', d)
+	}
+	$('#count').textContent = left ? `${left} stops to go. Blue puts the new system on your PC, red lets you start it while nobody is home.` : 'You start it from anywhere now. What is left can wait.'
+	const key = n ? n.id : 'end'
+	if (key === shown) return
+	shown = key
+	$('#now').style.setProperty('--f', line[n ? n.l : 'b'][1])
+	$('#next').innerHTML = n ? `<small>Next stop</small><h2>${n.name}</h2>${body(n)}<button type="button" class="ok" data-id="${n.id}">Done</button>` : ''
+}
+const tick = id => {
+	const d = !done.has(id)
+	d ? done.add(id) : done.delete(id)
+	try { localStorage.stops = JSON.stringify([...done]) } catch {}
+	paint()
+	if (store) store.doc('stops/' + id).set({ done: d, at: new Date().toISOString() }).catch(() => { $('#note').textContent = 'That tick is kept in this browser only: the page could not save it.' })
+}
+document.addEventListener('click', e => {
+	const b = e.target.closest('button')
+	if (!b) return
+	if (b.dataset.id) return tick(b.dataset.id)
+	if (b.className !== 'copy') return
+	const c = b.previousElementSibling
+	navigator.clipboard.writeText(c.textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500) }, () => getSelection().selectAllChildren(c))
+})
+paint()
+;(async () => {
+	const db = await Promise.resolve(window.claude?.use?.('db')).catch(() => null)
+	if (!db) return
+	store = db
+	db.collection('stops').onSnapshot(q => {
+		q.docs.forEach(d => { if (known.has(d.id)) d.data().done === true ? done.add(d.id) : done.delete(d.id) })
+		paint()
+	}, () => { store = null })
+})()
+
+// one scene, six moments: the laptop away on the left, the dark house with the Pi and the PC on the right
+const lock = (x, y, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-6 0V-6a6 6 0 0 1 12 0V0" fill="none" stroke="#fff" stroke-width="3"/><rect x="-9" y="-1" width="18" height="14" rx="3" fill="#fff"/></g>`
+const arrow = (d, end) => `<path d="${d}" fill="none" stroke="#ff5b52" stroke-width="6" stroke-linecap="round"/><path d="${end}" fill="#ff5b52"/>`
+const scene = ({ lap, pc, how, tag }) => `<svg viewBox="0 0 260 168" role="img" aria-label="${tag}">
+<rect y="148" width="260" height="20" fill="#1a2435"/><circle cx="30" cy="30" r="11" fill="#f3e3b0"/>
+<path d="M134 76 193 32 252 76Z" fill="#0b1220"/><path d="M193 32 252 76H193Z" fill="#070c16"/><rect x="142" y="76" width="102" height="72" fill="#131d30"/>
+<rect x="22" y="84" width="76" height="50" rx="5" fill="#0b1220"/><rect x="27" y="89" width="66" height="40" rx="2" fill="${lap === 'desk' ? '#0a5cff' : lap ? '#fff' : '#33415a'}"/><path d="M14 134H106L112 144H8Z" fill="#c3ccd8"/>
+${lap === 'pc' ? '<text x="60" y="115" text-anchor="middle" fill="#10141a">pc</text>' : lap === 'pin' ? '<text x="60" y="115" text-anchor="middle" fill="#10141a">PIN</text>' : lap === 'desk' ? '<rect x="48" y="92" width="24" height="5" rx="2.5" fill="#10141a"/><rect x="33" y="102" width="28" height="21" rx="2" fill="#fff"/><rect x="65" y="102" width="22" height="21" rx="2" fill="#a9c6ff"/>' : ''}
+<rect x="152" y="118" width="30" height="20" rx="3" fill="#2fa36b"/><text x="167" y="112" text-anchor="middle" fill="#fff">Pi</text>
+<rect x="208" y="98" width="27" height="42" rx="3" fill="${pc ? '#5d6f8c' : '#33415a'}"/><circle cx="221" cy="130" r="4" fill="${pc ? '#ffb400' : '#1a2435'}"/><text x="221" y="94" text-anchor="middle" fill="#fff">PC</text>
+${lap === 'locked' ? lock(60, 108, .95).replaceAll('#fff', '#10141a') : ''}${pc === 'locked' ? lock(221, 113, .72) : ''}
+${{ ask: arrow('M62 76C78 34 128 22 158 88', 'M150 84 168 82 163 99Z'), wake: arrow('M184 128H196', 'M194 119 207 128 194 137Z'), back: arrow('M221 74C204 8 104 4 74 64', 'M66 58 83 66 68 78Z'), both: arrow('M219 66C200 6 108 4 78 62', 'M69 57 87 65 72 77Z') + '<path d="M211 66 229 62 224 80Z" fill="#ff5b52"/>' }[how] || ''}</svg>`
+$('#strip').innerHTML = [
+	[{ lap: 'pc', how: 'ask', tag: 'The laptop asks the Pi at home' }, 'You type pc', 'The laptop reaches your Pi at home, over your own private network.'],
+	[{ pc: 'on', how: 'wake', tag: 'The Pi wakes the PC' }, 'The Pi wakes the PC', 'From asleep, or from off.'],
+	[{ lap: 'pin', pc: 'locked', how: 'back', tag: 'The PC asks the laptop for the PIN' }, 'It asks for your PIN', 'Only when it was off. It answers your laptop’s key alone, and can do nothing but take the PIN.'],
+	[{ lap: 'locked', pc: 'locked', how: 'back', tag: 'The PC locks and its own screens stay dark' }, 'It locks first', 'Its own screens stay dark, and its own keyboard does nothing.'],
+	[{ lap: 'desk', pc: 'on', how: 'both', tag: 'The PC’s desktop is on the laptop' }, 'Its screen is yours', 'You type the PIN once more, and work.'],
+	[{ tag: 'The PC sleeps again' }, 'You leave, it sleeps', 'Ctrl Alt Shift Q, then Enter. If the connection drops, it locks after a minute.'],
+].map(([s, t, p]) => `<div>${scene(s)}<b>${t}</b><p>${p}</p></div>`).join('')
+
+$('#if').innerHTML = [
+	['It comes back by itself', [
+		['The power went out', 'It turns on when the power is back and waits for your PIN. Also when you are home.'],
+		['It crashed', 'It starts again after 10 seconds.'],
+		['It froze', 'It starts again after 3 to 6 minutes.'],
+		['You forgot to leave', 'It locks after a minute, and its own screens are back after 12. A press on its power button does both at once.']]],
+	['You fix it from the laptop', [
+		['It is off, or an update restarted it', 'Type pc as always.'],
+		['The PIN was wrong too often', 'The chip stops answering for a while, and a restart does not help. Type the spare passphrase instead.'],
+		['Tailscale on the PC is stuck', 'pc shell goes in through the Pi.'],
+		['The laptop is gone', 'With your phone, remove it on Tailscale’s page. At home, on the PC: remote forget.']]],
+	['Somebody has to be at home', [
+		['Home internet or the Pi is down', 'Nothing gets in until it is back.'],
+		['The PC stops before Linux runs', 'Only a KVM box shows you that screen. So leave kernel, start menu and firmware updates for when you are home.']]],
+].map(([h, l]) => `<section><h3>${h}</h3><dl>${l.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl></section>`).join('')
+
+$('#src').innerHTML = [
+	['Your board’s manual, ASUS', 'https://dlcdnets.asus.com/pub/ASUS/mb/LGA1151/TUF_Z390-PLUS_GAMING_WI-FI/E15014_TUF_Z390-PLUS_GAMING_WiFi_UM_v2_web.pdf'],
+	['Power on after a power cut, ASUS', 'https://www.asus.com/support/faq/1049855/'],
+	['Wake by the network card, ASUS', 'https://www.asus.com/support/faq/1045950/'],
+	['Power supply for the Pi, Raspberry Pi', 'https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf'],
+	['Key expiry, Tailscale', 'https://tailscale.com/docs/features/access-control/key-expiry'],
+	['The relay, Adafruit', 'https://www.adafruit.com/product/4409'],
+	['KVM box, JetKVM', 'https://jetkvm.com/blog/introducing-jetkvm-mini'],
+	['KVM with a power button part, GL.iNet; the 110 dollars are an estimate', 'https://docs.gl-inet.com/kvm/en/user_guide/gl-atx-board/'],
+].map(([t, u]) => `<li><a href="${u}">${t}</a></li>`).join('')
+}
+</script>
+</body>
+</html>
