@@ -56,6 +56,12 @@
 		"quietInFullscreen": true,
 		"apps": { "Claude": "silent" }
 	},
+	"light": {
+		"clock": null,
+		"noon": 0.7,
+		"night": null,
+		"beside": {}
+	},
 	"night": {
 		"on": false,
 		"auto": false,

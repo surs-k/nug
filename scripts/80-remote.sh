@@ -115,7 +115,7 @@ fi
 
 run "reload udev rules" $SUDO udevadm control --reload-rules
 run "trigger udev"      $SUDO udevadm trigger
-soft "load uinput"      $SUDO modprobe uinput
+module uinput
 
 	# Ai - not the input group, your call 21 December 2026: every program of
 	#      yours could then read every key you type, the admin password too;

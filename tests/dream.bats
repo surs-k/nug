@@ -299,3 +299,37 @@ EOF
 	[ "$(jq '[.all[][6]] | add' <<< "$output")" = 2000000 ]
 	[ "$(jq '.all[] | select(.[0] == 2) | .[6]' <<< "$output")" = 980000 ]
 }
+
+@test "the brightness follows the day, and has an answer for every minute of it" {
+	command -v node > /dev/null || skip "node is not here"
+	local day noon
+	day="$(sed -n 's/^\treadonly property var day: \(\[\[.*\]\]\) .*$/\1/p' "$D/shell/core/Bright.qml")"
+	noon="$(sed -n 's/^\t\(function noon(h) .*\)$/\1/p' "$D/shell/core/Bright.qml")"
+	[ -n "$day" ]
+	[ -n "$noon" ]
+	node -e "const day = $day; $noon
+		for (let m = 0; m < 1440; m++) { const v = noon(m / 60); if (!(v >= 0 && v <= 1)) throw m + ': ' + v }
+		if (noon(0) !== 0 || noon(12) !== 1 || noon(23.5) !== 0 || !(noon(8) > noon(7)) || !(noon(18) < noon(16))) throw 'not a day'"
+}
+
+@test "a monitor's serial number does not get past the list of monitors" {
+	local list
+		# shellcheck disable=SC2016  # the backticks are QML's
+	list="$(sed -n '/command: \["sh", "-c", `command -v ddcutil/,/`\]/p' "$D/shell/core/Bright.qml" | sed '1s/^[^`]*`//; $s/`\].*$//')"
+	[ -n "$list" ]
+	cat > "$BATS_TEST_TMPDIR/bin/ddcutil" <<- 'EOF'
+		#!/bin/sh
+		case "$*" in
+			detect*) printf 'Display 1\n   I2C bus:          /dev/i2c-7\n   DRM connector:    card1-DP-3\n   Monitor:          AAA:One:SECRET1\n\nInvalid display\n   I2C bus:          /dev/i2c-9\n   DRM connector:    card1-HDMI-A-1\n\nDisplay 2\n   I2C bus:          /dev/i2c-8\n   DRM connector:    card1-DP-4\n   Monitor:          BBB:Two:SECRET2\n' ;;
+			*"--bus 7"*) echo "VCP 10 C 40 100" ;;
+			*) echo "Display not found" >&2; exit 1 ;;
+		esac
+	EOF
+	chmod +x "$BATS_TEST_TMPDIR/bin/ddcutil"
+	run sh -c "$list"
+	echo "$output"
+	[ "$status" = 0 ]
+	[ "${lines[0]}" = "DP-3 7 VCP 10 C 40 100" ]
+	[ "${lines[1]}" = "DP-4 8 " ]
+	[ "${#lines[@]}" = 2 ]
+}

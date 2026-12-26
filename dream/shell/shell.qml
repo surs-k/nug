@@ -43,8 +43,8 @@ ShellRoot {
 	readonly property bool signs: Tray.there
 
 	// a part of core/ only lives once somebody asks for it; these have to listen from the start:
-	// a stick is plugged in, a headset comes back, a day has passed since the last look for updates
-	readonly property var ears: [Drives.ready, Bt.there, Updates.settled]
+	// a stick is plugged in, a headset comes back, the evening comes, a day has passed since the last look for updates
+	readonly property var ears: [Drives.ready, Bt.there, Bright.there, Updates.settled]
 
 	// the search for a faster VPN server was cut off: your place comes back
 

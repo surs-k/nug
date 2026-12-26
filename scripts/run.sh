@@ -768,10 +768,12 @@ fi
 
 	# Ai - packages from the old install that are not here, the ones you
 	#      added by hand, as a list you can pick from
-	#      without HyDE's own parts, which nothing here uses any more
+	#      without HyDE's own parts, which nothing here uses any more, and
+	#      without what Dream took over (25-shell)
 HYDE_PARTS='awww|blueman|dunst|gst-plugin-pipewire|hyprquery-git|kvantum|kvantum-qt5|luarocks|network-manager-applet|nwg-displays|nwg-look|pamixer|qt5ct|qt5-.*|qt6ct|rofi|starship|swaync|udiskie|waybar|wlogout'
+DREAM_DOES='wluma|wluma-debug|ddcutil-service|ddcutil-service-debug'
 if stashed packages.txt; then
-	MISSING="$(comm -23 <($SUDO sort "$STASH/packages.txt") <(pacman -Qqe | sort) | { grep -vxE "$HYDE_PARTS" || true; } | tr '\n' ' ')"
+	MISSING="$(comm -23 <($SUDO sort "$STASH/packages.txt") <(pacman -Qqe | sort) | { grep -vxE "$HYDE_PARTS|$DREAM_DOES" || true; } | tr '\n' ' ')"
 	if [[ -n "${MISSING// /}" ]]; then
 		todo "Packages from your last install that are not here now:
 $MISSING

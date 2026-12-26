@@ -878,59 +878,6 @@ fi
 
 
 
-#    Brightness
-
-
-section "Brightness"
-
-	# Ai - brightness follows the time of day and learns from your changes
-	#      ddcutil talks to the monitors over DDC/CI, and ddcutil-service is how
-	#      wluma reads them, raw reads came back garbled on this PC's NVIDIA card
-	#      the time schedule stands in for a light sensor, which a desktop lacks
-
-	# Ai - a laptop sets its own panel's light with its keys, so the PC's
-	#      monitor tools stay off it
-if laptop; then
-	note "the laptop's brightness keys set its screen; no monitor tools needed"
-else
-	pac ddcutil
-
-	try_aur "ddcutil-service" ddcutil-service
-	try_aur "wluma" wluma
-
-		# Ai - the kernel module DDC/CI goes through, loaded at every boot
-	printf 'i2c-dev\n' | $SUDO tee /etc/modules-load.d/i2c-dev.conf > /dev/null
-	soft "load i2c-dev" $SUDO modprobe i2c-dev
-
-
-	## Config
-
-		# Ai - written only when missing, so tuning you do later is never replaced
-		#      to carry your tuning into the next install, copy it into the repo:
-		#      cp ~/.config/wluma/config.toml ~/rebuild/configs/wluma.toml
-	WLUMA_CONF="$HOME/.config/wluma/config.toml"
-
-	if [[ -f "$WLUMA_CONF" ]]; then
-		note "wluma config already there, left exactly as it is"
-	else
-		mkdir -p "$(dirname "$WLUMA_CONF")"
-		cp "$REPO/configs/wluma.toml" "$WLUMA_CONF"
-		note "wluma config written, change the hours in it to match your day"
-	fi
-
-
-	## Service
-
-		# Ai - starts with your session from now on
-		#      a wluma already running by hand in a terminal should be closed first,
-		#      two copies would fight over the same monitors
-	if command -v wluma > /dev/null; then
-		soft "wluma at login" systemctl --user enable --now wluma.service
-	fi
-fi
-
-
-
 #    Login
 
 
@@ -1255,12 +1202,6 @@ fi
 check "bluetooth settled"  test -e "$BT_TOLD"
 laptop && check "shortcuts go to the stream" grep -q '^capturesyskeys=' "$MOON_CONF"
 laptop && check "lid locks" grep -q '^HandleLidSwitch=lock' /etc/systemd/logind.conf.d/50-rebuild-lid.conf
-if ! laptop; then
-	warn  "ddcutil"            command -v ddcutil
-	warn  "wluma"              command -v wluma
-	warn  "wluma config"       test -f "$HOME/.config/wluma/config.toml"
-	warn  "wluma at login"     systemctl --user is-enabled --quiet wluma.service
-fi
 if [[ "$ONE_PIN" == yes ]]; then
 	check "logs in by itself"  grep -qx "User=$LOGIN_USER" "$SDDM_MAIN"
 	check "pin opens keyring"  awk '/^-auth.*pam_systemd_loadkey\.so keyname=luks2-pin/ { l = NR } /^-auth.*pam_gnome_keyring\.so/ && !g { g = NR } END { exit !(l && g && l < g) }' /etc/pam.d/sddm-autologin

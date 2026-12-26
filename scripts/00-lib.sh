@@ -659,6 +659,19 @@ soft() {
 }
 
 
+## Kernel part
+
+	# Ai - load a part of the kernel now; after a kernel update the running
+	#      one's parts are gone until the restart, which is no fault of anything
+module() {
+	if [[ -d "/usr/lib/modules/$(uname -r)" ]]; then
+		soft "load $1" $SUDO modprobe "$1"
+	else
+		note "$1 comes with the next start, the kernel was just updated"
+	fi
+}
+
+
 ## Stall
 
 	# Ai - a download that stops moving never ends by itself: on 4 Dec a

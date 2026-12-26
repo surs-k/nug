@@ -95,6 +95,12 @@ Singleton {
 		{ id: "keys", name: "Keys", icon: "keyboard", words: "shortcuts hotkeys", groups: [{ bare: true, rows: [{ name: "Keys", block: "KeyTable", hide: true }] }] },
 		{ id: "screens", name: "Screens", icon: "monitor", words: "display", groups: [{ bare: true, rows: [
 			{ name: "Where each screen stands", block: "Screens", words: "monitor display resolution speed hertz scale size turn rotate off position" }
+		] }, { name: "Brightness", when: () => Bright.there, foot: Bright.clocked ? "A change by hand slowly goes back to what the clock says, within three hours." : "", rows: [
+			{ name: "Now", value: () => Bright.level, set: v => Bright.set(v), slide: [0, 1, 0.05], say: v => Math.round(v * 100) + " %", words: "brightness light dark dim monitor" },
+			{ name: "Follows the day", path: "light.clock", now: () => Bright.clocked, flip: true, about: "Bright at noon, dim at night", words: "brightness clock time automatic evening" },
+			{ name: "At noon", path: "light.noon", when: () => Bright.clocked, set: v => { Settings.set("light.noon", v); Bright.peek(v) }, slide: [0, 1, 0.05], say: v => Math.round(v * 100) + " %", words: "brightness day clock" },
+			{ name: "At night", path: "light.night", now: () => Bright.night, when: () => Bright.clocked, set: v => { Settings.set("light.night", v); Bright.peek(v) }, slide: [0, 1, 0.05], say: v => Math.round(v * 100) + " %", words: "brightness evening dark clock" },
+			...(Bright.cables.length < 2 ? [] : Bright.cables.map(c => ({ name: Monitors.find(c.name)?.label ?? c.name, path: "light.beside." + c.name, now: () => 0, set: v => { Settings.set("light.beside." + c.name, v); if (!Bright.ours) Bright.set(Bright.level) }, about: "Beside the others", slide: [-0.3, 0.3, 0.05], mark: 0, say: v => Math.abs(v) < 0.01 ? "The same" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 100), words: "brightness monitor balance" })))
 		] }] },
 		{ id: "input", name: "Mouse and keyboard", icon: "mouse", words: "pointer layout touchpad drawing tablet pen", groups: [
 			{ name: "Keyboard", rows: [

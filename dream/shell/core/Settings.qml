@@ -28,6 +28,7 @@ Singleton {
 	readonly property var look: all.look ?? {}
 	readonly property var island: all.island ?? {}
 	readonly property var sides: all.sides ?? {}
+	readonly property var light: all.light ?? {}
 	readonly property var night: all.night ?? {}
 	readonly property var input: all.input ?? {}
 	readonly property var updates: all.updates ?? {}

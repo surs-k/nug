@@ -203,6 +203,44 @@ sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_TABLET=1 
 
 
 
+#    Brightness
+
+
+section "Brightness"
+
+	# Ai - the desktop sets the monitors' brightness itself, by the clock and by
+	#      hand (shell/core/Bright.qml); ddcutil asks a monitor over its cable
+if laptop; then
+	note "the laptop's own screen needs nothing more"
+else
+		# Ai - wluma did this before. It looked at the screens and asked the
+		#      monitors all day long: a fifth of a processor core on the PC,
+		#      measured 25 December. The hours of its settings are Dream's now
+		#      it goes first: ddcutil came with it, and would go with it
+	systemctl --user disable --now wluma.service > /dev/null 2>&1 || true
+	for p in wluma wluma-debug ddcutil-service ddcutil-service-debug; do
+		pacman -Qq "$p" > /dev/null 2>&1 || continue
+		soft "remove $p" $SUDO pacman -Rns --noconfirm "$p"
+	done
+	WLUMA="$HOME/.config/wluma"
+	if [[ -f "$WLUMA/config.toml" ]]; then
+			# Ai - unless you changed them, its settings go too
+		if [[ "$(sha256sum < "$WLUMA/config.toml")" == "121454e92f2a82353c7b7201d46a2c08418942b3e6337d277aae92ce6dbd2fbb  -" ]]; then
+			rm "$WLUMA/config.toml"
+			rmdir --ignore-fail-on-non-empty "$WLUMA"
+		else
+			note "your own wluma settings stay in $WLUMA, nothing reads them now"
+		fi
+	fi
+
+	pac ddcutil
+		# Ai - the kernel module DDC/CI goes through, loaded at every boot
+	printf 'i2c-dev\n' | $SUDO tee /etc/modules-load.d/i2c-dev.conf > /dev/null
+	module i2c-dev
+fi
+
+
+
 #    Session
 
 
@@ -281,6 +319,10 @@ warn  "the mouse pointer"           test -f "$POINTER/cursors/left_ptr"
 check "icons as letters"            sh -c "fc-list | grep -q 'Material Symbols Rounded'"
 warn  "colours for other programs"  test -s "$HOME/.local/state/dream/xdg/kdeglobals"
 warn  "systemd knows the shell"     systemctl --user cat dream-shell.service
+if ! laptop; then
+	warn "monitors can be set"          command -v ddcutil
+	warn "wluma is gone"                sh -c '! pacman -Qq wluma > /dev/null 2>&1'
+fi
 
 verify_done
 

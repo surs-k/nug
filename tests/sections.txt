@@ -27,6 +27,7 @@
 25-shell.sh: Programs from Flathub
 25-shell.sh: The firewall's window
 25-shell.sh: Drawing tablet
+25-shell.sh: Brightness
 25-shell.sh: Session
 25-shell.sh: Login screen
 25-shell.sh: Verify
@@ -75,7 +76,6 @@
 60-uprefs.sh: Laptop
 60-uprefs.sh: Zoom
 60-uprefs.sh: Monitors
-60-uprefs.sh: Brightness
 60-uprefs.sh: Login
 60-uprefs.sh: Defaults
 60-uprefs.sh: Configs
