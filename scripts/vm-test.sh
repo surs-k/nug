@@ -337,9 +337,13 @@ qemu_args() {
 		#      one that stands in for the drive with the outside copy
 	if [[ -n "${VM_USB_DISK:-}" ]]; then
 		[[ -f "$VM_USB_DISK" ]] || die "No disk image at $VM_USB_DISK"
+			# Ai - said outright: QEMU warns when it has to guess, and what is
+			#      on a plain image could fool the guess
+		local kind=raw
+		[[ "$VM_USB_DISK" == *.qcow2 ]] && kind=qcow2
 		QARGS+=(
 			-device "qemu-xhci,id=usbext"
-			-drive "file=$VM_USB_DISK,if=none,id=ext,discard=unmap"
+			-drive "file=$VM_USB_DISK,format=$kind,if=none,id=ext,discard=unmap"
 			-device "usb-storage,bus=usbext.0,drive=ext"
 		)
 	fi

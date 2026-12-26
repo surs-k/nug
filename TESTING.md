@@ -117,10 +117,10 @@ A black window is usually the VM's screen asleep: move the mouse over it or pres
 
 ### Stream it to the laptop
 
-Until the PC's own install day, the real laptop can stream a PC VM, dream-os-2 for example, the way it will stream the PC later. Nothing outside your PC reaches a VM by itself, so one command asks QEMU, the program that runs the VM, to pass Sunshine's six streaming ports from the PC's address at home into it. Start the VM in virt-manager first, then:
+Until the PC's own install day, the real laptop can stream a PC VM, dream-test for example, the way it will stream the PC later. Nothing outside your PC reaches a VM by itself, so one command asks QEMU, the program that runs the VM, to pass Sunshine's six streaming ports from the PC's address at home into it. Start the VM in virt-manager first, then:
 
 ```bash
-DREAM_VM_NAME=dream-os-2 bash ~/rebuild/scripts/dream-vm.sh stream on
+DREAM_VM_NAME=dream-test bash ~/rebuild/scripts/dream-vm.sh stream on
 ```
 
 It prints the PC's address for Moonlight. While the PC still runs its old system, it also prints two `sudo ufw` lines that open the same ports to the home network only; after the PC's day it is Sunshine's door in Gufw.

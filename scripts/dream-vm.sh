@@ -40,6 +40,9 @@
 	#        DREAM_VM_NAME=dream-own dream-vm.sh install
 	#        DREAM_VM_NAME=dream-own dream-vm.sh virt
 	#
+	#      the one that changes are tried in, "Dream test VM" in virt-manager:
+	#        DREAM_VM_NAME=dream-test dream-vm.sh virt
+	#
 	#      the laptop as a VM, one SSD on USB and nothing hosted:
 	#        DREAM_VM_NAME=dream-laptop dream-vm.sh install --laptop
 	#        DREAM_VM_NAME=dream-laptop dream-vm.sh virt
@@ -148,6 +151,8 @@ virt() {
 	xml="$dir/$VM_NAME.xml"
 	local title="Dream OS, your everyday VM"
 	[[ "$VM_NAME" == dream-os ]] || title="Dream OS, $VM_NAME"
+		# Ai - the one that changes are tried in, called so by you
+	[[ "$VM_NAME" != dream-test ]] || title="Dream test VM"
 	cat > "$xml" << EOF
 <domain type='kvm'>
   <name>$VM_NAME</name>
@@ -210,7 +215,7 @@ EOF
 	add_conn uris
 	add_conn autoconnect
 	copy_watch
-	printf '\n  In virt-manager: "QEMU/KVM User session", then %s.\n' "$VM_NAME"
+	printf '\n  In virt-manager: "QEMU/KVM User session", then %s.\n' "$title"
 	printf '  Its screen is %s: View, Fullscreen fills yours.\n' "$size"
 	printf '  Start it there, or with:  %s. Never both at once.\n\n' "$([[ $VM_NAME == dream-os ]] || printf 'DREAM_VM_NAME=%s ' "$VM_NAME")dream-vm.sh"
 }
