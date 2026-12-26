@@ -58,6 +58,7 @@ write_files:
 
   # Updates by themselves, each day: Debian's stable and security fixes, the
   # Pi's own kernel, and Tailscale. It restarts at 04:30 when one needs it.
+  # The 32-bit system has Raspbian in Debian's place, with its fixes inside.
   - path: /etc/apt/apt.conf.d/52pi-updates
     content: |
       APT::Periodic::Update-Package-Lists "1";
@@ -66,6 +67,7 @@ write_files:
       Unattended-Upgrade::Origins-Pattern {
         "origin=Debian,codename=${distro_codename},label=Debian";
         "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+        "origin=Raspbian,codename=${distro_codename},label=Raspbian";
         "origin=Raspberry Pi Foundation,codename=${distro_codename}";
         "origin=Tailscale,codename=${distro_codename}";
       };

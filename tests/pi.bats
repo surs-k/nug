@@ -157,6 +157,25 @@ fill_all() {
 	[ "$status" -ne 0 ]
 }
 
+@test "a card with the 64-bit system is refused, since a Zero W can't start it" {
+	local at="$BATS_TEST_TMPDIR/bootfs"
+	mkdir "$at"
+	touch "$at"/{cmdline.txt,config.txt,user-data,network-config,meta-data,kernel8.img}
+	run card_ok "$at"
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"32-bit"* ]]
+		# the 32-bit one brings the kernels of all of them
+	touch "$at"/{kernel.img,kernel7.img}
+	card_ok "$at"
+}
+
+@test "the Pi takes the updates of the 32-bit and of the 64-bit system" {
+	local from
+	fill_all Home password1 GB Europe/London "$CARD" "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" ''
+	from="$(yaml_get "$BATS_TEST_TMPDIR/user-data" '[f["content"] for f in d["write_files"] if f["path"].endswith("52pi-updates")][0]')"
+	[[ "$from" == *"origin=Raspbian,"* && "$from" == *"origin=Debian,"* && "$from" == *"origin=Tailscale,"* ]]
+}
+
 
 	# Ai - a home of its own, a card, a PC that answers over ssh, and a network
 	#      card in the machine itself, which is another one than the PC's

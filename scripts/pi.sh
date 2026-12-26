@@ -133,6 +133,12 @@ card_ok() {
 	for f in cmdline.txt config.txt user-data network-config meta-data; do
 		[[ -f "$1/$f" ]] || die "$1 is not the bootfs part of a Raspberry Pi OS card, or the image is older than 24 November 2025."
 	done
+		# Ai - the 64-bit system brings no kernel.img, the one the first Zero
+		#      and Zero W start with: their light then flashes seven times
+		#      a folder with only the five files has neither
+	if [[ -f "$1/kernel8.img" && ! -f "$1/kernel.img" ]]; then
+		die "This card holds the 64-bit system, which a Zero W without the 2 can't start. Write the card again with Raspberry Pi OS Lite (32-bit): it runs on every Raspberry Pi."
+	fi
 	if grep -q 'ds=nocloud' "$1/cmdline.txt"; then
 		die "Raspberry Pi Imager has set this card up already. Write the card again, and skip its customisation."
 	fi

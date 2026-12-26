@@ -1,6 +1,6 @@
 # Starting the PC from away
 
-You type `pc` on the laptop, wherever you are. A Raspberry Pi Zero 2 W, always on at home, wakes the PC. If the PC was switched off, it asks for your disk's PIN on the laptop. Then it locks, and its screen opens on the laptop.
+You type `pc` on the laptop, wherever you are. A Raspberry Pi with Wi-Fi, a Zero W or a newer one, is always on at home and wakes the PC. If the PC was switched off, it asks for your disk's PIN on the laptop. Then it locks, and its screen opens on the laptop.
 
 You need the Pi, its power supply, a microSD card of 8 GB or more, the PC on a network cable, and Tailscale on the PC and the laptop: `rebuild --only 35-tailnet` on each.
 
@@ -31,8 +31,8 @@ On the laptop, or on the PC if that has a card reader. A card that was in the Pi
 1. On the laptop, with the PC on, type `pc setup`. It asks which one the PC is and your name there. It will say that no Pi is there yet; that is right for now. On the PC, skip this.
 2. Shut the Pi down if it runs, take its card out and put it into the laptop's reader. Unplug other USB drives you don't need.
 3. Type `sudo pacman -S --needed rpi-imager`, then `env -u DISPLAY rpi-imager`. From the launcher its window would not open. It asks for your admin password. When the connection window asks about it, allow it.
-4. Choose Raspberry Pi Zero 2 W.
-5. Choose Raspberry Pi OS (other), then Raspberry Pi OS Lite (64-bit).
+4. Choose your Pi. Its name is printed on the board: Zero W and Zero 2 W are two different ones, and the first is under Raspberry Pi Zero.
+5. Choose Raspberry Pi OS (other), then Raspberry Pi OS Lite (32-bit). It runs on every Raspberry Pi; the 64-bit one does not start on a Zero W.
 6. Choose the card. On the laptop it is called Internal SD card reader. Leave "Exclude system drives" on.
 7. Skip the customisation, and write.
 8. Pull the card out and put it back in.
@@ -45,7 +45,7 @@ If the laptop can't reach the PC: copy `cmdline.txt`, `config.txt`, `user-data`,
 ## Pi
 
 1. If Tailscale's Machines page still lists an old `pi`, remove it there. Then put the card in the Pi and plug it in.
-2. Wait ten minutes. It sets itself up and restarts once.
+2. Wait ten minutes, on a Zero W up to half an hour. It sets itself up and restarts once. A light that flashes a number of times, pauses and starts over means that it can't start: seven is a card with the wrong system.
 3. Open your router's page and find `pi` in its list of devices, with its address.
 4. On the PC, type `ssh pi@` followed by that address, and answer `yes`. If it says that the key has changed, the PC knew this Pi before: type `ssh-keygen -R` followed by the address, and try again.
 5. Type `sudo tailscale up`. If it says "command not found", wait five minutes more.
