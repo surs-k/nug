@@ -135,7 +135,6 @@ const line = { a: ['var(--blue)', '#0a5cff'], b: ['var(--red)', '#d4201a'], c: [
 const past = ['Laptop runs Dream, 24 December', 'Minecraft played on the laptop, streamed from the PC’s VM, 24 December', 'Practice install with a copy of your own files: nothing wrong, 24 December', 'Drawing tablet works on the laptop, 25 December', 'Outside copy made and unplugged, stash saved, new stick written, 25 December', 'The PC’s day: your files kept, nothing wrong, 25 December', 'Leaks with your own Mullvad login: none, 25 December', 'The stick’s Wi-Fi question takes the right password now, 25 December']
 const stops = [
 	{ id: 'update', l: 'a', hub: 1, name: 'This evening’s update', sub: 'Percentages, softer, faster, and it folds', do: [
-		['PC', '', 'git -C ~/rebuild push'],
 		['PC', 'Some minutes. Restart when it is done.', 'rebuild --only 10-base 25-shell 30-security 80-remote'],
 		['Laptop', '', 'rebuild-update'],
 		['Laptop', 'Restart when it is done.', 'rebuild --only 10-base 25-shell 30-security']],
@@ -147,12 +146,14 @@ const stops = [
 		['PC', '', 'rebuild --only 35-tailnet'],
 		['Laptop', '', 'rebuild --only 35-tailnet'],
 		['Both', 'Each shows a link: open it and log in, the same account on both.'],
-		['Web', 'On <a href="https://login.tailscale.com/admin/machines">Tailscale’s Machines page</a>: the menu beside the PC, Disable key expiry.']],
-		until: 'both stand on that page.' },
-	{ id: 'key', l: 'b', name: 'The laptop’s key', sub: 'One small file on a stick', do: [
+		['Later', 'Both logins run out in June 2027, your call. After that, at home, the same command shows a new link.']],
+		until: 'the PC and the laptop see each other.' },
+	{ id: 'key', l: 'b', name: 'The laptop’s key', sub: 'One small file, sent over the private network', do: [
 		['Laptop', '', 'rebuild --only 36-away'],
-		['Laptop', 'It ends with six letters. Copy laptop-key.pub from your home folder onto a stick.'],
-		['PC', 'Stick in, open it once in Files. It asks to let your laptop in: type y when the six letters are the same as on the laptop.', 'rebuild --only 36-away']],
+		['Laptop', 'It ends with six letters. Then this shows the PC’s name, as the last word.', 'tailscale file cp --targets'],
+		['Laptop', 'Send the file, with that name instead of NAME.', 'sudo tailscale file cp laptop-key.pub NAME:'],
+		['PC', 'Take it in.', 'sudo tailscale file get ~'],
+		['PC', 'It asks to let your laptop in: type y when the six letters are the same as on the laptop.', 'rebuild --only 36-away']],
 		until: 'it says: The door is in.' },
 	{ id: 'bios', l: 'b', name: 'Five settings', sub: 'Once, in the PC’s own setup screen', do: [
 		['PC', 'Restart it and press Del again and again, until this screen comes. F7 shows all settings.']],
@@ -193,6 +194,9 @@ const stops = [
 		until: 'you decided you need them, or that you don’t.' },
 	{ id: 'steam', l: 'c', name: 'Steam, measured', sub: 'Arch’s or Flathub’s', do: [['You', 'Play the same spot of two or three games in both. The numbers decide.']], until: 'one of the two is gone.' },
 	{ id: 'odysseus', l: 'c', name: 'Odysseus on the PC', sub: 'Proven in a VM', do: [['PC', 'Log in and use it for an evening.']], until: 'it did what you wanted.' },
+	{ id: 'gh', l: 'c', name: 'GitHub’s login in the installer', sub: 'So the next install can push', do: [
+		['Chat', 'Say: add gh to the installer. Claude puts it into the PC’s part. Your PC has it already, by hand.']],
+		until: 'a new PC install brings gh along.' },
 	{ id: 'bright', l: 'c', last: 1, name: 'Screens by the clock', sub: 'Bright at noon, dim at night', do: [
 		['PC', 'It comes with the update; both monitors follow the day by themselves.'],
 		['PC', 'Not as you like it? Settings, Screens: noon, night, and one monitor beside the other.']],
@@ -209,7 +213,7 @@ const thing = {
 	shop: ['order', '<path d="M3 5h4l4 15h13l4-11H9"/><circle cx="13" cy="26" r="2"/><circle cx="22" cy="26" r="2"/>'],
 	claude: ['Claude', '<path d="M4 6h24v16H15l-6 6v-6H4z"/><path d="M10 12h12M10 16h7"/>'],
 }
-const need = { update: 'pc laptop', order: 'shop', tailnet: 'pc laptop', key: 'laptop stick pc', bios: 'pc', pi: 'laptop pi pc', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', fold: 'laptop', seal: 'pc', hands: 'shop', steam: 'pc', odysseus: 'pc', bright: 'pc' }
+const need = { update: 'pc laptop', order: 'shop', tailnet: 'pc laptop', key: 'laptop pc', bios: 'pc', pi: 'laptop pi pc', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', fold: 'laptop', seal: 'pc', hands: 'shop', steam: 'pc', odysseus: 'pc', gh: 'claude', bright: 'pc' }
 const pics = id => { const l = need[id].split(' ').map(k => thing[k]); return `<u role="img" aria-label="Needs: ${l.map(t => t[0]).join(', ')}">${l.map(([n, d]) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>${n}</title>${d}</svg>`).join('')}</u>` }
 const $ = s => document.querySelector(s), main = stops.filter(s => s.l !== 'c')
 const step = ([on, t, c]) => `<div class="do"><i>${on}</i><div>${t ? `<p>${t}</p>` : ''}${c ? `<div class="cmd"><code>${c}</code><button type="button" class="copy">Copy</button></div>` : ''}</div></div>`
