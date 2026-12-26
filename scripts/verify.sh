@@ -974,6 +974,10 @@ if grep -q zram < <(swapon --noheadings 2>/dev/null); then
 else
 	line look "No compressed memory swap" "" "swapon"
 fi
+	# Ai - two compressors, one behind the other: a third slower once memory is tight
+if [[ "$(cat /sys/module/zswap/parameters/enabled 2>/dev/null || true)" == Y ]]; then
+	line look "Swap is compressed twice" "zswap is on in front of zram; rebuild --only 10-base switches it off" "cat /sys/module/zswap/parameters/enabled"
+fi
 
 
 ## Disk

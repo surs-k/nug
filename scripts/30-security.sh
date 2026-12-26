@@ -221,19 +221,22 @@ else
 fi
 
 
-## Autostart
+## Window
 
-	# Ai - auto-connect is the daemon, this is the app window itself
-GUI=""
+	# Ai - connecting by itself is the daemon's work, no window is needed for it.
+	#      Home in Dream connects, disconnects, picks the place, and warns
+	#      before your time runs out. Mullvad's own window kept 190 MB and up
+	#      to a twentieth of a processor core busy unseen (in a VM, 25
+	#      December), so it no longer opens at login
+	#      an earlier version put a copy of its launcher in your autostart
+	#      folder, that goes. A link there is Mullvad's own switch, so yours
 for d in mullvad-vpn.desktop mullvad-gui.desktop; do
-	[[ -f "/usr/share/applications/$d" ]] && { GUI="$d"; break; }
+	d="$HOME/.config/autostart/$d"
+	if [[ -f "$d" && ! -L "$d" ]]; then
+		rm "$d"
+		note "Mullvad's window no longer opens at login, Home does its work"
+	fi
 done
-
-if [[ -n "$GUI" ]]; then
-	run "Mullvad's window opens at login" at_login "/usr/share/applications/$GUI"
-else
-	flag "no Mullvad desktop file found, set launch on startup in the app"
-fi
 
 
 ## Connect
@@ -461,7 +464,7 @@ warn  "chip opened this start" test ! -f /run/chip-check/shut
 
 warn  "dns blocking"      says '[Bb]lock' $SUDO mullvad dns get
 warn  "auto connect"      says '(^|[^a-zA-Z])on[[:space:]]*$' $SUDO mullvad auto-connect get
-warn  "app autostart"     sh -c 'ls ~/.config/autostart/mullvad* >/dev/null 2>&1'
+warn  "no hidden window"  sh -c 'test ! -f ~/.config/autostart/mullvad-vpn.desktop || test -L ~/.config/autostart/mullvad-vpn.desktop'
 
 verify_done
 

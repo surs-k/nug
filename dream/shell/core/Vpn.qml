@@ -66,6 +66,25 @@ Singleton {
 	Timer { id: gone; interval: 4000; onTriggered: { root.lost(); Ui.tell("Word", { icon: "gpp_bad", text: "The VPN dropped", more: root.words, tone: "bad" }, 5000) } }
 	signal lost()                          // it dropped by itself and has not come back
 
+	// ---- how long it is paid for ----------------------------------------------
+	// Mullvad's own window, which no longer runs along, warned before the time ran out. Only
+	// the day is taken from what its command says: your account's number never gets here
+	Process {
+		id: paid
+		command: ["sh", "-c", "mullvad account get 2> /dev/null | sed -n 's/^Expires at: *//p'"]
+		stdout: StdioCollector { onStreamFinished: root.paidUntil(text) }
+	}
+	Timer { interval: 90000; running: root.on; onTriggered: paid.running = true }
+	SystemClock { precision: SystemClock.Hours; enabled: root.there && !root.signedOut; onHoursChanged: if (hours === 10) paid.running = true }
+	function paidUntil(text) {
+		const m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\S* ([+-]\d\d:\d\d|UTC)/.exec(text.trim())
+		if (!m) return
+		const left = (Date.parse(m[1] + "T" + m[2] + (m[3] === "UTC" ? "Z" : m[3])) - Date.now()) / 864e5
+		if (left <= 0 || left > 3) return Notices.gone("vpnTime")
+		Notices.say({ key: "vpnTime", name: "Mullvad", glyph: "shield", level: "important", title: "Mullvad ends " + (left < 1 ? "within a day" : left < 2 ? "in a day" : "in " + Math.floor(left) + " days"),
+			text: "After that nothing gets out until you add time.", actions: [{ text: "Add time", run: () => root.openApp() }] })
+	}
+
 	// ---- places ---------------------------------------------------------------
 	property var places: []                // [{ code, name, cities: [{ code, name }] }]
 	property bool asking: false

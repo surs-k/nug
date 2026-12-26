@@ -210,6 +210,13 @@ EOF
 
 run "apply swap tuning" $SUDO sysctl --system
 
+	# Ai - Arch's kernel comes with zswap switched on, a second compressor in
+	#      front of the swap. With zram behind it everything gets compressed
+	#      twice once memory is tight, so the Arch wiki says to switch it off
+	#      https://wiki.archlinux.org/title/Zram
+printf 'w /sys/module/zswap/parameters/enabled - - - - N\n' | $SUDO tee /etc/tmpfiles.d/60-rebuild-zswap.conf > /dev/null
+soft "one compressor for the swap" $SUDO systemd-tmpfiles --create /etc/tmpfiles.d/60-rebuild-zswap.conf
+
 run "reload systemd" $SUDO systemctl daemon-reload
 
 
@@ -422,6 +429,7 @@ check "hostname set"     sh -c "test \"\$(hostnamectl --static)\" = \"$HOSTNAME\
 check "locale built"     says 'en_US\.utf8' locale -a
 check "zram config"      test -f /etc/systemd/zram-generator.conf
 check "swap tuning"      test -f /etc/sysctl.d/99-zram.conf
+warn  "one compressor"   sh -c '! grep -q Y /sys/module/zswap/parameters/enabled'
 check "no stray conf"    sh -c '! test -f /boot/EFI/limine/limine.conf'
 check "menu starts alone" menu_starts
 check "cmdline names /@" grep -q 'rootflags=subvol=/@' /etc/kernel/cmdline

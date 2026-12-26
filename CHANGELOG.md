@@ -9,6 +9,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- Dream says when your Mullvad time runs out, from three days before. It asks for the day only; your account's number stays where it is.
 - `rebuild --only` takes several stages at once, and `rebuild-update` names everything that changed as one command, without the stages this machine left out.
 - Starting the PC from away: `pc` on the laptop, also in the launcher as PC at home. The Pi wakes the PC; a PC that started from off asks its disk's question on the laptop, and you type your PIN there; then the PC locks and its screen comes to the laptop, while its own screens stay dark and its own keyboards are off. `pc shell` is a terminal there, also when Tailscale on the PC is what broke; `pc sleep`, `pc restart` and `pc off` do what they say. Off until you ask for it: `rebuild --only 36-away`, on the laptop first, then on the PC with the laptop's key on a stick. Proven between two test VMs on 25 December 2026 with Secure Boot, the seal and a virtual chip: from asleep, from off, after a restart, wrong PINs, and a chip that locked itself (the spare passphrase opens it from away too). Not yet on the PC's own board and NVIDIA card, nor with a real Pi.
 - `pc setup` on the laptop learns the PC and the Pi, and pairs Moonlight with the PC by itself: no page of Sunshine's to open, no digits to carry over, no password for it. Proven with the real Moonlight and Sunshine between two test VMs.
@@ -67,6 +68,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- Memory is compressed once instead of twice. Arch's kernel has zswap switched on, which sits in front of the compressed swap and does the same work again; with it off, a test VM short of memory went through its programs in 6 seconds instead of 9.
 - The install stick shows the Wi-Fi password while you type it, since the keyboard there may be QWERTY or Colemak, and wipes it after Enter. It says whether the Wi-Fi refused you or only the internet does not answer yet.
 - `remote on` in a VM streams the screen you see in virt-manager, with what is open on it; before, the laptop got an empty second screen. On the PC it keeps a screen of its own, and what you open from the laptop now opens there.
 - A Moonlight stream fills the laptop's screen in Dream, and Super and its shortcuts go to the PC while it does. Ctrl+Alt+Shift+Q leaves it.
@@ -107,6 +109,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Removed
 
+- Mullvad's own window no longer opens at login. It kept 190 MB and up to a twentieth of a processor core busy unseen; Home in Dream does its work, and the launcher still opens it.
 - HyDE and every other desktop, your call, 24 December: Dream is the only desktop the installer brings, with nothing to choose. The `desktop` command, stage `26-desktops` and MangoWM are gone, so an install has 12 stages, and a thirteenth, `36-away`, that waits until you ask for it. `rebuild` leaves a system that still runs HyDE as it is; a new install from the stick, keeping your files, brings Dream. `rebuild --only 25-shell` brings Dream up to date.
 - Signal, on the PC and the laptop, with its shortcut. Your messages in `~/.config/Signal` stay.
 - Dream's picker for emoji and symbols, and the date on its lock screen.
