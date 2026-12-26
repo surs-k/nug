@@ -60,7 +60,8 @@ summary u{grid-column:2;grid-row:1/3;display:flex;gap:8px;text-decoration:none;c
 summary u svg{width:30px;height:30px}
 .done summary u{opacity:.45}
 summary em{font-style:normal;font-weight:800;font-size:13px;line-height:22px;display:inline-block;background:var(--c);color:var(--bg);padding:0 9px;border-radius:99px;margin-left:8px;vertical-align:3px}
-li:not(.here) summary em{display:none}
+li:not(.here) summary em{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}
+.done summary em{display:none}
 .done summary b{font-weight:600;color:var(--soft)}
 details[open] summary span{margin-bottom:0}
 .in{padding:0 0 20px}
@@ -106,7 +107,7 @@ footer li{padding:3px 0}footer li::before{display:none}
 <div class="top">
 <header class="now" id="now">
 	<h1>Your PC, from anywhere</h1>
-	<p id="count">Blue puts the new system on your PC. Red lets you start it while nobody is home.</p>
+	<p id="count">Blue brings the PC and the laptop up to date. Red lets you start the PC while nobody is home.</p>
 	<div class="next" id="next" aria-live="polite"></div>
 </header>
 <main class="road">
@@ -131,40 +132,17 @@ footer li{padding:3px 0}footer li::before{display:none}
 <script>
 {
 const line = { a: ['var(--blue)', '#0a5cff'], b: ['var(--red)', '#d4201a'], c: ['var(--amber)', '#ffb400'] }
-const past = ['Laptop runs Dream, 24 December', 'Minecraft played on the laptop, streamed from the PC’s VM, 24 December', 'Practice install with a copy of your own files: nothing wrong, 24 December', 'Drawing tablet, outside copy and start from away built and tested in VMs, 25 December']
+const past = ['Laptop runs Dream, 24 December', 'Minecraft played on the laptop, streamed from the PC’s VM, 24 December', 'Practice install with a copy of your own files: nothing wrong, 24 December', 'Drawing tablet works on the laptop, 25 December', 'Outside copy made and unplugged, stash saved, new stick written, 25 December', 'The PC’s day: your files kept, nothing wrong, 25 December', 'Leaks with your own Mullvad login: none, 25 December', 'The stick’s Wi-Fi question takes the right password now, 25 December']
 const stops = [
-	{ id: 'tablet', l: 'a', name: 'Tablet on your laptop', sub: 'An update, no reinstall', do: [
-		['Chat', 'Say: commit'],
+	{ id: 'update', l: 'a', hub: 1, name: 'This evening’s update', sub: 'Percentages, softer, faster, and it folds', do: [
 		['PC', '', 'git -C ~/rebuild push'],
+		['PC', 'Some minutes. Restart when it is done.', 'rebuild --only 10-base 25-shell 30-security 80-remote'],
 		['Laptop', '', 'rebuild-update'],
-		['Laptop', '', 'rebuild --only 25-shell'],
-		['Laptop', 'This one brings Krita.', 'rebuild --only 60-uprefs'],
-		['Laptop', 'Plug the tablet in. Then Settings, Mouse and keyboard, Drawing tablet.']],
-		until: 'the line in its test box gets thicker as you press harder.' },
-	{ id: 'order', l: 'a', name: 'A card and a plug for the Pi', sub: 'The Pi itself you have', do: [
-		['You', 'A microSD card of 8 GB or more; everything on it is erased later.'],
+		['Laptop', 'Restart when it is done.', 'rebuild --only 10-base 25-shell 30-security']],
+		until: 'both are restarted.' },
+	{ id: 'order', l: 'a', name: 'Power for the Pi', sub: 'The Pi and its card you have', do: [
 		['You', 'A micro-USB power supply, 5 volts and 2.5 amps.']],
-		until: 'both lie beside the Pi, or are ordered.' },
-	{ id: 'copy', l: 'a', name: 'Outside copy', sub: 'Your files on the 2 TB drive, then unplugged', do: [
-		['PC', 'Plug the drive in. Everything on it is erased.', 'bash ~/rebuild/scripts/outside.sh write'],
-		['PC', 'Write the passphrase you choose on your paper. Then leave it alone for some hours; the PC stays awake by itself.']],
-		until: 'it says: Unplug the drive and put it away.' },
-	{ id: 'practice', l: 'a', name: 'Practice VM out', sub: 'Up to 471 GB come back', do: [
-		['VM', 'Log out of Mullvad in it, then shut it down. That frees one of your five Mullvad places.'],
-		['PC', '', 'bash ~/rebuild/scripts/rehearse.sh delete']],
-		until: 'dream-rehearsal is gone from virt-manager.' },
-	{ id: 'stick', l: 'a', name: 'New stick', sub: 'With everything found since 24 December', do: [
-		['PC', 'Plug the stick in.', 'bash ~/rebuild/scripts/stick.sh write']],
-		until: 'it says: Stick written and checked.' },
-	{ id: 'evening', l: 'a', name: 'The evening before', sub: 'What the new system needs from the old one', do: [
-		['PC', 'Shut the VMs down.', 'rebuild stash']],
-		until: 'it says: Stash saved.' },
-	{ id: 'pcday', l: 'a', hub: 1, name: 'The PC’s day', sub: 'A free morning, your files stay', do: [
-		['PC', 'Stick in, restart, F8, pick the stick, then 3, install.'],
-		['PC', 'Laptop: no. Keep the data disk: yes. System: the 477 GB disk. Files: the 1.8 TB NVMe, not the HDD of the same size.'],
-		['PC', 'Restart, PIN, log in.', 'bash ~/rebuild/scripts/run.sh'],
-		['PC', '', 'rebuild verify']],
-		until: 'the report says 0 wrong and your files are there.' },
+		until: 'it lies beside the Pi, or is ordered.' },
 	{ id: 'tailnet', l: 'b', name: 'A private network for both', sub: 'Tailscale on the PC and the laptop', do: [
 		['PC', '', 'rebuild --only 35-tailnet'],
 		['Laptop', '', 'rebuild --only 35-tailnet'],
@@ -180,8 +158,10 @@ const stops = [
 		['PC', 'Restart it and press Del again and again, until this screen comes. F7 shows all settings.']],
 		extra: `<div class="bios"><h3>Advanced, APM Configuration</h3><div>ErP Ready<b>Disabled</b></div><div>Restore AC Power Loss<b>Power On</b></div><div>Power On By PCI-E<b>Enabled</b></div><h3>Boot, Boot Configuration</h3><div>Fast Boot<b>Disabled</b></div><div>Wait For ‘F1’ If Error<b>Disabled</b></div></div><p style="padding-bottom:14px">One of them is not there? Leave it, and tell Claude which.</p>`,
 		until: 'you saved with F10 and the PC started as always.' },
-	{ id: 'pi', l: 'b', name: 'The Pi moves in', sub: 'It stays on, at home, and wakes the PC', do: [
-		['PC', 'Follow Card and Pi in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
+	{ id: 'pi', l: 'b', name: 'The Pi moves in', sub: 'Its card is written anew, in the laptop', do: [
+		['Laptop', 'The PC is on. It says that no Pi is there yet: right for now.', 'pc setup'],
+		['Laptop', 'The card out of the Pi, into the laptop. Everything on it goes. Then follow Card in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
+		['PC', 'The card back in the Pi, power on. Then follow Pi in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
 		['Web', 'On Tailscale’s Machines page: the menu beside pi, Disable key expiry.']],
 		until: 'pi stands on that page.' },
 	{ id: 'first', l: 'b', name: 'First time, at home', sub: 'The laptop meets the PC and the Pi', do: [
@@ -198,6 +178,11 @@ const stops = [
 	{ id: 'outside', l: 'b', hub: 1, name: 'From outside', sub: 'You turn it on, and nobody is there', do: [
 		['Laptop', 'On your phone’s hotspot. Nobody touches the PC.', 'pc']],
 		until: 'you work on your PC from there for ten minutes.' },
+	{ id: 'fold', l: 'c', name: 'Laptop folded over', sub: 'Built, and waiting for your laptop', do: [
+		['Laptop', 'After the update: fold it all the way round. The picture, touch and the pen turn with it.'],
+		['Laptop', 'Reading in bed? Home then has a switch, Turning: “Stays this way”.'],
+		['Laptop', 'It doesn’t turn? Give Claude what this says.', 'dream check']],
+		until: 'you fold it, and the picture is upright.' },
 	{ id: 'seal', l: 'c', name: 'The start seal', sub: 'About a week after the PC’s day, and before a long trip', do: [
 		['Why', 'Without it, somebody alone with your PC and a stick could make it keep the PIN you type.'],
 		['PC', 'The next start asks for the spare passphrase once, then your PIN again.', 'sudo seal on']],
@@ -206,11 +191,12 @@ const stops = [
 		['Hands', 'A relay on the Pi, about 8 dollars, presses the PC’s power button. Claude adds the command.'],
 		['Eyes', 'A KVM box shows the PC’s screen before Linux runs. About 40 dollars, or about 110 with a part that presses the power button too.']],
 		until: 'you decided you need them, or that you don’t.' },
-	{ id: 'leaks', l: 'c', name: 'Leak test with Mullvad on', sub: 'Claude, in a VM', do: [['Claude', 'Sees whether anything leaves beside the VPN.']], until: 'the result is on the plan.' },
 	{ id: 'steam', l: 'c', name: 'Steam, measured', sub: 'Arch’s or Flathub’s', do: [['You', 'Play the same spot of two or three games in both. The numbers decide.']], until: 'one of the two is gone.' },
 	{ id: 'odysseus', l: 'c', name: 'Odysseus on the PC', sub: 'Proven in a VM', do: [['PC', 'Log in and use it for an evening.']], until: 'it did what you wanted.' },
-	{ id: 'bright', l: 'c', name: 'Screens by the clock', sub: 'Optional, dimmer in the evening', do: [['Claude', 'Builds it on your PC; no test PC has your two monitors.']], until: 'a week of evenings went right.' },
-	{ id: 'wifi', l: 'c', last: 1, name: 'The stick’s Wi-Fi question', sub: 'Claude; it refused a right password twice', do: [['Claude', 'Until then the laptop can use the command iwctl on the stick.']], until: 'a test laptop gets online from the menu.' },
+	{ id: 'bright', l: 'c', last: 1, name: 'Screens by the clock', sub: 'Bright at noon, dim at night', do: [
+		['PC', 'It comes with the update; both monitors follow the day by themselves.'],
+		['PC', 'Not as you like it? Settings, Screens: noon, night, and one monitor beside the other.']],
+		until: 'a week of evenings went right.' },
 ]
 // what each stop needs, drawn small
 const thing = {
@@ -223,16 +209,16 @@ const thing = {
 	shop: ['order', '<path d="M3 5h4l4 15h13l4-11H9"/><circle cx="13" cy="26" r="2"/><circle cx="22" cy="26" r="2"/>'],
 	claude: ['Claude', '<path d="M4 6h24v16H15l-6 6v-6H4z"/><path d="M10 12h12M10 16h7"/>'],
 }
-const need = { tablet: 'claude pc laptop', order: 'pi shop', copy: 'pc drive', practice: 'pc', stick: 'pc stick', evening: 'pc', pcday: 'pc stick', tailnet: 'pc laptop', key: 'laptop stick pc', bios: 'pc', pi: 'pc pi', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', seal: 'pc', hands: 'shop', leaks: 'claude', steam: 'pc', odysseus: 'pc', bright: 'claude pc', wifi: 'claude' }
+const need = { update: 'pc laptop', order: 'shop', tailnet: 'pc laptop', key: 'laptop stick pc', bios: 'pc', pi: 'laptop pi pc', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', fold: 'laptop', seal: 'pc', hands: 'shop', steam: 'pc', odysseus: 'pc', bright: 'pc' }
 const pics = id => { const l = need[id].split(' ').map(k => thing[k]); return `<u role="img" aria-label="Needs: ${l.map(t => t[0]).join(', ')}">${l.map(([n, d]) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>${n}</title>${d}</svg>`).join('')}</u>` }
 const $ = s => document.querySelector(s), main = stops.filter(s => s.l !== 'c')
 const step = ([on, t, c]) => `<div class="do"><i>${on}</i><div>${t ? `<p>${t}</p>` : ''}${c ? `<div class="cmd"><code>${c}</code><button type="button" class="copy">Copy</button></div>` : ''}</div></div>`
 const body = s => s.do.map(step).join('') + (s.extra || '') + `<p class="until"><b>Done when</b>${s.until}</p>`
 const turn = (from, to, x, y, name) => `<li class="turn ${to}" style="--c:${line[to][0]}${to === 'c' ? ';--on:#10141a' : ''}"><svg viewBox="0 0 84 92" fill="none" stroke-width="12" aria-hidden="true"><path d="M${x} 0V20L${(x + y) / 2} 38" stroke="${line[from][0]}"/><path d="M${(x + y) / 2} 38L${y} 56V92" stroke="${line[to][0]}" stroke-linejoin="round"/></svg><div class="sign"><h2>${name}</h2></div></li>`
-const row = s => `<li id="s-${s.id}" class="${s.l}${s.hub ? ' hub' : ''}${s.last ? ' last' : ''}" style="--c:${line[s.l][0]}"><button type="button" class="dot" data-id="${s.id}" aria-pressed="false" aria-label="Done: ${s.name}"></button><details><summary><b>${s.name}<em>next</em></b><span>${s.sub}</span>${pics(s.id)}</summary><div class="in">${body(s)}</div></details></li>`
+const row = s => `<li id="s-${s.id}" class="${s.l}${s.hub ? ' hub' : ''}${s.last ? ' last' : ''}" style="--c:${line[s.l][0]}"><button type="button" class="dot" data-id="${s.id}" aria-pressed="false" aria-label="Done: ${s.name}"></button><details><summary><b>${s.name}<em>Next</em></b><span>${s.sub}</span>${pics(s.id)}</summary><div class="in">${body(s)}</div></details></li>`
 const all = l => stops.filter(s => s.l === l).map(row).join('')
 $('#road').innerHTML = `<li class="past" style="--c:${line.a[0]}"><details><summary><b>Behind you: ${past.length} stops</b></summary><ul>${past.map(p => `<li>${p}</li>`).join('')}</ul></details></li>
-<li class="sign" style="--c:${line.a[0]};padding-bottom:6px"><h2>The new system on your PC</h2></li>` + all('a') + turn('a', 'b', 22, 58, 'Start it from anywhere') + all('b') + turn('b', 'c', 58, 22, 'Later, in any order') + all('c')
+<li class="sign" style="--c:${line.a[0]};padding-bottom:6px"><h2>The new system, up to date</h2></li>` + all('a') + turn('a', 'b', 22, 58, 'Start it from anywhere') + all('b') + turn('b', 'c', 58, 22, 'Later, in any order') + all('c')
 
 const done = new Set(), known = new Set(stops.map(s => s.id))
 let store = null, shown = null
@@ -244,7 +230,7 @@ const paint = () => {
 		li.classList.toggle('done', d); li.classList.toggle('here', s === n)
 		li.querySelector('.dot').setAttribute('aria-pressed', d)
 	}
-	$('#count').textContent = left ? `${left} stops to go. Blue puts the new system on your PC, red lets you start it while nobody is home.` : 'You start it from anywhere now. What is left can wait.'
+	$('#count').textContent = left ? `${left} stops to go. Blue brings the PC and the laptop up to date, red lets you start the PC while nobody is home.` : 'You start it from anywhere now. What is left can wait.'
 	const key = n ? n.id : 'end'
 	if (key === shown) return
 	shown = key
