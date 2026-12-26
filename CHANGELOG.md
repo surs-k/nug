@@ -67,6 +67,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Changed
 
+- The install stick shows the Wi-Fi password while you type it, since the keyboard there may be QWERTY or Colemak, and wipes it after Enter. It says whether the Wi-Fi refused you or only the internet does not answer yet.
 - `remote on` in a VM streams the screen you see in virt-manager, with what is open on it; before, the laptop got an empty second screen. On the PC it keeps a screen of its own, and what you open from the laptop now opens there.
 - A Moonlight stream fills the laptop's screen in Dream, and Super and its shortcuts go to the PC while it does. Ctrl+Alt+Shift+Q leaves it.
 - Dream: the wallpaper picker shows the pictures of the theme you wear, and only those. In the launcher the pointer no longer chooses a line by lying on it; a click and the wheel work as before.
@@ -112,6 +113,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- The install stick refused the right Wi-Fi password when the network's name has a space in it. The menu wrote the password under a name iwd does not look for. Found and proven with two pretend Wi-Fi radios in the VM.
 - A reinstall over a home where Mullvad's own switch had set its window to open at login no longer stops in `30-security`. The switch leaves a link to the very file the stage copied there, and `cp` will not copy a file onto itself. Found by the practice install on 24 December; `85-connections` did the same for OpenSnitch.
 - A mistyped option, like `rebuild --list:`, no longer lands on the list of problems.
 - A reinstall over a home you kept, found by reading every later stage against a real one on 24 December:

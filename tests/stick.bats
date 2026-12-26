@@ -69,14 +69,23 @@ setup() {
 	[ "$output" = Home_Net-5.psk ]
 }
 
-@test "a network name with a space is written in hex, as iwd wants" {
+	# Ai - this test once asked for hex here, and the menu then refused every
+	#      right password; iwd's storage.c takes a space as it is
+@test "a network name with a space keeps it, as iwd wants" {
 	run psk_file "a b"
-	[ "$output" = "=612062.psk" ]
+	[ "$output" = "a b.psk" ]
+}
+
+@test "a network name with any other sign is written in hex" {
+	run psk_file "a.b"
+	[ "$output" = "=612e62.psk" ]
+	run psk_file "Café"
+	[ "$output" = "=436166c3a9.psk" ]
 }
 
 @test "the password lands in a file only its owner can read" {
 	write_psk "$BATS_TEST_TMPDIR/iwd" "a b" 'one two=3'
-	f="$BATS_TEST_TMPDIR/iwd/=612062.psk"
+	f="$BATS_TEST_TMPDIR/iwd/a b.psk"
 	[ "$(stat -c %a "$f")" = 600 ]
 	[ "$(sed -n 1p "$f")" = '[Security]' ]
 	[ "$(sed -n 2p "$f" | cut -d= -f1)" = Passphrase ]

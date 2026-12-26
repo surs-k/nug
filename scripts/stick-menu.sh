@@ -34,10 +34,12 @@ wifi_names() {
 }
 
 	# Ai - iwd's file name for a network: the name itself when it is plain
-	#      letters, digits, - and _, otherwise = and the name in hex
+	#      letters, digits, spaces, - and _, otherwise = and the name in hex
+	#      (iwd's storage.c). Before, a name with a space went in as hex, iwd
+	#      never found the file, and no password was right
 psk_file() {
-	local ssid=$1
-	if [[ "$ssid" =~ ^[A-Za-z0-9_-]+$ ]]; then
+	local ssid=$1 LC_ALL=C                    # else é counts as a letter too
+	if [[ "$ssid" =~ ^[A-Za-z0-9\ _-]+$ ]]; then
 		printf '%s.psk' "$ssid"
 	else
 		printf '=%s.psk' "$(printf '%s' "$ssid" | od -An -tx1 | tr -d ' \n')"
@@ -67,29 +69,52 @@ online() {
 	curl -fsS --max-time 5 -o /dev/null https://archlinux.org 2> /dev/null
 }
 
+	# Ai - on the network itself, whether or not the internet answers
+joined() { grep -Eq '^[[:space:]]*State[[:space:]]+connected' < <(iwctl station "$1" show 2> /dev/null); }
+
 wifi() {
 	local dev names pick ssid pass i
 	dev="$(wifi_dev)"
 	[[ -n "$dev" ]] || { printf '\n  No Wi-Fi card found. Plug in a cable.\n'; return 1; }
-	iwctl station "$dev" scan > /dev/null 2>&1
-	sleep 4
-	mapfile -t names < <(iwctl station "$dev" get-networks 2> /dev/null | wifi_names)
+	printf '\n  Looking for networks...\n'
+		# Ai - four seconds find most of them; with none yet it looks on
+	for i in $(seq 1 14); do
+		(( i == 1 || i == 7 )) && iwctl station "$dev" scan > /dev/null 2>&1
+		sleep 1
+		(( i < 4 )) && continue
+		mapfile -t names < <(iwctl station "$dev" get-networks 2> /dev/null | wifi_names)
+		(( ${#names[@]} )) && break
+	done
 	(( ${#names[@]} )) || { printf '\n  No networks found. Try again near the router.\n'; return 1; }
 	printf '\n'
 	for i in "${!names[@]}"; do printf '    %2s  %s\n' "$(( i + 1 ))" "${names[$i]}"; done
 	read -rp "  Which network, 1-${#names[@]}: " pick
 	[[ "$pick" =~ ^[0-9]+$ ]] && (( pick >= 1 && pick <= ${#names[@]} )) || return 1
 	ssid="${names[$(( pick - 1 ))]}"
-	read -rsp "  Password for $ssid, hidden as you type (empty for an open one): " pass
-	printf '\n'
-	[[ -n "$pass" ]] && write_psk /var/lib/iwd "$ssid" "$pass"
+		# Ai - seen while you type, since the keyboard may be another than you
+		#      think here (QWERTY or Colemak); Enter wipes the line
+	printf '  Its password. You see it as you type, Enter wipes it. Empty for an open network.\n'
+	read -rp "  > " pass
+	[[ -t 0 ]] && printf '\e[1A\r\e[2K'
+	if [[ -n "$pass" ]]; then
+		(( ${#pass} >= 8 )) || { printf '  A Wi-Fi password has 8 characters or more. Pick Wi-Fi again.\n'; return 1; }
+		write_psk /var/lib/iwd "$ssid" "$pass"
+	fi
 	pass=""
-	iwctl station "$dev" connect "$ssid" > /dev/null 2>&1
+	printf '  Connecting...\n'
+		# Ai - iwctl must not ask for a password itself: nobody would see it
+	iwctl --dont-ask station "$dev" connect "$ssid" > /dev/null 2>&1 < /dev/null
 	for i in $(seq 1 20); do
 		online && { printf '  Online.\n'; return 0; }
+		(( i < 8 )) || joined "$dev" || break
 		sleep 1
 	done
-	printf '  Not online yet. A wrong password? Pick Wi-Fi again.\n'
+	if joined "$dev"; then
+		printf '  On the Wi-Fi, but the internet does not answer yet. Give it a minute.\n'
+	else
+		rm -f "/var/lib/iwd/$(psk_file "$ssid")"
+		printf '  The Wi-Fi did not let this machine in. Pick Wi-Fi again and look at each letter.\n'
+	fi
 	return 1
 }
 
