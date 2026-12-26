@@ -9,6 +9,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- Dream shows how busy the computer is in percent: processor, memory, graphics card and its memory. Settings, The island, "How busy the computer is" puts them beside the time, always or while something works hard, and you pick which ones. The Computer view has them too, for each program as well; a small switch there changes between percent and GB, and a pin keeps the percentages beside the time. Nothing is measured while the screen is locked.
 - Brightness by the clock, in Dream itself: Settings, Screens, "Follows the day", with a level for noon and one for night, and each monitor a little brighter or darker beside the others. A change by hand fades back into it over three hours. A monitor that is still waking up is asked again until it answers. On a laptop it is off until you switch it on, and its night begins at 35 %, since such a screen is nearly black long before zero.
 - Dream says when your Mullvad time runs out, from three days before. It asks for the day only; your account's number stays where it is.
 - `rebuild --only` takes several stages at once, and `rebuild-update` names everything that changed as one command, without the stages this machine left out.
@@ -119,6 +120,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- Closing the Computer view while Processor, Graphics or Memory was open left its reader of programs running until the next time you opened it.
+- The numbers of the Computer view stood still when the clock was set back, as after a start with a wrong hardware clock.
 - The install stick refused the right Wi-Fi password when the network's name has a space in it. The menu wrote the password under a name iwd does not look for. Found and proven with two pretend Wi-Fi radios in the VM.
 - A reinstall over a home where Mullvad's own switch had set its window to open at login no longer stops in `30-security`. The switch leaves a link to the very file the stage copied there, and `cp` will not copy a file onto itself. Found by the practice install on 24 December; `85-connections` did the same for OpenSnitch.
 - A mistyped option, like `rebuild --list:`, no longer lands on the list of problems.

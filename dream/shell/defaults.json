@@ -18,11 +18,16 @@
 		"overWindows": false,
 		"music": true,
 		"spaces": "auto",
+		"load": "never",
+		"loadParts": ["cpu", "gpu", "mem", "disk"],
 		"keysOpen": ["Used most"]
 	},
 	"sides": {
 		"left": [],
 		"right": []
+	},
+	"computer": {
+		"percent": true
 	},
 	"home": {
 		"tiles": ["network", "vpn", "bluetooth", "quiet", "night", "awake"]

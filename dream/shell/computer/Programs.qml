@@ -1,7 +1,8 @@
 // What runs, as programs: first those with windows, then, folded, those without, and
 // one step further the parts of the system, which can only be looked at.
 // The line you are on shows what you can do with it. While you are on the list no line
-// moves; else they glide to where they belong.
+// moves; else they glide to where they belong. A press on the name of a column sorts by
+// it, one more puts them back in the order of all together.
 //   arrows: a line on; Enter or Delete: quit; Menu key: force quit; typing searches
 
 import QtQuick
@@ -19,7 +20,9 @@ FocusScope {
 	property bool more: false              // those without a window
 	property bool all: false               // the system's too
 	property bool keys: false              // moved by keyboard: the pointer does not take it back until it moves
-	implicitHeight: scroll.implicitHeight
+	implicitHeight: heads.height + scroll.implicitHeight
+	readonly property bool cards: Running.drawn && Load.now.gpu !== undefined            // the card says who uses it
+	readonly property int col: Math.round(76 * Look.k)
 
 	readonly property string word: Apps.clean(find.trim())
 	function fits(k) { const l = Running.lines[k]; return !!l && (k === on || Apps.fit(l.name, word) > 30 || l.wins.some(w => Apps.clean(w.title).includes(word))) }
@@ -27,8 +30,8 @@ FocusScope {
 		if (word) return [...Running.open, ...Running.rest, ...Running.parts].filter(fits)
 		return [...Running.open, ...(Running.open.length ? [] : ["-none"]), ...(Running.rest.length ? ["-rest", ...(more ? Running.rest : [])] : []), ...(more || !Running.rest.length ? ["-parts", ...(all ? Running.parts : [])] : [])]
 	}
-	Component.onCompleted: { Running.on = true; seek() }
-	Component.onDestruction: { Running.on = false; Running.held = false }
+	Component.onCompleted: { Running.ask(root, true, true); seek() }
+	Component.onDestruction: { Running.ask(root, false); Running.held = false; Running.by = "" }
 	readonly property bool held: over.hovered || on !== "" && keys
 	onHeldChanged: Running.held = held
 	onWordChanged: { on = ""; on = word ? list.find(k => k[0] !== "-") ?? "" : ""; keys = on !== ""; armed = ""; scroll.contentY = 0 }
@@ -92,11 +95,39 @@ FocusScope {
 		e.accepted = true
 	}
 
+	// ---- the columns ----------------------------------------------------------------
+	Row {
+		id: heads
+		anchors { right: parent.right; rightMargin: 6 }
+		height: 28
+		layoutDirection: Qt.RightToLeft
+		opacity: Running.ready && root.list.length ? 1 : 0
+		Behavior on opacity { NumberAnimation { duration: Look.quick } }
+		Repeater {
+			model: [["ram", "Memory"], ...(root.cards ? [["gpu", "Graphics"]] : []), ["use", "Processor"]]
+			Tap {
+				id: head
+				required property var modelData
+				readonly property bool chosen: Running.by === modelData[0]
+				width: root.col
+				height: 28
+				round: Look.round === 0 ? 0 : 14
+				ringGap: -2
+				activeFocusOnTab: false
+				Accessible.name: "Sort by " + modelData[1]
+				tip: chosen ? "Back to all together" : "Sort by this"
+				onTapped: { Running.by = chosen ? "" : modelData[0]; scroll.contentY = 0; root.forceActiveFocus() }
+				Label { anchors { right: parent.right; rightMargin: 8 } height: parent.height; text: head.modelData[1]; font.pixelSize: Look.small; font.weight: head.chosen ? Font.DemiBold : Font.Normal; color: head.chosen ? Look.accentText : Look.text2 }
+			}
+		}
+	}
+
 	Scroll {
 		id: scroll
+		y: heads.height
 		width: parent.width
 		focus: true
-		most: root.tallest
+		most: root.tallest - heads.height
 		Item {
 			width: parent.width
 			height: col.implicitHeight
@@ -138,7 +169,7 @@ FocusScope {
 		height: fold ? 40 : 44
 		opacity: ended ? 0.5 : 1
 		Accessible.role: Accessible.ListItem
-		Accessible.name: fold ? says.text : (p?.name ?? "") + ", " + use.text + " processor, " + ram.text + " memory"
+		Accessible.name: fold ? says.text : (p?.name ?? "") + ", " + use.text + " processor, " + (root.cards ? gpu.text + " graphics, " : "") + ram.text + " memory"
 		Accessible.focused: here
 
 		MouseArea {
@@ -188,9 +219,24 @@ FocusScope {
 			onTapped: { root.act(line.modelData); root.forceActiveFocus() }
 			onMenu: root.arm(line.modelData)
 		}
-		Label { id: use; visible: !line.fold; anchors { right: ram.left } width: Math.round(64 * Look.k); height: parent.height; horizontalAlignment: Text.AlignRight; even: true; color: (line.p?.use ?? 0) > 0.25 ? Look.text : Look.text2; text: line.p && !line.ended ? Load.say(Load.fine(line.p.use)) : "" }
-		Label { visible: line.fold && line.modelData !== "-none"; anchors { right: parent.right; rightMargin: 14 } height: parent.height; even: true; color: Look.text2; text: visible ? Load.say(Load.room(Running.sum(line.modelData === "-rest" ? Running.rest : Running.parts))) : "" }
-		Label { id: ram; visible: !line.fold; anchors { right: parent.right; rightMargin: 14 } width: Math.round(76 * Look.k); height: parent.height; horizontalAlignment: Text.AlignRight; even: true; color: Look.text2; text: line.p && !line.ended ? Load.say(Load.room(line.p.ram)) : "" }
+		// ---- the numbers, a column each; a fold says how much is in it ---------------------
+		readonly property bool sums: fold && modelData !== "-none"
+		readonly property var its: modelData === "-rest" ? Running.rest : Running.parts
+		function much(what) { return sums ? Running.sum(its, what) : p?.[what] ?? 0 }
+		Cell { id: use; of: line; what: "use"; anchors.right: gpu.left }
+		Cell { id: gpu; of: line; what: "gpu"; anchors.right: ram.left; width: root.cards ? root.col : 0; opacity: root.cards ? 1 : 0 }
+		Cell { id: ram; of: line; what: "ram"; anchors { right: parent.right; rightMargin: 14 } }
+	}
+	component Cell: Label {
+		property Item of
+		property string what
+		visible: (!of.fold || of.sums) && !of.ended
+		width: root.col
+		height: parent?.height ?? 0
+		horizontalAlignment: Text.AlignRight
+		even: true
+		color: Running.by === what || !of.sums && what !== "ram" && of.much(what) > 0.25 ? Look.text : Look.text2
+		text: Load.say(what === "ram" ? Load.much(of.much(what), Load.now.memAll) : Load.fine(of.much(what)))
 	}
 	Fact { visible: Running.failed; icon: "monitoring"; title: "No list"; about: "The small program that reads it did not start." }
 }

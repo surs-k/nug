@@ -3,6 +3,8 @@
 //   dream open Computer              tiles: processor, graphics, memory, network, disks
 //   dream open Computer.programs     the programs, to quit or force quit one
 //   dream open Computer.net          with one tile open: cpu, gpu, mem, net, disks
+// At the right: memory and disks in percent or in GB, and a pin that keeps the
+// percentages beside the time.
 
 import QtQuick
 import qs.core
@@ -63,11 +65,49 @@ FocusScope {
 			}
 		}
 	}
+	// ---- in percent or in GB, and may they stay beside the time ------------------------
+	Item {
+		id: units
+		anchors { right: parent.right; rightMargin: 10 }
+		y: tabs.y; width: both.width; height: 28
+		Follow { of: kinds; at: Load.percent ? 0 : 1; color: Look.card; radius: Look.round === 0 ? 0 : 14 }
+		Row {
+			id: both
+			Repeater {
+				id: kinds
+				model: [{ to: true, text: "%", tip: "In percent" }, { to: false, text: "GB", tip: "In GB" }]
+				Tap {
+					id: kind
+					required property var modelData
+					width: Math.max(34, unit.implicitWidth + 18)
+					height: 28
+					round: 14
+					ringGap: 0
+					tip: modelData.tip
+					Accessible.role: Accessible.RadioButton
+					onTapped: Settings.set("computer.percent", modelData.to)
+					Label { id: unit; anchors.centerIn: parent; text: kind.modelData.text; color: Load.percent === kind.modelData.to ? Look.text : Look.text2 }
+				}
+			}
+		}
+	}
+	IconButton {
+		id: pin
+		readonly property bool stays: Settings.island.load === "always"
+		anchors { right: units.left; rightMargin: 6 }
+		y: tabs.y; width: 28; height: 28; size: 17
+		visible: !root.list
+		icon: "keep"
+		fill: stays
+		color: stays ? Look.accentText : Look.text2
+		tip: stays ? "The percentages stay beside the time" : "Keep the percentages beside the time"
+		onTapped: Settings.set("island.load", stays ? "never" : "always")
+	}
 	Search {
 		id: search
-		anchors { right: parent.right; rightMargin: 10 }
+		anchors { right: units.left; rightMargin: 4 }
 		y: tabs.y - 2
-		wide: 210
+		wide: 180
 		home: second
 		visible: root.list
 		onAccepted: { second.forceActiveFocus() }

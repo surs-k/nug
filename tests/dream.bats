@@ -300,6 +300,55 @@ EOF
 	[ "$(jq '.all[] | select(.[0] == 2) | .[6]' <<< "$output")" = 980000 ]
 }
 
+# a made-up program with the card open: number, name, and what Linux writes about each door
+card_user() {
+	local p="$BATS_TEST_TMPDIR/proc/$1" n=3 l
+	mkdir -p "$p/fd" "$p/fdinfo"
+	printf '%s (%s) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 20 0 1 0 %s 0 0\n' "$1" "$2" "$1" > "$p/stat"
+	printf 'Name: %s\nUid: %s 0 0 0\nRssAnon: 1000 kB\n' "$2" "$UID" > "$p/status"
+	printf '/user.slice\n' > "$p/cgroup"
+	for l in "${@:3}"; do
+		ln -sfn /dev/dri/renderD128 "$p/fd/$n"
+		printf 'pos: 0\ndrm-driver: x\n%b' "$l" > "$p/fdinfo/$n"
+		n=$((n + 1))
+	done
+}
+
+@test "who uses an Intel or AMD card is counted, each open door once" {
+	command -v gawk > /dev/null || skip "no gawk"
+	gawk -l filefuncs 'BEGIN { exit }' || skip "this gawk can't look at files"
+	local p="$BATS_TEST_TMPDIR/proc" a b
+	mkdir -p "$p"
+	printf 'cpu 10 0 10 100 0 0 0 0 0 0\n' > "$p/stat"
+	printf 'MemTotal: 8000000 kB\nMemFree: 5000000 kB\nMemAvailable: 6000000 kB\n' > "$p/meminfo"
+	a='drm-client-id: 7\ndrm-engine-render: 1000 ns\ndrm-engine-video: 5 ns\ndrm-engine-capacity-video: 2\ndrm-memory-vram: 2048 KiB\n'
+	b='drm-client-id: 9\ndrm-cycles-rcs: 100\ndrm-total-cycles-rcs: 1000\n'
+	card_user 60 game "$a" "$a"             # the same one, open twice
+	card_user 70 film "$b"
+	card_user 80 notes
+	export -f card_user; export BATS_TEST_TMPDIR
+		# Ai - the first line tells where the counts stand; then both draw a little, and the second line says how much
+	run timeout 10 bash -c 'DREAM_PROC="$1" LC_ALL=C gawk -v card=1 -f "$2" | {
+		read -r _
+		a=${3/render: 1000/render: 200001000}; card_user 60 game "$a" "$a"
+		b=${4/rcs: 100/rcs: 350}; card_user 70 film "${b/total-cycles-rcs: 1000/total-cycles-rcs: 2000}"
+		read -r line; echo "$line"; }' _ "$p" "$D/shell/computer/programs.awk" "$a" "$b"
+	echo "$output"
+	jq -e '.all | map({key: .[2], value: .}) | from_entries
+		| .film[10] == 0.25 and (.game[10] > 0.02 and .game[10] < 0.4) and .notes[10] == 0
+		and .game[11] == 2048 and .film[11] == 0' <<< "$output"
+}
+
+@test "what the computer does is told at the pace asked for" {
+	command -v gawk > /dev/null || skip "no gawk"
+	local one three
+	one=$(LC_ALL=C timeout 3.7 gawk -v every=1 -f "$D/shell/core/load.awk" | tee "$BATS_TEST_TMPDIR/one" | wc -l) || true
+	three=$(LC_ALL=C timeout 3.7 gawk -v every=3 -f "$D/shell/core/load.awk" | wc -l) || true
+	echo "$one lines and $three"
+	[ "$one" -gt "$three" ]
+	jq -es 'length > 0' "$BATS_TEST_TMPDIR/one"
+}
+
 @test "the brightness follows the day, and has an answer for every minute of it" {
 	command -v node > /dev/null || skip "node is not here"
 	local day noon

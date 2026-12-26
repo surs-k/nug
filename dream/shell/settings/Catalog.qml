@@ -9,6 +9,7 @@ pragma Singleton
 // and how it is set, one of
 //   flip: true                            a switch
 //   pick: [[value, "Word"], …]            a few to choose from
+//   some: [[value, "Word"], …]            several of them, each on or off
 //   slide: [from, to, step], say: v => …  a line with a knob, and the words beside it
 //   choose: () => [{ value, text }, …]    a long list
 //   press: "Word", does: () => …          a button
@@ -47,8 +48,13 @@ Singleton {
 				{ name: "Shows the music that plays", path: "island.music", flip: true, about: "The cover, beside the time", words: "song media player" },
 				{ name: "Windows", path: "island.overWindows", pick: [[false, "Leave it room"], [true, "Go under it"]], words: "over reserve space" }
 			] },
+			{ name: "How busy the computer is", rows: [
+				{ name: "In percent, on the island", path: "island.load", pick: [["never", "No"], ["hover", "When you rest on it"], ["always", "Always"]], words: "percentage used usage cpu gpu ram memory processor graphics disk hardware load performance computer busy" },
+				{ name: "Which of them", path: "island.loadParts", some: [["cpu", "Processor"], ["gpu", "Graphics"], ["mem", "Memory"], ["disk", "Fullest disk"]], when: () => Settings.island.load !== "never" || root.pieces.includes("computer"), words: "percentage cpu gpu ram storage" },
+				{ name: "Memory and disks", path: "computer.percent", pick: [[true, "In percent"], [false, "In GB"]], about: "Where you look at performance and programs", words: "percentage gigabyte amount ram storage used usage" }
+			] },
 			{ name: "Tiles in Home", rows: [{ name: "Tiles in Home", block: "Tiles", bare: true, words: "switches order network vpn bluetooth quiet night awake game" }] },
-			{ name: "Pieces beside the island", rows: [{ name: "Pieces beside the island", block: "Sides", bare: true, words: "corner left right workspaces title tray battery sound updates computer processor memory" }] },
+			{ name: "Pieces beside the island", rows: [{ name: "Pieces beside the island", block: "Sides", bare: true, words: "corner left right workspaces title tray battery sound updates computer processor memory percent" }] },
 			{ name: "The time", rows: [
 				{ name: "Clock", path: "clock.hours24", pick: [[false, "12 hours"], [true, "24 hours"]], words: "am pm" },
 				{ name: "Seconds", path: "clock.seconds", flip: true, words: "clock time" },
@@ -155,6 +161,7 @@ Singleton {
 	]
 	function page(id) { return pages.find(p => p.id === id) ?? pages[0] }
 
+	readonly property var pieces: [...(Settings.sides.left ?? []), ...(Settings.sides.right ?? [])]
 	readonly property var penScreens: [{ value: "current", text: "The screen you are on" }].concat(Monitors.on.map(s => ({ value: s.name, text: s.label })))
 	readonly property var minutes: [[0, "Never"], [1, "After 1 minute"], [2, "After 2 minutes"], [3, "After 3 minutes"], [5, "After 5 minutes"], [10, "After 10 minutes"], [11, "After 11 minutes"], [15, "After 15 minutes"],
 		[20, "After 20 minutes"], [30, "After 30 minutes"], [45, "After 45 minutes"], [60, "After 1 hour"]].map(m => ({ value: m[0], text: m[1] }))

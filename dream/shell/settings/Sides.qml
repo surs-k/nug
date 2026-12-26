@@ -12,7 +12,7 @@ Item {
 	readonly property var known: ({
 		spaces: ["grid_view", "Workspaces"], title: ["title", "Window title"], music: ["music_note", "Music"], network: ["lan", "Network"], vpn: ["shield_lock", "VPN"],
 		sound: ["volume_up", "Sound"], battery: ["battery_full", "Battery"], updates: ["system_update_alt", "Updates"], notices: ["notifications", "Notifications"],
-		tray: ["widgets", "Programs in the tray"], computer: ["memory", "Processor and memory"]
+		tray: ["widgets", "Programs in the tray"], computer: ["monitoring", "The computer, in percent"]
 	})
 	readonly property var names: Object.keys(known).concat(Settings.own.filter(f => f.startsWith("side/")).map(f => f.slice(5)))
 	property var placed: stored()          // [left, right]: one value, so a piece that changes sides is never in neither

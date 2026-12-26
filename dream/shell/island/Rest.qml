@@ -1,9 +1,10 @@
 // The island at rest: the time, and round it only what matters right now.
 //   under it     your workspaces, once one of them is out of sight: small marks, that
 //                turn into numbers when you change workspace or come near
-//   rest on it   the week: today large, three days before it and three after
+//   rest on it   the week: today large, three days before it and three after; and how
+//                much of the computer is in use, if you want that
 //   beside it    what is going on, such as a recording, a timer or music, and a small
-//                sign when something wants you
+//                sign when something wants you; the percentages too, if they are to stay
 
 import QtQuick
 import Quickshell
@@ -21,12 +22,15 @@ Item {
 	// what is going on, the most important one with its number
 	readonly property string going: Shots.recording ? "film" : Timers.running ? "timer" : Settings.island.music && Media.playing && Media.there ? "music" : ""
 	readonly property bool matters: going === "film" || going === "timer" || Battery.low || Vpn.state === "error" || Sound.hearing.length > 0
+	readonly property var use: Load.chosen
+	readonly property bool stays: Settings.island.load === "always" && use.length > 0        // the percentages, beside the time
+	readonly property bool more: near && Settings.island.load === "hover" && use.length > 0        // or under the week
 	readonly property real side: Math.max(left.implicitWidth, right.implicitWidth)       // the same on both sides, so the time stays in the middle
 
 	readonly property real high: island.restTall
 	readonly property real plain: Math.round((Settings.clock.seconds ? 64 : 46) * Look.k) + (side > 0 ? 2 * side + 40 : 30)
-	implicitWidth: Math.max(plain, near ? week.width + 20 : 0, rows ? marks.wants + (counts ? 24 : 30) : 0)
-	implicitHeight: high + (rows ? counts ? 24 : 10 : 0) + (near ? week.height + (rows ? 3 : 0) + 8 : 0)
+	implicitWidth: Math.max(plain, near ? week.width + 20 : 0, more ? busy.width + 16 : 0, rows ? marks.wants + (counts ? 24 : 30) : 0)
+	implicitHeight: high + (rows ? counts ? 24 : 10 : 0) + (near ? week.height + (rows ? 3 : 0) + 8 : 0) + (more ? 26 : 0)
 
 	// ---- beside the time ------------------------------------------------------
 	Row {
@@ -34,6 +38,7 @@ Item {
 		x: 9
 		height: root.high
 		spacing: 6
+		Use { of: root.use.slice(0, Math.ceil(root.use.length / 2)) }
 		Cover { visible: root.going === "music"; anchors.verticalCenter: parent.verticalCenter; size: root.high - 12 }
 		IconButton {
 			visible: root.going === "film" || root.going === "timer"
@@ -59,6 +64,21 @@ Item {
 		Icon { visible: Battery.low; height: parent.height; name: "battery_alert"; size: 16; color: Look.bad }
 		Icon { visible: Vpn.state === "error"; height: parent.height; name: "gpp_bad"; size: 16; color: Look.bad }
 		Item { visible: Notices.unseen > 0; width: 6; height: parent.height; Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: Look.round === 0 ? 0 : 3; color: Look.accentText } }
+		Use { of: root.use.slice(Math.ceil(root.use.length / 2)) }
+	}
+	component Use: Tap {
+		id: some
+		property alias of: list.parts
+		visible: root.stays && of.length > 0
+		anchors.verticalCenter: parent?.verticalCenter
+		width: list.implicitWidth + 12
+		height: 24
+		round: 999
+		give: 1
+		activeFocusOnTab: false
+		tip: list.told
+		onTapped: Ui.show("Computer", "", root.island.modelData)
+		Percents { id: list; x: 6 }
 	}
 
 	// ---- the workspaces ---------------------------------------------------------
@@ -130,6 +150,25 @@ Item {
 		}
 		Label { anchors.centerIn: parent; opacity: root.counts && m.icon === "" ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Look.quick } } text: m.text; even: true; font { pixelSize: Look.small; weight: Font.DemiBold } color: m.ink }
 		Icon { anchors.centerIn: parent; opacity: root.counts && m.icon !== "" ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Look.quick } } name: m.icon; size: 15; color: Look.text2 }
+	}
+
+	// ---- the percentages under the week ----------------------------------------------
+	Tap {
+		id: busy
+		anchors.horizontalCenter: parent.horizontalCenter
+		y: week.y + week.height + 2
+		width: line.implicitWidth + 20
+		height: 26
+		round: 999
+		give: 1
+		opacity: root.more ? 1 : 0
+		visible: opacity > 0
+		enabled: root.more
+		activeFocusOnTab: false
+		Accessible.name: line.told
+		onTapped: Ui.show("Computer", "", root.island.modelData)
+		Behavior on opacity { NumberAnimation { duration: root.more ? Look.ease : Look.quick } }
+		Percents { id: line; x: 10; tall: 26; named: true; parts: Settings.island.load === "hover" ? root.use : [] }
 	}
 
 	// ---- the week -----------------------------------------------------------------

@@ -55,6 +55,7 @@ Item {
 		return a * (2 * c - 3 * q + 1) + t.m[n - 2] * (c - 2 * q + p) + b * (3 * q - 2 * c) + t.m[n - 1] * (c - q)
 	}
 
+	Rectangle { y: parent.height - 3; width: root.end; height: 1; color: Look.line }          // the floor, so it is a chart from the first moment on
 	Shape {
 		x: (1 - root.slid) * root.gap
 		width: root.width; height: root.height

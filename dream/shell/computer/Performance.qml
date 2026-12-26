@@ -9,6 +9,7 @@ FocusScope {
 	id: root
 	property string open: ""               // cpu, gpu, mem, net or disks
 	signal program(string key)             // go to this one in the list of programs
+	function picked(by, key) { Running.by = by; program(key) }
 	readonly property var n: Load.now
 	readonly property bool known: Load.has.disks !== undefined
 	readonly property var tiles: ["cpu", ...(known && !Load.graphics ? [] : ["gpu"]), "mem", ...(known && Load.ready && n.downAll === undefined ? [] : ["net"])]
@@ -37,14 +38,15 @@ FocusScope {
 		}
 		return out
 	}
-	onOpenChanged: take()
-	Component.onCompleted: take()
+	onOpenChanged: { take(); ask() }
+	Component.onCompleted: { take(); ask() }
+	Component.onDestruction: Running.ask(root, false)
+	function ask() { Running.ask(root, ["cpu", "gpu", "mem"].includes(open), open === "gpu") }
 	function take() { const c = cards[open] ?? (open === "disks" ? space : null); if (c && c.visible) c.forceActiveFocus() }
 	function flip(which) { open = open === which ? "" : which }
 	function back() { if (open === "") return false; const c = cards[open]; open = ""; (c ?? space).forceActiveFocus(); return true }
 	function degrees(v) { return v === undefined || v === null ? "" : Math.round(v) + " °C" }
 	function watts(v) { return v === undefined ? "" : Math.round(v) + " W" }
-	Binding { target: Running; property: "on"; value: root.open === "cpu" || root.open === "mem" }
 
 	component Place: Card {
 		required property string which
@@ -62,7 +64,9 @@ FocusScope {
 		name: "Processor"
 		says: Load.say(Load.part(root.n.cpu ?? 0))
 		points: Load.past.cpu ?? []
-		numbers: Big { of: Load.ready ? Load.part(root.n.cpu) : ["–", ""] }
+		// open, it is the sum of the list under it
+		readonly property real busy: open && Running.ready ? Running.whole.use : root.n.cpu ?? 0
+		numbers: Big { of: Load.ready ? Load.part(cpu.busy) : ["–", ""] }
 		facts: [
 			Figure { icon: "speed"; text: root.n.ghz === undefined ? "" : root.n.ghz.toFixed(1) + " GHz"; tip: "Speed of the busiest core" },
 			Figure { icon: "thermostat"; text: root.degrees(root.n.heat); tip: "Heat"; warn: root.n.heat >= 90 },
@@ -79,7 +83,7 @@ FocusScope {
 					Bar { required property int index; width: (cores.width - 4 * (root.n.cores.length - 1)) / root.n.cores.length; part: root.n.cores?.[index] ?? 0; Accessible.name: "Core " + (index + 1) }
 				}
 			}
-			Busiest { x: -8; width: parent.width + 16; by: "use"; show: p => Load.say(Load.fine(p.use)); onPicked: key => root.program(key) }
+			Busiest { x: -8; width: parent.width + 16; by: "use"; show: p => Load.say(Load.fine(p.use)); onPicked: key => root.picked("use", key) }
 		}
 	}
 	Place {
@@ -88,7 +92,8 @@ FocusScope {
 		name: "Graphics"
 		says: root.n.gpu === undefined ? "" : Load.say(Load.part(root.n.gpu))
 		points: Load.past.gpu ?? []
-		numbers: Big { of: root.n.gpu === undefined ? ["–", ""] : Load.part(root.n.gpu) }
+		readonly property real busy: open && Running.ready && Running.drawn ? Running.whole.gpu : root.n.gpu ?? 0
+		numbers: Big { of: root.n.gpu === undefined ? ["–", ""] : Load.part(gpu.busy) }
 		facts: [
 			Figure { icon: "speed"; text: root.n.gpuGhz === undefined ? "" : root.n.gpuGhz.toFixed(1) + " GHz"; tip: "Clock" },
 			Figure { icon: "thermostat"; text: root.degrees(root.n.cardHeat); tip: "Heat"; warn: root.n.cardHeat >= 84 },
@@ -101,9 +106,10 @@ FocusScope {
 				width: parent.width
 				height: 24
 				Label { height: parent.height; text: "Its own memory" }
-				Label { anchors.right: parent.right; height: parent.height; even: true; color: Look.text2; text: root.n.cardMemAll ? Load.say(Load.room(root.n.cardMem ?? 0)) + " of " + Load.say(Load.room(root.n.cardMemAll)) : "" }
+				Label { anchors.right: parent.right; height: parent.height; even: true; color: Look.text2; text: root.n.cardMemAll ? (Load.percent ? Load.say(Load.part((root.n.cardMem ?? 0) / root.n.cardMemAll)) + ", " : "") + Load.outOf(root.n.cardMem ?? 0, root.n.cardMemAll) : "" }
 			}
 			Bar { visible: root.n.cardMemAll > 0; width: parent.width; part: root.n.cardMemAll ? (root.n.cardMem ?? 0) / root.n.cardMemAll : 0 }
+			Busiest { visible: Running.drawn; x: -8; width: parent.width + 16; by: "gpu"; show: p => Load.say(Load.fine(p.gpu)); onPicked: key => root.picked("gpu", key) }
 			Label { width: parent.width; height: 24; text: root.n.cardName ?? (Load.has.card ? Load.has.card + " graphics, part of the processor" : ""); visible: text !== ""; color: Look.text2; font.pixelSize: Look.small }
 		}
 	}
@@ -111,9 +117,10 @@ FocusScope {
 		id: mem
 		which: "mem"
 		name: "Memory"
-		says: root.n.mem ? Load.say(Load.room(root.n.mem)) : ""
+		readonly property real part: root.n.mem ? root.n.mem / root.n.memAll : 0
+		says: root.n.mem ? Load.say(Load.part(part)) + ", " + Load.outOf(root.n.mem, root.n.memAll) : ""
 		points: Load.past.mem ?? []
-		numbers: Big { of: root.n.mem ? Load.room(root.n.mem) : ["–", ""]; more: root.n.mem ? "of " + Math.round(root.n.memAll / 1048576) : "" }
+		numbers: Big { of: !root.n.mem ? ["–", ""] : Load.percent ? Load.part(mem.part) : Load.room(root.n.mem); more: !root.n.mem || mem.small && Load.percent ? "" : Load.percent ? Load.outOf(root.n.mem, root.n.memAll) : "of " + Math.round(root.n.memAll / 1048576) }
 		facts: Figure { icon: "warning"; text: root.n.mem / root.n.memAll > 0.92 ? "Almost full" : ""; warn: true }
 		more: Column {
 			spacing: 12
@@ -134,7 +141,7 @@ FocusScope {
 				Part { dot: Look.track; text: "Free"; value: Math.max(0, (root.n.memAll ?? 0) - (root.n.mem ?? 0) - (root.n.memKept ?? 0)) }
 				Part { visible: root.n.swap > 1024; dot: "transparent"; text: "Put aside"; value: root.n.swap ?? 0; tip: "Not used for a while, so it was moved out of the way (swap)" }
 			}
-			Busiest { x: -8; width: parent.width + 16; by: "ram"; whole: true; show: p => Load.say(Load.room(p.ram)); onPicked: key => root.program(key) }
+			Busiest { x: -8; width: parent.width + 16; by: "ram"; show: p => Load.say(Load.much(p.ram, root.n.memAll)); onPicked: key => root.picked("ram", key) }
 		}
 	}
 	Place {
@@ -164,7 +171,7 @@ FocusScope {
 		width: said.implicitWidth + 16
 		height: 24
 		Rectangle { visible: part.dot.a > 0; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: Look.round === 0 ? 0 : 4; color: part.dot }
-		Label { id: said; x: part.dot.a > 0 ? 14 : 0; height: parent.height; even: true; color: Look.text2; text: part.text + " " + Load.say(Load.room(part.value)) }
+		Label { id: said; x: part.dot.a > 0 ? 14 : 0; height: parent.height; even: true; color: Look.text2; text: part.text + " " + Load.say(Load.percent && root.n.memAll ? Load.part(part.value / root.n.memAll) : Load.room(part.value)) }
 		HoverHandler { onHoveredChanged: if (part.tip) { if (hovered) Ui.askTip(part); else Ui.dropTip(part) } }
 		Component.onDestruction: Ui.dropTip(part)
 	}
@@ -172,7 +179,7 @@ FocusScope {
 	// ---- the quiet line, and the disks that unfold under it ------------------------------
 	readonly property real heat: Math.max(n.heat ?? 0, n.cardHeat ?? 0)
 	readonly property bool hot: n.heat >= 90 || n.cardHeat >= 84
-	readonly property var drives: (n.disks ?? []).map((d, i) => ({ name: Load.has.disks?.[i] ?? "", read: d[0], write: d[1], free: d[2], all: d[3], heat: d[4] })).filter(d => d.all > 0)
+	readonly property var drives: Load.drives
 	readonly property var full: drives.find(d => d.free / d.all < 0.07) ?? null          // one that is almost full is said, whatever the others have
 	Item {
 		id: foot
@@ -196,7 +203,7 @@ FocusScope {
 			Accessible.name: room.text
 			onTapped: root.flip("disks")
 			Icon { x: 10; height: parent.height; name: root.full ? "warning" : "hard_drive"; size: 16; color: root.full ? Look.warn : Look.text2 }
-			Label { id: room; x: 30; height: parent.height; even: true; color: root.full ? Look.warn : Look.text2; text: root.full ? root.full.name + " is almost full" : Load.say(Load.room(root.drives.reduce((s, d) => s + d.free, 0) / 1024)) + " free" }
+			Label { id: room; x: 30; height: parent.height; even: true; color: root.full ? Look.warn : Look.text2; text: root.full ? root.full.name + " is almost full" : Load.percent ? "Disks " + Load.say(Load.part(1 - root.drives.reduce((s, d) => s + d.free, 0) / root.drives.reduce((s, d) => s + d.all, 0))) + " full" : Load.say(Load.room(root.drives.reduce((s, d) => s + d.free, 0) / 1024)) + " free" }
 			Icon { anchors { right: parent.right; rightMargin: 4 } height: parent.height; name: "keyboard_arrow_down"; size: 16; color: Look.text2; rotation: root.open === "disks" ? 180 : 0; Behavior on rotation { NumberAnimation { duration: Look.ease; easing.type: Easing.OutCubic } } }
 		}
 	}
@@ -233,7 +240,7 @@ FocusScope {
 						Figure { icon: "arrow_upward"; tip: "Reading now"; text: disk.d.read > 50000 ? Load.say(Load.bytes(disk.d.read)) : "" }
 						Figure { icon: "arrow_downward"; tip: "Writing now"; text: disk.d.write > 50000 ? Load.say(Load.bytes(disk.d.write)) : "" }
 						Figure { icon: "thermostat"; tip: "Heat"; warn: disk.d.heat >= 70; text: root.degrees(disk.d.heat) }
-						Label { height: 24; even: true; color: disk.tight ? Look.warn : Look.text2; text: Load.say(Load.room(disk.d.free / 1024)) + " free of " + Load.say(Load.room(disk.d.all / 1024)) }
+						Label { height: 24; even: true; color: disk.tight ? Look.warn : Look.text2; text: Load.percent ? Load.say(Load.part(1 - disk.d.free / disk.d.all)) + ", " + Load.outOf((disk.d.all - disk.d.free) / 1024, disk.d.all / 1024) : Load.say(Load.room(disk.d.free / 1024)) + " free of " + Load.say(Load.room(disk.d.all / 1024)) }
 					}
 					Bar { y: 38; width: parent.width; part: 1 - disk.d.free / disk.d.all; fill: disk.tight ? Look.warn : Look.accent }
 				}

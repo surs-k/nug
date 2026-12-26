@@ -15,7 +15,7 @@ Item {
 	readonly property bool here: row.when?.() ?? true
 	readonly property bool changed: row.path ? Settings.changed(row.path) : row.changed?.() ?? false
 	readonly property var value: row.path ? Settings.get(row.path) ?? row.now?.() : row.value?.()
-	readonly property var kind: row.flip ? flip : row.pick ? pick : row.slide ? slide : row.choose ? choose : row.press ? press : null
+	readonly property var kind: row.flip ? flip : row.pick ? pick : row.some ? some : row.slide ? slide : row.choose ? choose : row.press ? press : null
 
 	function set(v) { if (row.set) row.set(v); else Settings.set(row.path, v) }
 	function reset() { if (row.reset) row.reset(); else Settings.reset(row.path) }
@@ -23,6 +23,7 @@ Item {
 		if (v === null || v === undefined) v = row.now?.()
 		if (row.flip) return v ? "On" : "Off"
 		if (row.pick) return row.pick.find(p => p[0] === v)?.[1] ?? ""
+		if (row.some) return row.some.filter(p => v.includes(p[0])).map(p => p[1]).join(", ")
 		if (row.slide) return row.say(row.out ? row.out(v) : row.back ? row.back(v) : v)
 		if (row.choose) return row.choose().find(o => o.value === v)?.text ?? ""
 		return ""
@@ -105,6 +106,29 @@ Item {
 
 	Component { id: flip; Switch { on: root.value === true; onFlipped: to => root.set(to); Accessible.name: root.row.name } }
 	Component { id: pick; Segmented { options: root.row.pick.map(p => ({ value: p[0], text: p[1] })); value: root.value; onPicked: v => root.set(v) } }
+	// several of a few; one always stays
+	Component {
+		id: some
+		Row {
+			spacing: 6
+			Repeater {
+				model: root.row.some
+				Tap {
+					id: one
+					required property var modelData
+					on: (root.value ?? []).includes(modelData[0])
+					width: word.implicitWidth + 24
+					height: 32
+					rest: Look.hover
+					Accessible.role: Accessible.CheckBox
+					Accessible.name: modelData[1]
+					Accessible.checked: on
+					onTapped: { const next = root.row.some.map(p => p[0]).filter(v => v === modelData[0] ? !on : root.value.includes(v)); if (next.length) root.set(next) }
+					Label { id: word; anchors.centerIn: parent; text: one.modelData[1]; font.weight: Font.Medium; color: one.on ? Look.accentInk : Look.text }
+				}
+			}
+		}
+	}
 	Component {
 		id: slide
 		Row {
