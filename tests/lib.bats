@@ -690,11 +690,11 @@ watcher() {
 	local s f list bad=""
 	list="$(sed -n '/^while IFS= read -r f; do/,/^	esac/p' "$BATS_TEST_DIRNAME/../scripts/10-base.sh" | sed -n '/case "\$f" in/,/esac/p')"
 	[ -n "$list" ]
-	# shellcheck disable=SC2030,SC2031,SC2043  # the list may say continue, which needs a loop
+	# shellcheck disable=SC2030,SC2031  # the list changes f in a shell of its own
 	while read -r f; do
 		grep -hE "(install|tee|cp|sed) .*(REPO/scripts|SCRIPTS)/$f" "$BATS_TEST_DIRNAME"/../scripts/[1-9]*.sh | grep -q . || continue
-		s="$(f="scripts/$f"; SHARED=0 DREAM=0 st=""; for _ in 1; do eval "$list"; done; echo "$SHARED$DREAM$st")"
-		[[ "$s" != 00 ]] || bad+="$f "
+		s="$(f="scripts/$f"; SHARED=0 CHANGED=""; eval "$list"; echo "$SHARED$CHANGED")"
+		[[ "$s" != 0 ]] || bad+="$f "
 	done < <(grep -hoE '(\$REPO/scripts|\$SCRIPTS)/[a-z-]+\.sh' "$BATS_TEST_DIRNAME"/../scripts/[1-9]*.sh | sed 's|.*/||' | sort -u)
 	echo "no stage named for: $bad"
 	[ -z "$bad" ]

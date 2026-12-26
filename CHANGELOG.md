@@ -9,6 +9,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- `rebuild --only` takes several stages at once, and `rebuild-update` names everything that changed as one command, without the stages this machine left out.
 - Starting the PC from away: `pc` on the laptop, also in the launcher as PC at home. The Pi wakes the PC; a PC that started from off asks its disk's question on the laptop, and you type your PIN there; then the PC locks and its screen comes to the laptop, while its own screens stay dark and its own keyboards are off. `pc shell` is a terminal there, also when Tailscale on the PC is what broke; `pc sleep`, `pc restart` and `pc off` do what they say. Off until you ask for it: `rebuild --only 36-away`, on the laptop first, then on the PC with the laptop's key on a stick. Proven between two test VMs on 25 December 2026 with Secure Boot, the seal and a virtual chip: from asleep, from off, after a restart, wrong PINs, and a chip that locked itself (the spare passphrase opens it from away too). Not yet on the PC's own board and NVIDIA card, nor with a real Pi.
 - `pc setup` on the laptop learns the PC and the Pi, and pairs Moonlight with the PC by itself: no page of Sunshine's to open, no digits to carry over, no password for it. Proven with the real Moonlight and Sunshine between two test VMs.
 - `remote forget`, for a lost laptop: takes every laptop's key out of the PC, its start files, Sunshine and the Pi.

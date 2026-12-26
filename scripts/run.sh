@@ -17,12 +17,14 @@ source "$(dirname "$(readlink -f "$0")")/00-lib.sh"
 
 MODE=resume
 TARGET=""
+ONLY=()              # the stages --only was given, one or more
 UNTIL=""
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--from)  MODE=from;  TARGET="${2:-}"; shift 2 ;;
-		--only)  MODE=only;  TARGET="${2:-}"; shift 2 ;;
+		--only)  MODE=only;  shift
+			while [[ $# -gt 0 && "$1" != -* ]]; do ONLY+=("$1"); shift; done ;;
 		--until) UNTIL="${2:-}"; shift 2 ;;
 		--retry) MODE=retry; shift ;;
 		--all)   MODE=all;   shift ;;
@@ -34,7 +36,7 @@ while [[ $# -gt 0 ]]; do
 
   rebuild                    carry on from the first unfinished stage
   rebuild --from 50-bkp-net  start there and run everything after it
-  rebuild --only 30-security just that one stage
+  rebuild --only 30-security just that one stage, or a few, one after the other
   rebuild --until 20-desktop carry on, but stop after that stage
   rebuild --retry            re-run every stage that reported a problem
   rebuild --all              start over from the beginning
@@ -176,7 +178,8 @@ reboot_due() { [[ -f "$REBOOT_DUE" ]] && cmp -s "$REBOOT_DUE" "$BOOT_NOW"; }
 
 	# Ai - true while 25-shell is still going to run right after 20-desktop
 shell_next() {
-	! stage_is_done 25-shell && [[ "$MODE" != only && "$UNTIL" != 20-desktop ]]
+	! stage_is_done 25-shell && [[ "$UNTIL" != 20-desktop ]] || return 1
+	[[ "$MODE" != only ]] || only 25-shell
 }
 
 
@@ -199,6 +202,16 @@ valid_stage() {
 	return 1
 }
 
+	# Ai - a typing slip here is no fault of the install either
+slip() { printf '%s\n' "$1" >&2; STOP_RECORDED=1; exit 1; }
+
+	# Ai - whether --only named this stage
+only() {
+	local one
+	for one in "${ONLY[@]}"; do [[ "$one" == "$1" ]] && return 0; done
+	return 1
+}
+
 case "$MODE" in
 
 	all)
@@ -206,7 +219,7 @@ case "$MODE" in
 		note "starting over, every stage will run" ;;
 
 	from)
-		valid_stage "$TARGET" || { printf 'Not a stage: %s\n' "$TARGET" >&2; exit 1; }
+		valid_stage "$TARGET" || slip "Not a stage: $TARGET"
 		HIT=0
 		for st in "${STAGES[@]}"; do
 			[[ "$st" == "$TARGET" ]] && HIT=1
@@ -215,12 +228,17 @@ case "$MODE" in
 		note "starting at $TARGET and running everything after it" ;;
 
 	only)
-		valid_stage "$TARGET" || { printf 'Not a stage: %s\n' "$TARGET" >&2; exit 1; }
+			# Ai - every name is looked at before anything is unmarked, so a slip
+			#      in the last one changes nothing
+		(( ${#ONLY[@]} )) || slip "Which stage? Their names:  rebuild --list"
+		for st in "${ONLY[@]}"; do
+			valid_stage "$st" || slip "Not a stage: $st"
+		done
 			# Ai - the other stages keep their marks as they are; the run
 			#      loop passes over them, so one that never ran still shows as
 			#      pending and the next plain rebuild does it
-		clear_marker "$TARGET"
-		note "running only $TARGET" ;;
+		for st in "${ONLY[@]}"; do clear_marker "$st"; done
+		note "running only ${ONLY[*]}" ;;
 
 	retry)
 			# Ai - notes are not problems, so they never make a stage run again
@@ -239,7 +257,7 @@ esac
 	# Ai - --until stops the run after that stage, the ones after it wait for
 	#      a later run; the VM test uses it to prove one step without the rest
 if [[ -n "$UNTIL" ]]; then
-	valid_stage "$UNTIL" || { printf 'Not a stage: %s\n' "$UNTIL" >&2; exit 1; }
+	valid_stage "$UNTIL" || slip "Not a stage: $UNTIL"
 	note "stopping after $UNTIL"
 fi
 
@@ -257,7 +275,7 @@ section "Answers"
 	#      ones from stages already done stay on the list
 ABOUT_TO_RUN=()
 for st in "${STAGES[@]}"; do
-	[[ "$MODE" == only && "$st" != "$TARGET" ]] && continue
+	[[ "$MODE" == only ]] && ! only "$st" && continue
 	if ! stage_is_done "$st"; then ABOUT_TO_RUN+=("$st"); fi
 	[[ -n "$UNTIL" && "$st" == "$UNTIL" ]] && break
 done
@@ -405,7 +423,7 @@ TAILNET_DEFAULT=n
 	# Ai - turned down at install and asked for by name now: ask again, or the
 	#      stage would only repeat that it is off
 	#      a VM installed hands-off asks nothing, so it says how instead
-if [[ "$MODE" == only && "$TARGET" == 35-tailnet && "${WANT_TAILSCALE:-}" == no ]]; then
+if [[ "$MODE" == only ]] && only 35-tailnet && [[ "${WANT_TAILSCALE:-}" == no ]]; then
 	if auto; then
 		note "Tailscale was turned down at install. To have it:  sed -i 's/^WANT_TAILSCALE=.*/WANT_TAILSCALE=yes/' ~/.install-config  then this again"
 	else
@@ -416,7 +434,7 @@ fi
 
 	# Ai - starting the PC from away changes the start file, so no question at
 	#      install offers it; asking for it by name is the answer
-if [[ "$MODE" == only && "$TARGET" == 36-away && "${WANT_AWAY:-no}" != yes ]]; then
+if [[ "$MODE" == only ]] && only 36-away && [[ "${WANT_AWAY:-no}" != yes ]]; then
 	WANT_AWAY=yes
 	save_cfg WANT_AWAY yes
 fi
@@ -638,7 +656,7 @@ for s in "${STAGES[@]}"; do
 	fi
 	PREV=$s
 
-	[[ "$MODE" == only && "$s" != "$TARGET" ]] && continue
+	[[ "$MODE" == only ]] && ! only "$s" && continue
 
 	if stage_is_done "$s"; then
 		printf '  %s[ok]%s   %s already done\n' "$C_OK" "$C_OFF" "$s"

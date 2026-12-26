@@ -296,46 +296,53 @@ printf '\nUpdated to %s\n' "$(git rev-parse --short HEAD)"
 	# Ai - a stage that is done is not run again by plain rebuild, so the ones
 	#      that changed are named; a helper or a settings file belongs to the
 	#      stage that puts it on the machine
-STAGES="$(sed -n '/^STAGES=(/,/^)/p' scripts/run.sh)"
+	#      what this machine left out does nothing when it runs, so it is not
+	#      named; asking for 36-away by name would even turn it on (run.sh)
+has() { grep -qsx -- "$1" ~/.install-config; }
+unused() {
+	case "$1" in
+		25-shell)       [[ ! -f /usr/share/wayland-sessions/dream.desktop ]] ;;
+		35-tailnet)     has WANT_TAILSCALE=no ;;
+		36-away)        ! has WANT_AWAY=yes ;;
+		40-virt)        has MACHINE=laptop ;;
+		70-docker)      has WANT_DOCKER=no ;;
+		80-remote)      has WANT_SUNSHINE=no ;;
+		85-connections) has WANT_WATCH=no ;;
+		*)              return 1 ;;
+	esac
+}
+
 SHARED=0
-RERUN=""
-DREAM=0
+CHANGED=" "
 while IFS= read -r f; do
 	case "$f" in
-		dream/*|scripts/25-shell.sh)                  DREAM=1; continue ;;
-		scripts/00-lib.sh)                            SHARED=1; continue ;;
-		scripts/limine-header-fix.sh|scripts/seal.sh) st=10-base ;;
-		configs/versions.conf)                        DREAM=1; st="40-virt 70-docker" ;;
-		scripts/throwaway.sh)                         st=40-virt ;;
-		scripts/chip-check.sh)                        st=30-security ;;
-		scripts/rewind-check.sh|scripts/rewind-rules.sh) st=50-bkp-net ;;
-		scripts/backup*.sh|scripts/outside.sh)        st=50-bkp-net ;;
+		dream/*)                                      CHANGED+="25-shell " ;;
+		scripts/00-lib.sh)                            SHARED=1 ;;
+		scripts/limine-header-fix.sh|scripts/seal.sh) CHANGED+="10-base " ;;
+		configs/versions.conf)                        CHANGED+="25-shell 40-virt 70-docker " ;;
+		scripts/throwaway.sh)                         CHANGED+="40-virt " ;;
+		scripts/chip-check.sh)                        CHANGED+="30-security " ;;
+		scripts/rewind-check.sh|scripts/rewind-rules.sh) CHANGED+="50-bkp-net " ;;
+		scripts/backup*.sh|scripts/outside.sh)        CHANGED+="50-bkp-net " ;;
 			# Ai - given once, a later one never reaches the machine
-		configs/zshrc)                                continue ;;
-		configs/*)                                    st=60-uprefs ;;
-		scripts/stack.sh|scripts/comfyui*.sh|stacks/*)                    st=70-docker ;;
-		scripts/remote.sh)                            st=80-remote ;;
-		scripts/pc.sh)                                st=36-away ;;
-		scripts/[1-9][0-9]-*.sh)                      st="${f#scripts/}"; st="${st%.sh}" ;;
-		*) continue ;;
+		configs/zshrc)                                ;;
+		configs/*)                                    CHANGED+="60-uprefs " ;;
+		scripts/stack.sh|scripts/comfyui*.sh|stacks/*) CHANGED+="70-docker " ;;
+		scripts/remote.sh)                            CHANGED+="80-remote " ;;
+		scripts/pc.sh)                                CHANGED+="36-away " ;;
+		scripts/[1-9][0-9]-*.sh)                      f="${f#scripts/}"; CHANGED+="${f%.sh} " ;;
 	esac
-	for one in $st; do
-			# Ai - asking for this one by name turns it on (run.sh), so only a
-			#      machine that has it is told to
-		[[ "$one" == 36-away ]] && ! grep -qsx 'WANT_AWAY=yes' ~/.install-config && continue
-		grep -qw -- "$one" <<< "$STAGES" && RERUN+="$one"$'\n'
-	done
 done <<< "$(git diff --name-only "$WAS" HEAD)"
 
-	# Ai - your own desktop is brought up to date by its own stage
-if (( DREAM )) && [[ -f /usr/share/wayland-sessions/dream.desktop ]]; then
-	printf 'Dream, your own desktop, changed. Bring it up to date with:\n\n  rebuild --only 25-shell\n\n'
-fi
+	# Ai - in the order they run, as one command
+RERUN=""
+while read -r st; do
+	[[ -n "$st" && "$CHANGED" == *" $st "* ]] || continue
+	unused "$st" || RERUN+=" $st"
+done <<< "$(sed -n '/^STAGES=(/,/^)/p' scripts/run.sh | grep -oE '[1-9][0-9]-[a-z-]+')"
 
 if [[ -n "$RERUN" ]]; then
-	printf 'These stages changed, run each again:\n\n'
-	sort -u <<< "$RERUN" | sed -n 's/^./  rebuild --only &/p'
-	printf '\n'
+	printf 'What changed gets onto this machine with:\n\n  rebuild --only%s\n\n' "$RERUN"
 elif (( SHARED )); then
 	printf 'Only the part all stages share changed, it counts from the next stage you run.\n\n'
 else

@@ -204,7 +204,10 @@ wake_here() {   # the word asked for, then: on, pin or gone
 	    def serve():
 	        while True:
 	            c, _ = s.accept()
-	            c.sendall(word); c.shutdown(socket.SHUT_WR); c.recv(10); c.close()
+	            # wake may hang up first; an error here while Python ends would end it badly
+	            try: c.sendall(word); c.shutdown(socket.SHUT_WR); c.recv(10)
+	            except OSError: pass
+	            c.close()
 	    threading.Thread(target=serve, daemon=True).start()
 	    return s.getsockname()[1]
 	shut = socket.create_server(("localhost", 0)); gone = shut.getsockname()[1]; shut.close()

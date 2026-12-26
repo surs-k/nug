@@ -455,7 +455,7 @@ a_door() {
 	sed -e "s|^DOOR=.*|DOOR=$T/door|; s|^KERNELS=.*|KERNELS=$T/modules|; s|^NOTE_DIR=.*|NOTE_DIR=$T/note|; s|^PACMAN_LOCK=.*|PACMAN_LOCK=$T/lck|; s|^GOOD=.*|GOOD=$T/good|" \
 		"$S/chip-check.sh" > "$T/chip-check"
 	stand_in systemd-creds 'case "$1" in
-	encrypt) [[ ! -e "$T/dead" ]] && echo locked ;;
+	encrypt) cat > /dev/null; [[ ! -e "$T/dead" ]] && echo locked ;;
 	decrypt) read -r chip what < "${@: -2:1}"; [[ "$chip" == "$(cat "$T/chip")" ]] && echo "$what" ;; esac'
 	stand_in mkinitcpio 'echo made >> "$T/made"; [[ ! -e "$T/full" ]] || exit 1
 	mkdir -p "$T/door/sealed"; echo "$(cat "$T/chip") SECRET" > "$T/door/sealed/7.0"'
