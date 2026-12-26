@@ -105,15 +105,27 @@ table inet rebuild_tailnet {
 EOF
 	run "check the tailnet rules" $SUDO nft -c -f "$TS_NFT"
 
+		# Ai - Mullvad's service counts as started before it has made its list of
+		#      exceptions, and mullvad-exclude says nothing when there is no list
+		#      yet: Tailscale then ran inside the block and stayed off the air, at
+		#      4 of 5 starts of the real PC on 26 December 2026
+		#      so it waits for the list, up to a minute, then looks that it is on
+		#      it, and tries again for as long as it takes
+		#      two places, because Mullvad moves from the old kind of group to the
+		#      new one; source: mullvad-exclude/src/main.rs, 2026.6
 	$SUDO tee "$TS_DROP" > /dev/null << EOF
 [Unit]
 After=mullvad-daemon.service
 Wants=mullvad-daemon.service
+StartLimitIntervalSec=0
 
 [Service]
+RestartSec=5
 ExecStartPre=/usr/bin/nft -f $TS_NFT
+ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until ls -d /sys/fs/cgroup/net_cls/mullvad-exclusions /sys/fs/cgroup/mullvad-exclusions 2> /dev/null | grep -q .; do sleep 0.2; done'
 ExecStart=
 ExecStart=$(command -v mullvad-exclude) ${TS_EXEC}
+ExecStartPost=/bin/sh -c 'grep -q mullvad-exclusions /proc/\$MAINPID/cgroup'
 EOF
 
 	run "reload systemd" $SUDO systemctl daemon-reload
@@ -239,9 +251,11 @@ check "tailnet up"         tailnet_up
 check "gufw decides on the tailnet" says '"NetfilterMode": 1' $SUDO tailscale debug prefs
 if command -v mullvad-exclude > /dev/null; then
 	check "tailnet passes the VPN" $SUDO nft list table inet rebuild_tailnet
+		# Ai - the running program is asked, not its settings: they were right
+		#      at every start where it was caught in the block
+	check "tailscale is on Mullvad's list" sh -c 'grep -q mullvad-exclusions "/proc/$(systemctl show tailscaled -p MainPID --value)/cgroup"'
 fi
 
-warn  "tailscale excluded" sh -c 'systemctl show tailscaled -p ExecStart | grep -q mullvad-exclude'
 warn  "dns still working"  resolves_now
 
 verify_done

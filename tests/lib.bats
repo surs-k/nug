@@ -748,3 +748,27 @@ watcher() {
 	echo "$output"
 	[ "$status" -eq 1 ]
 }
+
+
+
+#    Tailscale beside Mullvad
+
+	# Ai - 26 December 2026: at 4 of 5 starts of the real PC Tailscale was up
+	#      before Mullvad's list of exceptions, and stayed caught in its block
+@test "Tailscale waits for Mullvad's list, and looks that it is on it" {
+	mkdir -p etc/systemd/system lib/system
+	printf '[Service]\nExecStart=/usr/sbin/tailscaled --port=${PORT}\n' > lib/system/tailscaled.service
+	printf '#!/bin/sh\n' > bin/mullvad-exclude
+	chmod +x bin/mullvad-exclude
+	sed -n '/^## Exclude/,/^## Daemon/p' "$BATS_TEST_DIRNAME/../scripts/35-tailnet.sh" \
+		| sed "s|/etc/|$PWD/etc/|g; s|/usr/lib/systemd/|$PWD/lib/|" > part.sh
+	run bash -c 'SUDO=; run() { :; }; flag() { echo "$*"; }; source ./part.sh'
+	[ "$status" -eq 0 ]
+	local f=etc/systemd/system/tailscaled.service.d/mullvad-exclude.conf wait start
+	wait="$(grep -n '^ExecStartPre=.*mullvad-exclusions' "$f" | cut -d: -f1)"
+	start="$(grep -n '^ExecStart=.*mullvad-exclude /usr/sbin/tailscaled --port=${PORT}$' "$f" | cut -d: -f1)"
+	(( wait > 0 && start > wait ))
+		# systemd puts the number in, so the name has to stand there as it is
+	grep -qF '/proc/$MAINPID/cgroup' "$f"
+	grep -qx 'StartLimitIntervalSec=0' "$f"
+}

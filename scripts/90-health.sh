@@ -123,8 +123,11 @@ elif ! command -v tailscale > /dev/null; then
 	fail "Tailscale" "the command is gone, the package was removed"
 else
 	S="$(capture tailscale status)"
-	if has "$S" "Logged out" || has "$S" "stopped" || [[ -z "${S//[[:space:]]/}" ]]; then
-		fail "Tailscale" "down, your devices cannot reach each other"
+		# Ai - caught in Mullvad's block it says "unexpected state: NoState" or
+		#      "logged out", and that it can't reach its server
+	if has "$S" "Logged out" || has "$S" "logged out" || has "$S" "stopped" || has "$S" "unexpected state" \
+		|| has "$S" "Unable to connect to the Tailscale" || [[ -z "${S//[[:space:]]/}" ]]; then
+		fail "Tailscale" "down, your devices cannot reach each other; to try: sudo systemctl restart tailscaled"
 	else
 		pass "Tailscale"
 	fi

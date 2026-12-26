@@ -125,6 +125,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- Tailscale came up after a restart only now and then: it started a moment before Mullvad had made its list of exceptions, and Mullvad then lets a program run without one and says nothing. It waits for the list now, looks that it is on it, and tries again until it is; `rebuild verify` and the health check notice when it isn't.
 - Dream says when a card is put into a reader that is built in; it stayed silent, since Linux does not call such a card removable. A Raspberry Pi's card opens at the part you set up.
 - A stick, card or drive with parts on it, as nearly all have, counted as empty in Dream's notice, without its name and without Open and Eject. Only one formatted as a whole was read. The laptop's own SSD, being on USB, stood in the list as well; now it does not.
 - `remote forget` finds the Pi also when its card was written again and Tailscale calls it pi-1.

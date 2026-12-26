@@ -652,6 +652,17 @@ fi
 
 if systemctl is-active --quiet tailscaled 2>/dev/null; then
 	line info "Tailscale is running" "your devices reach each other through Tailscale's network; chosen at install" "tailscale status"
+		# Ai - see 35-tailnet, Exclude: running is not enough, Mullvad has to
+		#      let it past
+	if have mullvad-exclude; then
+		if grep -qs mullvad-exclusions "/proc/$(systemctl show tailscaled -p MainPID --value 2>/dev/null)/cgroup"; then
+			line ok "Mullvad lets Tailscale past" "" "tailscale status"
+		else
+			line bad "Mullvad holds Tailscale back" \
+				"it started before Mullvad's list of exceptions was there, so your devices can't reach this one" \
+				"rebuild --only 35-tailnet"
+		fi
+	fi
 	if (( ROOT_OK )); then
 		if grep -q '"NetfilterMode": 1' <<< "$(root timeout 8 tailscale debug prefs 2>/dev/null)"; then
 			line ok "Gufw decides what your tailnet reaches here" "" "sudo tailscale debug prefs | grep Netfilter"
