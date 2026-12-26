@@ -159,17 +159,17 @@ const stops = [
 		['PC', 'Restart it and press Del again and again, until this screen comes. F7 shows all settings.']],
 		extra: `<div class="bios"><h3>Advanced, APM Configuration</h3><div>ErP Ready<b>Disabled</b></div><div>Restore AC Power Loss<b>Power On</b></div><div>Power On By PCI-E<b>Enabled</b></div><h3>Boot, Boot Configuration</h3><div>Fast Boot<b>Disabled</b></div><div>Wait For ‘F1’ If Error<b>Disabled</b></div></div><p style="padding-bottom:14px">One of them is not there? Leave it, and tell Claude which.</p>`,
 		until: 'you saved with F10 and the PC started as always.' },
-	{ id: 'pi', l: 'b', name: 'The Pi moves in', sub: 'Its card is written anew, in the laptop', do: [
-		['Laptop', 'The PC is on. It says that no Pi is there yet: right for now.', 'pc setup'],
-		['Laptop', 'The card out of the Pi, into the laptop. Everything on it goes. Then follow Card in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
-		['PC', 'The card back in the Pi, power on. Then follow Pi in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
-		['Web', 'On Tailscale’s Machines page: the menu beside pi, Disable key expiry.']],
-		until: 'pi stands on that page.' },
-	{ id: 'first', l: 'b', name: 'First time, at home', sub: 'The laptop meets the PC and the Pi', do: [
-		['Laptop', 'The PC is on. Choose it from the list, press Enter for your name. The rest happens by itself, also with Moonlight.', 'pc setup'],
-		['Laptop', '', 'pc'],
+	{ id: 'first', l: 'b', name: 'First time, at home', sub: 'The laptop uses the PC', do: [
+		['Laptop', 'The PC is on. Choose it from the list, then type your name on the PC. The rest happens by itself, also with Moonlight.', 'pc setup'],
+		['Laptop', 'Its lock screen opens: type your PIN.', 'pc'],
 		['Laptop', 'Start a game for a minute. The picture from your NVIDIA card is what no test PC could show.']],
 		until: 'your PC’s screen is on the laptop. Ctrl Alt Shift Q leaves it.' },
+	{ id: 'pi', l: 'b', name: 'The Pi moves in', sub: 'Its card is written anew, in the laptop', do: [
+		['Laptop', 'The PC is on. The card out of the Pi, into the laptop. Everything on it goes. Then follow Card in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
+		['PC', 'The card back in the Pi, power on. Then follow Pi in the guide.', 'xdg-open ~/rebuild/pi/README.md'],
+		['Web', 'On Tailscale’s Machines page: the menu beside pi, Disable key expiry.'],
+		['Laptop', 'Once more, so that it gets to know the Pi.', 'pc setup']],
+		until: 'the laptop says that the Pi reaches the PC.' },
 	{ id: 'tests', l: 'b', name: 'Three tests', sub: 'Still at home, so you can help it', do: [
 		['One', 'The PC sleeps. Type pc on the laptop.'],
 		['Two', 'Shut the PC down, wait a minute. Type pc.'],
