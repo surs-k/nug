@@ -13,11 +13,12 @@ the desktop the installer in this repo brings, and the only one.
 
 | Key | |
 |---|---|
-| `Super` tapped | find and start anything |
+| `Super A` | find and start anything |
 | `Super /` | every key, also in Settings, Keys |
 | rest on the time | the week, and your workspaces |
 | click the time | sound, network, VPN, what is playing, what is waiting |
 | right click on the time | Settings |
+| three fingers down, up, sideways | Home, the launcher, the next workspace |
 
 ## Make it yours
 

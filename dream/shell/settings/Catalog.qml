@@ -109,17 +109,23 @@ Singleton {
 			...(Bright.cables.length < 2 ? [] : Bright.cables.map(c => ({ name: Monitors.find(c.name)?.label ?? c.name, path: "light.beside." + c.name, now: () => 0, set: v => { Settings.set("light.beside." + c.name, v); if (!Bright.ours) Bright.set(Bright.level) }, about: "Beside the others", slide: [-0.3, 0.3, 0.05], mark: 0, say: v => Math.abs(v) < 0.01 ? "The same" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 100), words: "brightness monitor balance" })))
 		] }, { name: "Folded over", when: () => Fold.there, rows: [
 			{ name: "The picture turns with the laptop", path: "fold.turns", flip: true, about: "Touch and the pen turn along", words: "rotate rotation upside down tablet tent flip fold screen" }
+		] }, { name: "Games and films", rows: [
+			{ name: "The screen waits for them", path: "windows.sync", flip: true, about: "In full screen, each picture is shown when it is ready: less stutter. For screens with FreeSync or G-Sync; if yours flickers, leave it off", words: "adaptive sync vrr freesync gsync variable refresh rate tearing stutter game video" }
 		] }] },
 		{ id: "input", name: "Mouse and keyboard", icon: "mouse", words: "pointer layout touchpad drawing tablet pen", groups: [
 			{ name: "Keyboard", rows: [
 				{ name: "Layout", value: () => Layouts.now, choose: () => Layouts.list, set: v => Layouts.set(v), changed: () => Settings.changed("input.layout") || Settings.changed("input.variant"), reset: () => Layouts.set("auto"), words: "language letters colemak qwerty dvorak" },
+				{ name: "Held keys repeat", path: "input.heldKeys", pick: [["later", "Later"], ["normal", "Normal"], ["sooner", "Sooner"]], words: "repeat delay rate speed backspace arrows typing" },
 				{ name: "Try it", block: "TryKeys", words: "test type" }
 			] },
 			{ name: "Mouse", rows: [
 				{ name: "Speed", path: "input.mouseSpeed", slide: [-1, 1, 0.1], say: v => Math.abs(v) < 0.01 ? "Normal" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 10), mark: 0, words: "pointer fast slow sensitivity" },
-				{ name: "Straight movement", path: "input.flatMouse", flip: true, about: "The pointer never speeds up by itself, good for games", words: "acceleration flat raw" }
+				{ name: "Straight movement", path: "input.flatMouse", flip: true, about: "The pointer never speeds up by itself, good for games", words: "acceleration flat raw" },
+				{ name: "Hides while you type", path: "input.hidePointer", flip: true, about: "And is back as soon as you move it", words: "pointer cursor arrow" }
 			] },
-			{ name: "Touchpad", when: () => Layouts.touchpad, rows: [
+			{ name: "Touchpad", when: () => Layouts.touchpad, foot: "Three fingers: sideways to the next workspace, " + (Settings.island.side === "bottom" ? "up for the island, down to close it or to find something" : "down for the island, up to close it or to find something") + ", a pinch to look closer.", rows: [
+				{ name: "Touchpad speed", path: "input.padSpeed", slide: [-1, 1, 0.1], say: v => Math.abs(v) < 0.01 ? "Normal" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 10), mark: 0, words: "pointer fast slow sensitivity trackpad" },
+				{ name: "Scrolling", path: "input.padScroll", slide: [0.2, 2, 0.1], say: v => Math.abs(v - 1) < 0.01 ? "Normal" : Math.round(v * 100) + " %", mark: 1, words: "touchpad speed fast slow two fingers" },
 				{ name: "The page follows your fingers", path: "input.naturalScroll", flip: true, words: "scroll direction natural touchpad" },
 				{ name: "Tap to click", path: "input.tapToClick", flip: true, words: "touchpad press" }
 			] },

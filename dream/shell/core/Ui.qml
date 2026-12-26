@@ -57,6 +57,13 @@ Singleton {
 		settings = true
 	}
 
+	// three fingers on a touchpad: away from its edge they pull the island open, back to
+	// the edge they push it in again, or bring the launcher when it is not open
+	function pull(down) {
+		const away = down === (Settings.island.side !== "bottom")
+		if (open) { if (!away) close() } else show(away ? "Home" : "Launcher")
+	}
+
 	// a short message in the island; not while you are using it for something else
 	function tell(view, about, ms) {
 		if (open) return

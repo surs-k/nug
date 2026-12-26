@@ -1,6 +1,7 @@
 // Programs that open faster: what is made ready quietly after the login.
 //   speed.terminal   one terminal stands ready, so a new window only takes a moment
 //   speed.warm       the files of the programs you use are read into memory once
+// and the island's own views.
 // How a program itself is started is bin/start.
 
 import QtQuick
@@ -27,4 +28,15 @@ Scope {
 	Process { id: warm; command: [root.dream, "warm", root.warms ? "" : "off"] }
 
 	readonly property string hint: Hints.now     // the terminal's hints begin with the desktop
+
+	// the views you open most are read once when it is quiet, one after the other: the first
+	// time you open one is then as quick as the second
+	property var views: ["Home", "Launcher", "Computer", "Calendar", "Notice", "Level", "Looks"]
+	property var made: []
+	Timer {
+		interval: 400; repeat: true
+		running: !root.stage && root.views.length > 0 && late.done
+		onTriggered: { const n = root.views[0]; root.views = root.views.slice(1); root.made = [...root.made, Qt.createComponent(Qt.resolvedUrl("../island/" + n + ".qml"), Component.Asynchronous)] }
+	}
+	Timer { id: late; property bool done: false; interval: 4000; running: true; onTriggered: done = true }
 }

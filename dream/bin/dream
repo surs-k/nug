@@ -94,6 +94,8 @@ locked() {
 lock_now() {
 	locked && return 0
 	local l=() paper clock
+		# Ai - the screens go dark while hyprlock starts (shell/panels/Dusk.qml)
+	[[ -n ${DREAM_STAGE:-} ]] || ask_shell dusk > /dev/null 2>&1 &
 	mapfile -t l < <(look)
 		# Ai - whatever is wrong with your files, the screen gets locked
 	(( ${#l[@]} >= 12 )) || l=('#15183a' '#eef0ff' '#8fb4ff' '#ff8a7a' true 12 '' true '' '' '' false)
@@ -111,12 +113,14 @@ lock_now() {
 general {
 	hide_cursor = true
 	ignore_empty_input = true
+	fail_timeout = 4000
+	disable_screencopy = true
 }
 animations {
 	enabled = true
 	bezier = out, 0.2, 0.9, 0.25, 1
 	animation = fadeIn, 1, 2, out
-	animation = fadeOut, 1, 2, out
+	animation = fadeOut, 1, 1.2, out
 	animation = inputFieldColors, 1, 1.5, out
 	animation = inputFieldDots, 1, 1, out
 }
@@ -158,7 +162,6 @@ input-field {
 	placeholder_text = PIN or password
 	check_text = One moment
 	fail_text = \$FAIL
-	fail_timeout = 4000
 	position = 0, -30
 	halign = center
 	valign = center

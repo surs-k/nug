@@ -1,5 +1,5 @@
 // The stars of one screen. At rest this window lies on the wallpaper, under every
-// window, and nothing in it moves. Called with Super it comes over the windows, which
+// window, and nothing in it moves. Called by its key it comes over the windows, which
 // sink into the dark, and goes back under them when the last light is gone.
 
 import QtQuick

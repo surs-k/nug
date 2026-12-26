@@ -1,5 +1,5 @@
 [
-	{ "id": "launcher", "group": "Island", "name": "Find and start anything", "keys": ["SUPER", "SUPER + A"], "do": "open Launcher" },
+	{ "id": "launcher", "group": "Island", "name": "Find and start anything", "keys": ["SUPER + A"], "do": "open Launcher" },
 	{ "id": "home", "group": "Island", "name": "Open the island", "keys": ["SUPER + H"], "do": "open Home" },
 	{ "id": "notices", "group": "Island", "name": "Notifications", "keys": ["SUPER + N"], "do": "open Home.notices" },
 	{ "id": "clipboard", "group": "Island", "name": "What you copied before", "keys": ["SUPER + SHIFT + V"], "do": "open Launcher.clipboard" },
@@ -12,6 +12,7 @@
 	{ "id": "terminal", "group": "Programs", "name": "Terminal", "keys": ["SUPER + T"], "do": "app terminal" },
 	{ "id": "files", "group": "Programs", "name": "Files", "keys": ["SUPER + F"], "do": "app files" },
 	{ "id": "browser", "group": "Programs", "name": "Web browser", "keys": ["SUPER + B"], "do": "app browser" },
+	{ "id": "librewolf", "group": "Programs", "name": "LibreWolf", "keys": ["SUPER + L"], "do": "run librewolf", "needs": "/usr/bin/librewolf" },
 	{ "id": "passwords", "group": "Programs", "name": "1Password", "keys": ["SUPER + P"], "do": "run flatpak run com.onepassword.OnePassword", "needs": "/var/lib/flatpak/exports/bin/com.onepassword.OnePassword" },
 	{ "id": "videos", "group": "Programs", "name": "FreeTube", "keys": ["SUPER + V"], "do": "run flatpak run io.freetubeapp.FreeTube", "needs": "/var/lib/flatpak/exports/bin/io.freetubeapp.FreeTube" },
 	{ "id": "steam", "group": "Programs", "name": "Steam", "keys": ["SUPER + S"], "do": "run steam", "needs": "/usr/bin/steam" },
@@ -71,7 +72,7 @@
 	{ "id": "next", "group": "Sound", "name": "Next", "keys": ["XF86AudioNext"], "locked": true, "do": "do media.next" },
 	{ "id": "previous", "group": "Sound", "name": "Previous", "keys": ["XF86AudioPrev"], "locked": true, "do": "do media.previous" },
 
-	{ "id": "lock", "group": "This computer", "name": "Lock", "keys": ["SUPER + L"], "do": "sh dream lock" },
+	{ "id": "lock", "group": "This computer", "name": "Lock", "keys": [], "do": "sh dream lock" },
 	{ "id": "game", "group": "This computer", "name": "Game mode", "keys": ["SUPER + ALT + G"], "do": "do game" },
 	{ "id": "power", "group": "This computer", "name": "Shut down, restart, log out", "keys": ["CTRL + ALT + Delete"], "do": "open Power" },
 	{ "id": "logout", "group": "This computer", "name": "Log out at once", "keys": ["SUPER + Delete"], "do": "sh dream logout" }

@@ -20,6 +20,8 @@ function dream.look(game)
 			col = { active_border = rgba(accent), inactive_border = rgba(l.text, l.dark and 0.14 or 0.18) },
 			resize_on_border = true,
 			extend_border_grab_area = 12,
+			-- a floating window you move comes to rest at an edge, or beside another
+			snap = { enabled = true, window_gap = 14, monitor_gap = 14, respect_gaps = true },
 		},
 		-- a new window comes in on the right or below; else it goes where the mouse is, and the others jump
 		dwindle = { preserve_split = true, force_split = 2 },
@@ -49,6 +51,7 @@ function dream.look(game)
 			disable_xdg_env_checks = true,         -- the name "Hyprland:Dream" is meant that way
 			-- a dark screen always comes back, whoever made it dark
 			key_press_enables_dpms = true, mouse_move_enables_dpms = true,
+			vrr = s.windows.sync and 2 or 0,       -- 2: only for what fills the screen
 		},
 		ecosystem = { no_update_news = true, no_donation_nag = true },
 		xwayland = { force_zero_scaling = true },

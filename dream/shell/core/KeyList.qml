@@ -21,6 +21,7 @@ Singleton {
 		"look.next": () => Look.next(), "wallpaper.next": () => Look.nextWallpaper(1), "wallpaper.previous": () => Look.nextWallpaper(-1),
 		"quiet": () => Modes.setQuiet(!Modes.quiet), "night": () => Modes.setNight(!Modes.night), "awake": () => Modes.awake = !Modes.awake, "game": () => Modes.setGame(!Modes.game),
 		"shot.part": () => Shots.part(), "shot.screen": () => Shots.screen(), "shot.all": () => Shots.all(), "shot.words": () => Shots.words(), "shot.record": () => Shots.record(),
+		"island.down": () => Ui.pull(true), "island.up": () => Ui.pull(false),
 		"lock": () => Session.lock(), "vpn": () => Vpn.flip(), "sky": () => Sky.flip(), "sky.map": () => Sky.chart()
 	})
 	signal acted(string name)
@@ -28,7 +29,7 @@ Singleton {
 
 	// all of them with their words, one per line, for "dream do"
 	function told() {
-		const word = n => shipped.find(k => k.do === "do " + n)?.name ?? ({ "settings": "Settings", "look.next": "The next theme", "awake": "Stay awake, and back", "night": "Night light", "sky": "The stars over the windows, in the theme Constellations", "sky.map": "Their map" })[n] ?? ""
+		const word = n => shipped.find(k => k.do === "do " + n)?.name ?? ({ "settings": "Settings", "look.next": "The next theme", "awake": "Stay awake, and back", "night": "Night light", "sky": "The stars over the windows, in the theme Constellations", "sky.map": "Their map", "island.down": "Open the island, as three fingers down do", "island.up": "Close it, or bring the launcher" })[n] ?? ""
 		return Object.keys(acts).map(n => "  " + n.padEnd(20) + word(n)).join("\n")
 	}
 
@@ -47,7 +48,7 @@ Singleton {
 	readonly property var groups: [...new Set(all.map(k => k.group))]
 
 	function find(id) { return all.find(k => k.id === id) ?? null }
-	function first(k) { return Look.sky && k.does === "open Launcher" ? k.keys.find(c => c.includes("+")) ?? k.keys[0] : k.keys[0] }      // there Super alone brings the stars
+	function first(k) { return Look.sky && k.does === "open Launcher" ? k.keys.find(c => c.includes("+")) ?? k.keys[0] : k.keys[0] }      // there Super alone would bring the stars
 	function hint(id) { const f = find(id), k = f ? first(f) : ""; return k ? pretty(k).join(" ") : "" }       // "Super A", for a tooltip
 	function keysOf(id, keys) { const o = Object.assign({}, Settings.keys); const k = shipped.find(s => s.id === id); if (keys === undefined || JSON.stringify(keys) === JSON.stringify(k?.keys)) delete o[id]; else o[id] = keys; Settings.set("keys", o) }
 	function reset(id) { keysOf(id, undefined) }

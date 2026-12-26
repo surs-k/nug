@@ -1,4 +1,4 @@
-// Tells Hyprland which of the keys the shell itself answers.
+// Tells Hyprland which of the keys the shell itself answers, and the touchpad's fingers.
 
 import QtQuick
 import Quickshell
@@ -9,7 +9,7 @@ Variants {
 	// a tap on Super alone only reports that you let go, so it has a name of its own
 	model: {
 		const mine = KeyList.all.filter(k => /^(open|do) /.test(k.does)), lone = /^(SUPER|ALT|CTRL)$/
-		return [...new Set(mine.filter(k => k.keys.some(c => !lone.test(c))).map(k => k.does).concat(mine.filter(k => k.keys.some(c => lone.test(c))).map(k => "tap " + k.does)))]
+		return [...new Set(mine.filter(k => k.keys.some(c => !lone.test(c))).map(k => k.does).concat(mine.filter(k => k.keys.some(c => lone.test(c))).map(k => "tap " + k.does)).concat(["do island.down", "do island.up"]))]
 	}
 	GlobalShortcut {
 		required property string modelData

@@ -82,13 +82,18 @@
 		"border": 2,
 		"others": 0.75,
 		"blur": true,
-		"shadow": true
+		"shadow": true,
+		"sync": false
 	},
 	"input": {
 		"layout": "auto",
 		"variant": "auto",
 		"flatMouse": true,
 		"mouseSpeed": 0,
+		"hidePointer": true,
+		"heldKeys": "normal",
+		"padSpeed": 0,
+		"padScroll": 1,
 		"naturalScroll": true,
 		"tapToClick": true
 	},

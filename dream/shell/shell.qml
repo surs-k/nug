@@ -38,6 +38,7 @@ ShellRoot {
 	Dress {}
 	Early {}
 	SettingsWindow {}
+	Dusk { id: dusk }
 
 	// programs only go to the background when somebody is there to show them
 	readonly property bool signs: Tray.there
@@ -55,6 +56,7 @@ ShellRoot {
 		function close(): void { Ui.close() }
 		function tell(view: string, about: string): void { Ui.tell(view, JSON.parse(about || "{}")) }
 		function set(path: string, value: string): void { Settings.set(path, JSON.parse(value)) }
+		function dusk(): void { dusk.fall() }
 		function act(name: string): void { KeyList.act(name) }
 		function acts(): string { return KeyList.told() }
 		function get(path: string): string { return JSON.stringify(Settings.get(path)) }

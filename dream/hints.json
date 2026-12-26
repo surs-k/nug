@@ -4,6 +4,7 @@
 	{ "id": "find", "key": "find", "say": "finds a file by a part of its name" },
 	{ "id": "verify", "run": "rebuild verify", "say": "looks over security, privacy, recovery and speed", "needs": "rebuild" },
 	{ "id": "aside", "key": "aside", "say": "puts a window out of the way" },
+	{ "id": "pull", "run": "Three fingers", "say": "down opens Home, up the launcher, sideways the next workspace", "needs": "/proc/acpi/button/lid" },
 	{ "id": "asideShow", "key": "asideShow", "say": "shows what you put out of the way, and hides it again" },
 	{ "id": "computer", "key": "computer", "say": "shows what keeps this computer busy" },
 	{ "id": "shotWords", "key": "shotWords", "say": "copies words out of a picture or a video" },

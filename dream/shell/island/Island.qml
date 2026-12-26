@@ -63,13 +63,19 @@ PanelWindow {
 	// blurred for a moment, a dark box round the island. Out of sight it is one point
 	Region {
 		id: glass
-		readonly property bool there: win.atTop ? card.y + card.height >= 1 : card.y <= win.height - 1
-		x: there ? card.x : 0
-		y: there ? Math.max(0, Math.round(card.y)) : 0
-		width: there ? card.width : 1
-		height: there ? Math.max(1, Math.min(win.height, Math.round(card.y) + card.height) - Math.max(0, Math.round(card.y))) : 1
-		radius: there ? card.radius : 0
+		readonly property rect at: wide.moving || tall.moving || up.moving ? win.drawn : Qt.rect(card.x, card.y, card.width, card.height)
+		readonly property bool there: win.atTop ? at.y + at.height >= 1 : at.y <= win.height - 1
+		x: there ? at.x : 0
+		y: there ? Math.max(0, Math.round(at.y)) : 0
+		width: there ? Math.max(1, at.width) : 1
+		height: there ? Math.max(1, Math.min(win.height, Math.round(at.y) + at.height) - Math.max(0, Math.round(at.y))) : 1
+		radius: there ? win.rounded(at.height) : 0
 	}
+	// Hyprland hears of this glass before it gets the picture it belongs to. So while the
+	// island moves, the glass is the one of the picture before; else it runs ahead, a dark rim
+	property rect drawn: Qt.rect(0, 0, 1, 1)
+	Connections { target: card.Window.window; function onAfterAnimating() { win.drawn = Qt.rect(card.x, card.y, card.width, card.height) } }
+	function rounded(tall) { return Look.round === 0 ? 0 : Math.min(tall / 2, Look.roundPanel) }
 
 	// a click anywhere else closes it. The grab waits until this window has the
 	// keyboard, otherwise Hyprland lets go of it at once.
@@ -108,7 +114,7 @@ PanelWindow {
 		y: win.atTop ? win.edge - hidden : parent.height - win.edge - height + hidden
 		width: Math.round(wide.value / 2) * 2
 		height: Math.round(tall.value)
-		radius: Look.round === 0 ? 0 : Math.min(height / 2, Look.roundPanel)
+		radius: win.rounded(height)
 		color: win.big ? Look.panel : Look.pill
 		border { width: 1; color: Look.line }
 		clip: true
@@ -150,7 +156,10 @@ PanelWindow {
 		property string name
 		readonly property bool on: slots.front === v
 		x: Math.round((parent.width - width) / 2)
-		opacity: on ? Math.max(0, Math.min(1, (win.turn - 0.2) / 0.5)) : Math.max(0, 1 - win.turn / 0.28)
+		// one view makes room for the next at once; closing, it goes along with the island, so that is never an empty box
+		opacity: on ? Math.max(0, Math.min(1, (win.turn - 0.2) / 0.5)) : parting * Math.max(0, 1 - win.turn / goes)
+		property real parting: 1           // how much of it was to be seen when it had to go
+		property real goes: 0.28           // and how much of the turn it has for that
 		// it comes out of the time: a hair smaller, and settles
 		transformOrigin: Item.Top
 		scale: v.on ? 0.95 + 0.05 * v.opacity : 1 - 0.03 * (1 - v.opacity)
@@ -171,9 +180,12 @@ PanelWindow {
 	Component.onCompleted: { slots.front.load(view); turn = 1 }
 	function change() {
 		if (slots.front.name === view) return
-		const next = slots.rear
+		const old = slots.front, next = slots.rear
 		next.load(view)
+		old.parting = old.opacity; old.goes = view === "Rest" ? 0.6 : 0.28
+		turning.stop(); turn = 0           // first of all: with the last turn's 1 the old view would be gone at once
 		slots.front = next
+		if (old.opacity === 0) { old.source = ""; old.name = "" }          // closed before it could be seen: nothing would tell it to go
 		next.forceActiveFocus()
 		if (Look.pace === 0) turn = 1; else turning.restart()
 	}

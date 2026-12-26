@@ -35,7 +35,8 @@ Singleton {
 	function change(where) { call(where); changing = map = true }
 	function flip() { if (!on) return; if (called) close(); else call() }
 	function chart(where) { if (!on) Ui.toggle("AllKeys"); else if (called && map) close(); else if (Ui.open === "AllKeys") Ui.close(); else { call(where); map = true } }
-	// in this look a tap on Super brings the stars, and the key for all keys their map
+	// in this look the key for all keys brings the map of the stars, and a tap on Super,
+	// if you gave the launcher that key in Settings, the stars themselves
 	function takes(does, tap) {
 		if (!on) return false
 		if (does === "open AllKeys") { chart(); return true }
