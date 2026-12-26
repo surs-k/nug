@@ -27,6 +27,7 @@
 25-shell.sh: Programs from Flathub
 25-shell.sh: The firewall's window
 25-shell.sh: Drawing tablet
+25-shell.sh: Folding
 25-shell.sh: Brightness
 25-shell.sh: Session
 25-shell.sh: Login screen

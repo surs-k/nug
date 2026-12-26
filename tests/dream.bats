@@ -382,3 +382,54 @@ card_user() {
 	[ "${lines[1]}" = "DP-4 8 " ]
 	[ "${#lines[@]}" = 2 ]
 }
+
+@test "a folded laptop: touch, the pen and the hinge are found, a drawing tablet is left alone" {
+	command -v lua > /dev/null || skip "lua is not here"
+	mine '{ "screens": { "eDP-1": { "turn": 1 }, "DP-3": { "turn": 2 } } }'
+	run lua - << 'LUA'
+		package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		dream = require("parts.read")
+		hl = { on = function() end, get_monitors = function() return { { name = "DP-3" }, { name = "eDP-1" } } end }
+		require("parts.fold")
+		local direct, hinges = dream.built_in([[
+I: Bus=0018 Vendor=04f3 Product=2817 Version=0100
+N: Name="ELAN2514:00 04F3:2817"
+B: PROP=2
+B: EV=1b
+
+I: Bus=0018 Vendor=04f3 Product=2817 Version=0100
+N: Name="ELAN2514:00 04F3:2817 Stylus"
+B: PROP=2
+
+I: Bus=0018 Vendor=06cb Product=ce08 Version=0100
+N: Name="SYNA329A:00 06CB:CE08 Touchpad"
+B: PROP=5
+
+I: Bus=0003 Vendor=28bd Product=0947 Version=0110
+N: Name="UGTABLET Deco 01 V3 Pen"
+B: PROP=2
+
+I: Bus=0019 Vendor=0000 Product=0000 Version=0000
+N: Name="Lid Switch"
+B: PROP=0
+B: SW=1
+
+I: Bus=0019 Vendor=0000 Product=0000 Version=0000
+N: Name="Intel Virtual Switches"
+B: PROP=0
+B: SW=2
+]])
+		assert(table.concat(direct, "|") == "elan2514:00-04f3:2817|elan2514:00-04f3:2817-stylus", table.concat(direct, "|"))
+		assert(table.concat(hinges, "|") == "Intel Virtual Switches", table.concat(hinges, "|"))
+		assert(#dream.built_in(nil) == 0)
+		-- what you chose in Settings stays, and only the laptop's own screen turns on top of it
+		assert(dream.stands("eDP-1") == 1 and dream.stands("DP-3") == 2)
+		-- so does what stands in your own monitors.lua
+		dream.yours = { ["eDP-2"] = { transform = 1 } }
+		assert(dream.stands("eDP-2") == 1)
+		dream.turned = 3
+		assert(dream.stands("eDP-1") == 0 and dream.stands("DP-3") == 2 and dream.stands("HDMI-A-1") == 0)
+LUA
+	echo "$output"
+	[ "$status" = 0 ]
+}

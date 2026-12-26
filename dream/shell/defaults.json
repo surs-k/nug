@@ -30,7 +30,7 @@
 		"percent": true
 	},
 	"home": {
-		"tiles": ["network", "vpn", "bluetooth", "quiet", "night", "awake"]
+		"tiles": ["network", "vpn", "bluetooth", "quiet", "night", "awake", "fold"]
 	},
 	"speed": {
 		"terminal": true,
@@ -60,6 +60,9 @@
 		"quiet": false,
 		"quietInFullscreen": true,
 		"apps": { "Claude": "silent" }
+	},
+	"fold": {
+		"turns": true
 	},
 	"light": {
 		"clock": null,

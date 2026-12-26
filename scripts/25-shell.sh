@@ -203,6 +203,24 @@ sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_TABLET=1 
 
 
 
+#    Folding
+
+
+section "Folding"
+
+	# Ai - a laptop that folds over turns its picture, and touch and the pen
+	#      with it (hypr/parts/fold.lua). This program reads the motion sensor;
+	#      where there is none it ends at once
+if laptop; then
+	pac iio-sensor-proxy
+		# Ai - from the next start on it comes with the sensor by itself
+	soft "read the motion sensor" $SUDO systemctl restart iio-sensor-proxy.service
+else
+	note "the PC stands still, there is nothing to turn"
+fi
+
+
+
 #    Brightness
 
 
@@ -319,7 +337,9 @@ warn  "the mouse pointer"           test -f "$POINTER/cursors/left_ptr"
 check "icons as letters"            sh -c "fc-list | grep -q 'Material Symbols Rounded'"
 warn  "colours for other programs"  test -s "$HOME/.local/state/dream/xdg/kdeglobals"
 warn  "systemd knows the shell"     systemctl --user cat dream-shell.service
-if ! laptop; then
+if laptop; then
+	check "feels which way is up"       command -v monitor-sensor
+else
 	warn "monitors can be set"          command -v ddcutil
 	warn "wluma is gone"                sh -c '! pacman -Qq wluma > /dev/null 2>&1'
 fi

@@ -22,8 +22,9 @@ PanelWindow {
 	WlrLayershell.layer: WlrLayer.Background
 	mask: Region {}
 
-	onWantedChanged: look.restart()
-	onFullChanged: look.restart()
+	onWantedChanged: { reshaped = false; look.restart() }
+	onFullChanged: { reshaped = front.opacity === 1; look.restart() }
+	property bool reshaped: false            // the same picture in another shape needs no fading
 	Timer {                                  // the size of a new screen comes in steps
 		id: look
 		interval: 30
@@ -64,11 +65,11 @@ PanelWindow {
 		opacity: 0
 		z: win.front === pic ? 1 : 0
 		property bool asked: false          // Qt loads a picture again by itself when the scaling changes; that is no new one
-		onStatusChanged: if (status === Image.Ready && asked) { asked = false; opacity = 0; win.front = pic; fade.restart() }
+		onStatusChanged: if (status === Image.Ready && asked) { asked = false; opacity = 0; win.front = pic; fade.duration = win.reshaped ? 0 : Look.slow; win.reshaped = false; fade.restart() }
 		NumberAnimation {
 			id: fade
 			target: pic; property: "opacity"
-			to: 1; duration: Look.slow
+			to: 1
 			onFinished: if (win.front === pic) { const old = pic === a ? b : a; if (!old.asked) { old.source = ""; old.opacity = 0 } }          // unless the next one is loading in it already
 		}
 	}

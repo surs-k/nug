@@ -2,7 +2,14 @@
 -- First the file 60-uprefs writes, or you by hand, then what you chose
 -- in Dream's own Settings.
 
-if not dream.used_from_away() then pcall(require, dream.home .. "/.config/hypr/monitors") end
+-- what stands in that file is remembered: a folded laptop turns on top of it (fold.lua)
+dream.yours = {}
+if not dream.used_from_away() then
+	local tell = hl.monitor
+	pcall(function() hl.monitor = function(r) if type(r) == "table" and r.output then dream.yours[r.output] = r end return tell(r) end end)
+	pcall(require, dream.home .. "/.config/hypr/monitors")
+	pcall(function() hl.monitor = tell end)
+end
 
 function dream.screens()
 	if dream.used_from_away() then
@@ -16,7 +23,7 @@ function dream.screens()
 			mode = s.mode or "preferred",
 			position = s.x and s.y and ("%dx%d"):format(s.x, s.y) or "auto",
 			scale = s.scale or "auto",
-			transform = s.turn or 0,
+			transform = dream.stands(name),
 			disabled = s.off == true and not dream.alone,
 		}) end
 	end

@@ -36,6 +36,12 @@ file. What you make yourself lives in `~/.config/dream`, and no update touches i
 `dream new piece` and `dream new look`. A saved change shows at once. `dream`
 alone lists everything it can do.
 
+## Folded over
+
+A laptop that folds turns its picture, touch and pen with it. Home then has a
+switch, Turning, that holds the picture as it is. `dream check` says whether the
+motion sensor and the hinge answer.
+
 ## Used from the laptop
 
 `remote away` on the PC, or `pc` on the laptop, locks Dream and shows it there.

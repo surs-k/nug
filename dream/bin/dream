@@ -343,6 +343,12 @@ check() {
 	if ask_shell get look.name > /dev/null 2>&1; then say ok "the shell answers"; else say no "the shell does not answer"; fi
 	if [[ ! -e $MINE/settings.json ]] || jq -e . "$MINE/settings.json" > /dev/null 2>&1; then say ok "your settings can be read"; else say no "settings.json has a typing mistake"; fi
 	if [[ -z $(hyprctl configerrors 2> /dev/null | tr -d '[:space:]') ]]; then say ok "Hyprland has no complaint"; else say no "Hyprland complains: hyprctl configerrors"; fi
+		# Ai - a laptop folded over: what tells it which way is up, and that it is folded
+	if [[ -e /proc/acpi/button/lid ]]; then
+		s=$(timeout 3 monitor-sensor --accel 2> /dev/null | sed -n 's/.*Has accelerometer (orientation: \([a-z-]*\).*/\1/p')
+		if [[ -n $s ]]; then say ok "the motion sensor answers: $s"; else printf '  -       %s\n' "no motion sensor, a folded laptop turns by its hinge alone"; fi
+		if grep -Eq '^B: SW=.*[2367abef]$' /proc/bus/input/devices; then say ok "the hinge tells when it is folded"; else printf '  -       %s\n' "the hinge tells nothing so far, the sensor alone decides"; fi
+	fi
 	return $bad
 }
 

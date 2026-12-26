@@ -21,6 +21,8 @@ Singleton {
 	readonly property var on: list.filter(s => !s.off)
 	readonly property var stored: Settings.all.screens ?? {}
 
+	// a laptop that is folded over turns its own screen by itself, on top of what is chosen here
+	function folded(name) { return Fold.own(name) ? Fold.turns : 0 }
 	function find(name) { return list.find(s => s.name === name) ?? null }
 	function wide(s) { return Math.round((s.turn % 2 ? s.height : s.width) / s.scale) }
 	function tall(s) { return Math.round((s.turn % 2 ? s.width : s.height) / s.scale) }
@@ -78,7 +80,7 @@ Singleton {
 	function lua(s, own) {
 		if (!/^[\w-]+$/.test(s.name) || !/^\d+x\d+@[\d.]+$/.test(mode(s))) return ""
 		return own ? `hl.monitor({ output = "${s.name}", mode = "preferred", position = "auto", scale = "auto", transform = 0, disabled = false }) `
-			: `hl.monitor({ output = "${s.name}", mode = "${mode(s)}", position = "${Math.round(s.x)}x${Math.round(s.y)}", scale = ${Number(s.scale).toFixed(6)}, transform = ${Number(s.turn)}, disabled = ${s.off === true} }) `
+			: `hl.monitor({ output = "${s.name}", mode = "${mode(s)}", position = "${Math.round(s.x)}x${Math.round(s.y)}", scale = ${Number(s.scale).toFixed(6)}, transform = ${(Number(s.turn) + folded(s.name)) % 4}, disabled = ${s.off === true} }) `
 	}
 	function send(states, trial, forgotten) {
 		// the ones that stay on first: there is always one to stand on
@@ -143,7 +145,7 @@ Singleton {
 				root.failed = false
 				root.list = l.filter(m => /^[\w-]+$/.test(m.name) && m.name !== "FALLBACK" && !(Quickshell.env("DREAM_STAGE") && m.name.startsWith("WAYLAND"))).map(m => ({
 					name: m.name, label: root.label(m.name, m.make ?? "", m.model ?? ""), width: m.width, height: m.height, hz: (m.refreshRate ?? 60).toFixed(2), x: m.x, y: m.y,
-					scale: root.clean(m, m.scale || 1), turn: m.transform ?? 0, off: m.disabled === true,
+					scale: root.clean(m, m.scale || 1), turn: ((m.transform ?? 0) + 4 - root.folded(m.name)) % 4, off: m.disabled === true,
 					modes: (m.availableModes ?? []).map(v => /^(\d+x\d+)@([\d.]+)Hz$/.exec(v)).filter(v => v).map(v => [v[1], v[2]])
 				})).sort((a, b) => a.off - b.off || a.x - b.x || a.y - b.y)
 			}
