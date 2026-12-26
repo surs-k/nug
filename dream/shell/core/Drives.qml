@@ -27,7 +27,8 @@ Singleton {
 	Process {
 		id: look
 		running: true
-		command: ["lsblk", "-J", "-b", "-o", "PATH,TYPE,SIZE,LABEL,FSTYPE,MOUNTPOINTS,RM,HOTPLUG,TRAN"]
+		// as a tree: without the column NAME the parts would stand beside their disk, not in it
+		command: ["lsblk", "-J", "-b", "--tree", "-o", "PATH,TYPE,SIZE,LABEL,FSTYPE,MOUNTPOINTS,RM,HOTPLUG,TRAN"]
 		stdout: StdioCollector { onStreamFinished: root.read(text) }
 	}
 
@@ -37,10 +38,10 @@ Singleton {
 		const flat = d => [d].concat(...(d.children ?? []).map(flat))
 		const next = []
 		for (const d of all) {
-			if (d.type !== "disk" || !(d.size > 0) || !(d.rm || d.tran === "usb" || (d.hotplug && d.path.startsWith("/dev/mmcblk")))) continue
+			if (d.type !== "disk" || !(d.size > 0) || !(d.rm || d.tran === "usb" || d.tran === "mmc")) continue
 			const parts = flat(d), where = [].concat(...parts.map(p => (p.mountpoints ?? []).filter(m => m)))
 			if (where.some(m => m === "/" || m === "/boot" || m === "[SWAP]" || m === "/home")) continue          // this computer runs from it
-			const files = parts.filter(p => p.fstype && p.fstype !== "crypto_LUKS").sort((a, b) => b.size - a.size)
+			const files = parts.filter(p => p.fstype && p.fstype !== "crypto_LUKS").sort((a, b) => (b.label === "bootfs") - (a.label === "bootfs") || b.size - a.size)          // of a Raspberry Pi's card, the part you set up
 			const main = files[0] ?? null, lock = parts.find(p => p.fstype === "crypto_LUKS")
 			const kind = d.path.startsWith("/dev/mmcblk") ? "card" : d.rm ? "stick" : "drive"
 			next.push({
@@ -52,7 +53,8 @@ Singleton {
 		const was = list
 		list = next
 		if (!ready) { ready = true; return }
-		for (const d of next) if (!was.some(w => w.path === d.path)) came(d)
+		// new, or its parts were found only now: a slow card shows itself before what is on it
+		for (const d of next) if (!was.some(w => w.path === d.path && (w.part || w.locked || !(d.part || d.locked)))) came(d)
 		for (const w of was) if (!next.some(d => d.path === w.path)) went(w)
 		leaving = leaving.filter(p => next.some(d => d.path === p && d.open))
 	}

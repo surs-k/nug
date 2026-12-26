@@ -355,7 +355,8 @@ case "${1:-status}" in
 				printf 'The start files could not be made again. Try once more:  remote forget\n' >&2
 			fi
 		fi
-		pi="$(tailscale ip -4 pi 2> /dev/null | head -n 1)" || true
+			# Ai - a Pi whose card was written again may be called pi-1
+		pi="$(tailscale status 2> /dev/null | awk '$2 ~ /^pi(-[0-9]+)?$/ && !/offline/ { at = $1 } END { print at }')" || true
 		if [[ -n "$pi" ]] && ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new "pi@$pi" \
 			"sed -i '/^restrict,/d' ~/.ssh/authorized_keys" < /dev/null 2> /dev/null; then
 			printf 'The Pi takes no laptop any more\n'

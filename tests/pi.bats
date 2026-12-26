@@ -158,6 +158,80 @@ fill_all() {
 }
 
 
+	# Ai - a home of its own, a card, a PC that answers over ssh, and a network
+	#      card in the machine itself, which is another one than the PC's
+card_here() {
+	H="$BATS_TEST_TMPDIR/home"; AT="$BATS_TEST_TMPDIR/bootfs"; BIN="$BATS_TEST_TMPDIR/bin"
+	mkdir -p "$H/.config/rebuild" "$AT" "$BIN" "$BATS_TEST_TMPDIR/net/eth0/device"
+	touch "$AT"/{cmdline.txt,config.txt,user-data,network-config,meta-data}
+	printf '1\n' | tee "$BATS_TEST_TMPDIR"/net/eth0/{type,carrier} > /dev/null
+	printf '%s\n' "$1" > "$BATS_TEST_TMPDIR/net/eth0/address"
+	printf 'MACHINE=%s\n' "$2" > "$H/.install-config"
+	printf '#!/bin/sh\necho Europe/London\n' > "$BIN/timedatectl"
+	printf '#!/bin/sh\necho "$*" > "%s/asked"\ncat "%s/told"\n' "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR" > "$BIN/ssh"
+	chmod +x "$BIN"/*
+}
+pi_sh() { env -u XDG_CONFIG_HOME HOME="$H" PATH="$BIN:$PATH" NET="$BATS_TEST_TMPDIR/net" bash "$HERE/scripts/pi.sh" "$@"; }
+
+@test "a card written on the laptop: the PC's key may do all, the laptop's only wake, and the Pi wakes the PC" {
+	card_here "$(IFS=:; printf '%s' 02 00 5e 20 0b 01 | sed 's/../&:/g; s/:$//')" laptop
+	{ printf '%s\n' "$CARD"; pub_clean "$BATS_TEST_TMPDIR/a.pub"; } > "$BATS_TEST_TMPDIR/told"
+		# before "pc setup" there is nobody to ask, and nothing is written
+	run pi_sh write "$AT" < /dev/null
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"pc setup"* ]]
+	[ ! -s "$AT/user-data" ]
+
+	touch "$H/.config/rebuild/pc.ssh"
+	cp "$BATS_TEST_TMPDIR/b.pub" "$H/.config/rebuild/key.pub"
+	run pi_sh write "$AT" < <(printf 'Home\npassword1\npassword1\n\n')
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"$CARD"* && "$output" != *password1* ]]
+	grep -q 'pc.ssh pc bash ~/rebuild/scripts/pi.sh pc' "$BATS_TEST_TMPDIR/asked"
+	[ "$(yaml_get "$AT/user-data" '[f["content"] for f in d["write_files"] if f["path"] == "/etc/wake.conf"][0]')" = "$CARD" ]
+	[ "$(yaml_get "$AT/user-data" 'len(d["user"]["ssh_authorized_keys"])')" = 2 ]
+	[ "$(yaml_get "$AT/user-data" 'd["user"]["ssh_authorized_keys"][0]')" = "$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" ]
+	local wakes
+	wakes="$(yaml_get "$AT/user-data" 'd["user"]["ssh_authorized_keys"][1]')"
+	[[ "$wakes" == restrict,* && "$wakes" == *"$(pub_clean "$BATS_TEST_TMPDIR/b.pub")" ]]
+		# and the laptop made itself no key that nobody asked for
+	[ ! -e "$H/.ssh" ]
+}
+
+@test "on the laptop, a PC that tells something else leaves the card as it was" {
+	card_here 02 laptop
+	touch "$H/.config/rebuild/pc.ssh"
+	cp "$BATS_TEST_TMPDIR/b.pub" "$H/.config/rebuild/key.pub"
+	local told
+	for told in '' "$CARD" "nonsense"$'\n'"$(pub_clean "$BATS_TEST_TMPDIR/a.pub")" "$CARD"$'\n'"$(pub_clean "$BATS_TEST_TMPDIR/b.pub")"; do
+		printf '%s\n' "$told" > "$BATS_TEST_TMPDIR/told"
+		run pi_sh write "$AT" < <(printf 'Home\npassword1\npassword1\n\n')
+		[ "$status" -ne 0 ]
+		[ ! -s "$AT/user-data" ]
+	done
+}
+
+@test "the PC tells the laptop its network card and a key it makes if it has none" {
+	card_here "$CARD" pc
+	run --separate-stderr pi_sh pc
+	[ "$status" -eq 0 ]
+	[ "${#lines[@]}" -eq 2 ]
+	[ "${lines[0]}" = "$CARD" ]
+	[ "${lines[1]}" = "$(pub_clean "$H/.ssh/id_ed25519.pub")" ]
+	run --separate-stderr pi_sh pc
+	[ "${lines[1]}" = "$(pub_clean "$H/.ssh/id_ed25519.pub")" ]
+		# two cables: which one is the PC's own is not guessed
+	cp -R "$BATS_TEST_TMPDIR/net/eth0" "$BATS_TEST_TMPDIR/net/eth1"
+	run pi_sh pc
+	[ "$status" -ne 0 ]
+		# and a laptop never says it is the PC
+	rm -r "$BATS_TEST_TMPDIR/net/eth1"
+	printf 'MACHINE=laptop\n' > "$H/.install-config"
+	run pi_sh pc
+	[ "$status" -ne 0 ]
+}
+
+
 #    Wake
 
 

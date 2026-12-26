@@ -5,17 +5,20 @@
 	#                           holds Raspberry Pi OS Lite; FOLDER is where the
 	#                           card's bootfs part is open
 	#
-	#      run it on the PC the Pi will wake; the steps of the day are in
-	#      pi/README.md
-	#      it asks for the Wi-Fi, your public SSH key and the PC's network
-	#      card; the answers go onto the card and nowhere else, and neither
-	#      the password nor the card's address is shown
+	#      pi.sh pc             on the PC: what the card needs to know about it
+	#
+	#      run it on the PC the Pi will wake, or on the laptop, which then asks
+	#      the PC itself; the steps of the day are in pi/README.md
+	#      it asks for the Wi-Fi, and on the PC for the two keys and its
+	#      network card; the answers go onto the card and nowhere else, and
+	#      neither the password nor the card's address is shown
 	#      it erases nothing: it replaces three small files on that part
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 ZONES="${ZONES:-/usr/share/zoneinfo}"
 NET="${NET:-/sys/class/net}"
+CONF="$HOME/.config/rebuild"        # what "pc setup" keeps on the laptop
 TAILNET="100.64.0.0/10,fd7a:115c:a1e0::/48"
 
 say() { printf '\n  %s\n' "$*"; }
@@ -136,6 +139,50 @@ card_ok() {
 	[[ -w "$1/user-data" ]] || die "The card can't be written to. Is its lock switch on?"
 }
 
+	# Ai - this PC's own key, the one that may do everything on the Pi; a PC
+	#      without one gets one: with no answer to its question, ssh-keygen
+	#      replaces nothing
+own_key() {
+	local own="$HOME/.ssh/id_ed25519"
+	if [[ ! -e "$own.pub" ]]; then
+		[[ -d "$HOME/.ssh" ]] || mkdir -m 700 "$HOME/.ssh"
+		ssh-keygen -q -t ed25519 -N '' -C '' -f "$own" < /dev/null > /dev/null 2>&1 || return 1
+	fi
+	printf '%s' "$own.pub"
+}
+
+on_laptop() { grep -qsx 'MACHINE=laptop' "$HOME/.install-config"; }
+
+	# Ai - for the laptop: this PC's network card, then its public key
+cmd_pc() {
+	local cards own mac
+	! on_laptop || die "This is the laptop. That word is for the PC."
+	mapfile -t cards < <(wired_cards)
+	(( ${#cards[@]} == 1 )) || die "The PC has ${#cards[@]} network cables in, and it has to be one. On the PC itself you can choose: write the card there."
+	mac="$(mac_clean "$(cat "$NET/${cards[0]}/address")")" || die "The PC's network card tells no address."
+	own="$(own_key)" || die "The PC could not make its key."
+	printf '%s\n%s\n' "$mac" "$(pub_clean "$own")"
+}
+
+	# Ai - on the laptop nothing about itself goes onto the card but its pc
+	#      key, which can only wake: the Pi wakes the PC, and the PC's key is
+	#      the one that may do everything there ("remote forget" needs it)
+	#      asked over the road "pc setup" made, and only taken when both are
+	#      what they should be; fills mac, key and laptop
+ask_pc() {
+	local got tmp
+	[[ -f "$CONF/pc.ssh" && -f "$CONF/key.pub" ]] || die "This laptop does not know the PC yet. With the PC on, type here:  pc setup"
+	got="$(ssh -F "$CONF/pc.ssh" pc 'bash ~/rebuild/scripts/pi.sh pc' < /dev/null)" \
+		|| die "The PC did not answer as it should. Is it on, and did rebuild-update run there? Nothing written."
+	mac="$(mac_clean "$(head -n 1 <<< "$got")")" || die "The PC told no network card. Nothing written."
+	tmp="$(mktemp)"
+	sed -n 2p <<< "$got" > "$tmp"
+	key="$(pub_clean "$tmp")" || { rm -f "$tmp"; die "The PC told no key. Nothing written."; }
+	rm -f "$tmp"
+	laptop="$(pub_clean "$CONF/key.pub")" || die "This laptop's own key is broken. Type:  pc setup"
+	[[ "$laptop" != "$key" ]] || die "The PC and the laptop have the same key. Nothing written."
+}
+
 read_key() {
 	local f got
 	while true; do
@@ -165,9 +212,13 @@ read_card() {
 }
 
 cmd_write() {
-	local at=${1:-} wifi pass again country guess zone mac key laptop own theirs='' f
+	local at=${1:-} wifi pass again country guess zone mac='' key='' laptop='' own theirs='' f
 	[[ -n "$at" && -d "$at" ]] || die "Give the folder where the card's bootfs part is open, for example: pi.sh write /run/media/$USER/bootfs"
 	card_ok "$at"
+	if on_laptop; then
+		ask_pc
+		say "The PC told its network card and its key."
+	fi
 
 	say "The Wi-Fi the Pi will use: 2.4 GHz, and not a guest network."
 	while true; do
@@ -185,7 +236,7 @@ cmd_write() {
 	done
 
 	zone="$(timedatectl show -p Timezone --value)"
-	zone_ok "$zone" || die "This PC's time zone could not be read. Nothing written."
+	zone_ok "$zone" || die "The time zone could not be read. Nothing written."
 	guess="$(zone_country "$zone")"
 	while true; do
 		read -rp "  Country, two letters${guess:+, Enter for $guess}: " country || die "Nothing written."
@@ -195,25 +246,21 @@ cmd_write() {
 		printf '  Two letters, like GB.\n'
 	done
 
-	own="$HOME/.ssh/id_ed25519.pub"
-	if [[ ! -e "$own" ]]; then
-			# Ai - this PC has no key of its own yet, so it gets one; with no
-			#      answer to its question, ssh-keygen replaces nothing
-		[[ -d "$HOME/.ssh" ]] || mkdir -m 700 "$HOME/.ssh"
-		ssh-keygen -q -t ed25519 -N '' -C '' -f "${own%.pub}" < /dev/null > /dev/null 2>&1 || own=''
-	fi
-		# Ai - the PC lets the laptop in already (36-away): the same key, when it
-		#      is the only one there
-	pub_clean "$HOME/.ssh/authorized_keys" > /dev/null 2>&1 && theirs="$HOME/.ssh/authorized_keys"
-	say "Your public SSH key, the .pub file. It can do everything on the Pi."
-	key="$(read_key "File${own:+, Enter for $own}: " "$own")" || die "Nothing written."
-	[[ -n "$key" ]] || die "A key is needed, the Pi takes no password. Make one with: ssh-keygen -t ed25519"
-	say "The laptop's public key. It will only be able to wake the PC."
-	laptop="$(read_key "File, or Enter for ${theirs:-none}: " "$theirs")" || die "Nothing written."
-	[[ "$laptop" != "$key" ]] || die "That is the same key twice. Give the laptop a key of its own, or press Enter."
+	if [[ -z "$key" ]]; then
+		own="$(own_key)" || own=''
+			# Ai - the PC lets the laptop in already (36-away): the same key,
+			#      when it is the only one there
+		pub_clean "$HOME/.ssh/authorized_keys" > /dev/null 2>&1 && theirs="$HOME/.ssh/authorized_keys"
+		say "Your public SSH key, the .pub file. It can do everything on the Pi."
+		key="$(read_key "File${own:+, Enter for $own}: " "$own")" || die "Nothing written."
+		[[ -n "$key" ]] || die "A key is needed, the Pi takes no password. Make one with: ssh-keygen -t ed25519"
+		say "The laptop's public key. It will only be able to wake the PC."
+		laptop="$(read_key "File, or Enter for ${theirs:-none}: " "$theirs")" || die "Nothing written."
+		[[ "$laptop" != "$key" ]] || die "That is the same key twice. Give the laptop a key of its own, or press Enter."
 
-	say "The PC"
-	mac="$(read_card)" || die "Nothing written."
+		say "The PC"
+		mac="$(read_card)" || die "Nothing written."
+	fi
 
 	set_values "$wifi" "$pass" "$country" "$zone" "$mac" "$key" "$laptop"
 		# Ai - all three first in memory, so a mistake leaves the card as it was
@@ -234,6 +281,7 @@ cmd_write() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	case "${1:-}" in
 		write) cmd_write "${2:-}" ;;
-		*)     sed -n '2,6s/^\t# \(Ai - \)\?/  /p' "$0"; exit 1 ;;
+		pc)    cmd_pc ;;
+		*)     sed -n '2,8s/^\t# \(Ai - \)\?/  /p' "$0"; exit 1 ;;
 	esac
 fi

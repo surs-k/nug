@@ -26,22 +26,28 @@ You need the Pi, its power supply, a microSD card of 8 GB or more, the PC on a n
 
 ## Card
 
-1. On the PC, type `sudo pacman -S --needed rpi-imager`, then open Raspberry Pi Imager.
-2. Choose Raspberry Pi Zero 2 W.
-3. Choose Raspberry Pi OS (other), then Raspberry Pi OS Lite (64-bit).
-4. Choose the card.
-5. Skip the customisation, and write.
-6. Pull the card out and put it back in.
-7. Open `bootfs` in the file manager.
-8. Type `bash ~/rebuild/scripts/pi.sh write /run/media/$USER/bootfs` and answer its questions. For the two keys, press Enter.
-9. Eject the card.
+On the laptop, or on the PC if that has a card reader. A card that was in the Pi before is written anew as well: everything on it goes.
+
+1. On the laptop, with the PC on, type `pc setup`. It asks which one the PC is and your name there. It will say that no Pi is there yet; that is right for now. On the PC, skip this.
+2. Shut the Pi down if it runs, take its card out and put it into the laptop's reader. Unplug other USB drives you don't need.
+3. Type `sudo pacman -S --needed rpi-imager`, then `env -u DISPLAY rpi-imager`. From the launcher its window would not open. It asks for your admin password. When the connection window asks about it, allow it.
+4. Choose Raspberry Pi Zero 2 W.
+5. Choose Raspberry Pi OS (other), then Raspberry Pi OS Lite (64-bit).
+6. Choose the card. On the laptop it is called Internal SD card reader. Leave "Exclude system drives" on.
+7. Skip the customisation, and write.
+8. Pull the card out and put it back in.
+9. Open `bootfs` in the file manager.
+10. Type `bash ~/rebuild/scripts/pi.sh write /run/media/$USER/bootfs`. It asks for your Wi-Fi. On the laptop it gets the rest from the PC; on the PC, press Enter for the two keys.
+11. Eject the card.
+
+If the laptop can't reach the PC: copy `cmdline.txt`, `config.txt`, `user-data`, `network-config` and `meta-data` from `bootfs` into a new folder on a USB stick. On the PC, type `bash ~/rebuild/scripts/pi.sh write` followed by that folder, and press Enter for the two keys. Copy `user-data`, `network-config` and `meta-data` back onto `bootfs`, then delete the folder: it holds your Wi-Fi password.
 
 ## Pi
 
-1. Put the card in the Pi and plug it in.
+1. If Tailscale's Machines page still lists an old `pi`, remove it there. Then put the card in the Pi and plug it in.
 2. Wait ten minutes. It sets itself up and restarts once.
 3. Open your router's page and find `pi` in its list of devices, with its address.
-4. On the PC, type `ssh pi@` followed by that address, and answer `yes`.
+4. On the PC, type `ssh pi@` followed by that address, and answer `yes`. If it says that the key has changed, the PC knew this Pi before: type `ssh-keygen -R` followed by the address, and try again.
 5. Type `sudo tailscale up`. If it says "command not found", wait five minutes more.
 6. Open the link it shows, and approve the Pi.
 7. On [Tailscale's Machines page](https://login.tailscale.com/admin/machines), open the menu beside `pi` and choose Disable key expiry. Do the same for the PC. Without this they drop off after 180 days.

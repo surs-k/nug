@@ -243,7 +243,8 @@ EOF
 	printf 'restrict,pty,command="x" ssh-ed25519 AAAA/me+\nrestrict,pty,command="x" ssh-ed25519 AAAA/lost+=\n' > "$T/door/keys"
 	printf '#!/bin/sh\ntest ! -e "$T/no-sudo" || exit 1\ntest "$1" = -v || "$@"\n' > "$T/bin/sudo"
 	printf '#!/bin/sh\necho "$*" >> "$T/made"\n' > "$T/bin/mkinitcpio"
-	printf '#!/bin/sh\necho ADDRESS\n' > "$T/bin/tailscale"
+		# an old card's Pi is still listed, the one written again is pi-1
+	printf '#!/bin/sh\necho "OLD pi me linux offline, last seen 9d ago"\necho "ADDRESS pi-1 me linux -"\necho "NO pixel me android -"\n' > "$T/bin/tailscale"
 	printf '#!/bin/sh\necho "$*" >> "$T/pi"\n' > "$T/bin/ssh"
 	mkdir -p "$HOME/.config/sunshine"
 	printf '{"username":"me","root":{"named_devices":[{"name":"laptop"}]}}' > "$HOME/.config/sunshine/sunshine_state.json"
