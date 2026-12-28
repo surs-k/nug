@@ -6,6 +6,7 @@
 	{ "id": "find", "group": "Island", "name": "Find a file", "keys": ["SUPER + SHIFT + E"], "do": "open Launcher.files" },
 	{ "id": "looks", "group": "Island", "name": "Change the look", "keys": ["SUPER + SHIFT + T"], "do": "open Looks" },
 	{ "id": "wallpapers", "group": "Island", "name": "Change the wallpaper", "keys": ["SUPER + SHIFT + W"], "do": "open Wallpapers" },
+	{ "id": "try", "group": "Island", "name": "Try the looks one by one", "keys": [], "do": "open Try" },
 	{ "id": "settings", "group": "Island", "name": "Settings", "keys": ["SUPER + I"], "do": "do settings" },
 	{ "id": "keys", "group": "Island", "name": "Show all keys", "keys": ["SUPER + slash"], "do": "open AllKeys" },
 
@@ -35,6 +36,7 @@
 	{ "id": "group", "group": "Windows", "name": "Stack as tabs", "keys": ["SUPER + G"], "do": "lua hl.dsp.group.toggle()" },
 	{ "id": "groupBack", "group": "Windows", "name": "Previous tab", "keys": ["SUPER + CTRL + H"], "do": "lua hl.dsp.group.prev()" },
 	{ "id": "groupNext", "group": "Windows", "name": "Next tab", "keys": ["SUPER + CTRL + L"], "do": "lua hl.dsp.group.next()" },
+	{ "id": "see", "group": "Windows", "name": "Solid, dark glass or clear", "keys": ["SUPER + C"], "do": "do window.see" },
 	{ "id": "muteWindow", "group": "Windows", "name": "Mute this window", "keys": ["SUPER + CTRL + M"], "do": "do sound.window" },
 
 	{ "id": "space", "group": "Workspaces", "name": "Go to workspace 1 to 10", "keys": ["SUPER + #"], "series": "numbers", "do": "lua hl.dsp.focus({ workspace = %d })" },

@@ -51,9 +51,10 @@ Singleton {
 	// you chose these: they are copied in, and then take the same way
 	function take(paths) {
 		mine = true
+		const sky = Look.sky ? Settings.look.name : ""
 		let left = paths.length
 		for (const p of paths) Papers.bring(p, Papers.folder, "", "copy", (how, path) => {
-			if (path) queue = queue.concat([{ path: path, copy: true }])
+			if (path) queue = queue.concat([{ path: path, copy: true, sky: sky }])
 			else failed = failed.concat([{ name: p.split("/").pop(), why: how }])
 			if (--left === 0) work()
 		})
@@ -74,7 +75,8 @@ Singleton {
 	}
 	Timer { id: later; interval: 700; onTriggered: root.work() }
 	function sort(it, p) {
-		let look = Hues.home(p, it.anyway || OwnLooks.typo), made = null
+		// one you add while you are under a sky stays there when it is dark as a night
+		let look = it.sky && p.seen < 0.25 ? it.sky : Hues.home(p, it.anyway || OwnLooks.typo), made = null
 		if (look === "") { made = Hues.make(p); look = made.name }
 		Papers.bring(it.path, Papers.folderOf(look), "", it.copy ? "mine" : "", (how, path) => {
 			if (!path) return over(it, null, how)

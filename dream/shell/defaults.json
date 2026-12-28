@@ -6,11 +6,13 @@
 		"glass": null,
 		"round": null,
 		"textScale": 1,
+		"icons": "own",
 		"motion": "normal",
 		"kept": {}
 	},
 	"island": {
 		"side": "top",
+		"shape": "bare",
 		"height": 32,
 		"gap": 6,
 		"hover": true,
@@ -41,6 +43,9 @@
 		"picture": false
 	},
 	"sky": {
+		"stars": "soft",
+		"line": "thread",
+		"meteors": "always",
 		"links": 3,
 		"keys": {},
 		"own": []
@@ -80,7 +85,13 @@
 	"windows": {
 		"gap": null,
 		"border": 2,
+		"front": "solid",
+		"each": { "kitty": "clear" },
 		"others": 0.75,
+		"sharp": true,
+		"edge": "fine",
+		"opens": "corners",
+		"adapt": true,
 		"blur": true,
 		"shadow": true,
 		"sync": false
@@ -103,6 +114,9 @@
 		"turned": false,
 		"eraser": true
 	},
+	"lock": {
+		"look": "sky"
+	},
 	"away": {
 		"lockMinutes": 10,
 		"screenOffMinutes": 11
@@ -115,6 +129,9 @@
 	},
 	"updates": {
 		"check": true
+	},
+	"wallpapers": {
+		"gone": {}
 	},
 	"apps": {
 		"terminal": "kitty",

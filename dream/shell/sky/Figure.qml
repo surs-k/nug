@@ -16,6 +16,7 @@ Item {
 	property int near: -1                  // the star under the pointer
 	property bool named: false             // the pointer is on its name
 	property real strength: 1              // fades with the rest of the sky, but not while it blooms
+	property var taken: []                 // the stars you have linked so far, for the rings of a star chart
 	readonly property bool blooming: play.running
 	signal done()
 
@@ -90,7 +91,7 @@ Item {
 		readonly property real dx: a && b ? b.x - a.x : 0
 		readonly property real dy: a && b ? b.y - a.y : 0
 		readonly property real full: Math.hypot(dx, dy)
-		readonly property real gap: Math.min(9, full * 0.2)
+		readonly property real gap: Sky.line === "chart" ? Math.min(12, full * 0.3) : Math.min(9, full * 0.2)
 		x: a ? a.x + dx / Math.max(1, full) * gap : 0
 		y: a ? a.y + dy / Math.max(1, full) * gap : 0
 		width: Math.max(0, (full - 2 * gap) * part)
@@ -104,7 +105,9 @@ Item {
 			ways: root.way
 			t: root.grown
 			opacity: root.show * (root.map ? 0.5 : 0.62)
+			Loader { active: Sky.line !== "thread"; width: parent.width; sourceComponent: Strip { way: Sky.line; turn: parent.parent.index } }
 			Rectangle {
+				visible: Sky.line === "thread"
 				y: -height / 2; width: parent.width; height: 1.2
 				antialiasing: true
 				gradient: Gradient {
@@ -124,9 +127,10 @@ Item {
 			ways: root.light
 			t: root.run
 			opacity: root.ebb ? Math.min(0.92, root.bloom * 1.5) : 0.92
-			Image { x: -4; y: -height / 2; width: parent.width + 8; height: 24; source: "beam.png" }
-			Image { x: -4; y: -height / 2; width: parent.width + 8; height: 40; source: "beam.png"; opacity: root.bloom * 0.7; visible: opacity > 0 }
-			Image { x: parent.width - width / 2; y: -height / 2; width: 44; height: 44; source: "halo.png"; visible: beam.part > 0 && beam.part < 1 && beam.w.t0 >= 0 }          // the light's head
+			Loader { active: Sky.line !== "thread"; width: parent.width; sourceComponent: Strip { way: Sky.line; turn: beam.index; loose: root.ebb || root.bloom > 0 ? 0 : 0.5; Behavior on loose { NumberAnimation { duration: 260 * Look.pace; easing.type: Easing.OutCubic } } } }
+			Image { x: -4; y: -height / 2; width: parent.width + 8; height: 24; source: "beam.png"; visible: Sky.line === "thread" }
+			Image { x: -4; y: -height / 2; width: parent.width + 8; height: 40; source: "beam.png"; opacity: root.bloom * 0.7; visible: opacity > 0 && Sky.line === "thread" }
+			Image { x: parent.width - width / 2; y: -height / 2; width: 44; height: 44; source: "halo.png"; visible: Sky.line !== "chart" && beam.part > 0 && beam.part < 1 && beam.w.t0 >= 0 }          // the light's head
 		}
 	}
 	Repeater {
@@ -137,6 +141,7 @@ Item {
 			star: root.stars[index] ?? { x: 0, y: 0, size: 0, kind: 0, dim: 0 }
 			glow: root.near === index ? 1 : root.lit && !root.map ? 0.22 : 0
 			light: hot ? 0.35 * (root.ebb ? Math.min(1, root.bloom * 2) : 1) + 0.65 * root.bloom : 0
+			ringed: Sky.line !== "chart" ? 0 : hot ? (root.ebb ? Math.min(1, root.bloom * 1.6) : 1) : root.taken.includes(index) ? 1 : root.lit ? root.show * (root.map ? 0.5 : 0.62) : 0
 			readonly property bool hot: root.light !== null && root.run >= (root.light.stars[index] ?? 1)
 			onHotChanged: if (hot && root.light?.stars[index] > 0) ping()
 		}

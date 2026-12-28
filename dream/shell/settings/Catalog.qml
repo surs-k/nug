@@ -26,6 +26,7 @@ Singleton {
 	readonly property var pages: [
 		{ id: "look", name: "Look", icon: "palette", words: "theme style", groups: [
 			{ bare: true, rows: [{ name: "Looks", block: "Looks", words: "theme style colours dark light mood glass night pastel forest" }] },
+			{ rows: [{ name: "Try the choices one by one", press: "Start", does: () => { Trying.step = 0; Ui.show("Try") }, about: "On your own desktop, each one at once", words: "looks options details compare test preview" }] },
 			{ name: "Colour and picture", rows: [
 				{ name: "Accent colour", block: "Accent", words: "highlight blue green red orange purple pink" },
 				{ name: "Wallpaper", block: "PaperGrid", words: "background picture image photo desktop file" }
@@ -34,7 +35,14 @@ Singleton {
 				{ name: "Text size", path: "look.textScale", pick: [[1, "Normal"], [1.1, "Large"], [1.25, "Larger"]], words: "letters font bigger smaller read" },
 				{ name: "Corners", path: "look.round", now: () => Look.l.round, slide: [0, 20, 2], say: v => v === 0 ? "Square" : v + " px", words: "round radius sharp" },
 				{ name: "See-through", path: "look.glass", now: () => Look.l.glass, slide: [0, 0.4, 0.02], back: v => 1 - v, say: v => v === 0 ? "Solid" : Math.round(v * 100) + " %", words: "glass transparent opacity blur" },
-				{ name: "Movement", path: "look.motion", pick: [["normal", "Normal"], ["calm", "Calm"], ["off", "Off"]], words: "animation motion speed slow fast" },
+				{ name: "Movement", path: "look.motion", pick: [["normal", "Normal"], ["spring", "Springy"], ["calm", "Calm"], ["off", "Off"]], words: "animation motion speed slow fast bounce spring swing" },
+				{ name: "Icons", path: "look.icons", pick: [["own", "Own colours"], ["one", "One colour"], ["chosen", "Where you are"]], words: "programs pictures monochrome colour grey" }
+			] },
+			{ name: "The stars", when: () => Look.sky, rows: [
+				{ name: "How they look", path: "sky.stars", pick: [["soft", "Quiet"], ["bright", "Bright"], ["rays", "With rays"]], words: "constellation star sky size glint" },
+				{ name: "The line in your hand", path: "sky.line", pick: [["thread", "Light"], ["dust", "Stardust"], ["chart", "Star chart"]], words: "constellation link thread dust chart" },
+				{ name: "A window opens", path: "windows.opens", pick: [["soft", "Light"], ["corners", "Four corners"], ["figure", "Out of the figure"]], about: "After you linked a figure", words: "constellation animation appear" },
+				{ name: "A shooting star with a message", path: "sky.meteors", pick: [["always", "Always"], ["sky", "Over the empty desktop"], ["never", "No"]], words: "meteor notification" },
 				...(Look.sky ? [{ name: "Links until it opens", path: "sky.links", slide: [2, 6, 1], about: "How many stars you link", words: "constellation star sky draw" }, { name: "What the constellations open", press: "Change", does: () => Sky.change(), about: "Or right click one", words: "constellation star sky program shortcut" }] : [])
 			] },
 			{ rows: [{ name: "Save as a look of my own", block: "SaveLook", words: "keep name new theme" }] }
@@ -42,6 +50,7 @@ Singleton {
 		{ id: "island", name: "Island", icon: "toolbar", words: "bar panel time", groups: [
 			{ rows: [
 				{ name: "Where it is", path: "island.side", pick: [["top", "Top"], ["bottom", "Bottom"]], words: "position place edge" },
+				{ name: "Its shape", path: "island.shape", pick: [["bare", "Only the time"], ["pill", "A pill"], ["edge", "Part of the edge"]], words: "form round notch plain transparent" },
 				{ name: "Height", path: "island.height", slide: [28, 44, 4], say: v => v + " px", words: "size thick" },
 				{ name: "Opens when you rest on it", path: "island.hover", flip: true, words: "hover pointer mouse glance" },
 				{ name: "Workspaces under the time", path: "island.spaces", pick: [["auto", "When hidden"], ["always", "Always"], ["never", "Never"]], about: "When one with windows is out of sight", words: "dots marks numbers virtual desktops" },
@@ -92,11 +101,18 @@ Singleton {
 			{ bare: true, rows: [{ name: "Windows", block: "WindowsSketch", hide: true }] },
 			{ rows: [
 				{ name: "Space between", path: "windows.gap", now: () => Look.l.gap, slide: [0, 32, 2], say: v => v === 0 ? "None" : v + " px", words: "gap distance margin" },
-				{ name: "Frame", path: "windows.border", slide: [0, 6, 1], say: v => v === 0 ? "None" : v + " px", words: "border edge line outline" },
+				{ name: "Fits how many there are", path: "windows.adapt", flip: true, about: "One alone is rounder with more space, six or more stand close", words: "gap corners round single many adaptive smart" },
+				{ name: "How the one you are in stands out", path: "windows.edge", pick: [["frame", "Frame"], ["fine", "Fine line"], ["glow", "Glow"]], words: "border edge line outline active focus light" },
+				{ name: "Frame", path: "windows.border", when: () => Settings.windows.edge === "frame", slide: [0, 6, 1], say: v => v === 0 ? "None" : v + " px", words: "border edge line outline" },
+				{ name: "Shadow", path: "windows.shadow", when: () => Settings.windows.edge !== "glow", flip: true }
+			] },
+			{ name: "See-through", rows: [
+				{ name: "The window you are in", path: "windows.front", pick: See.ways.map(w => [w.value, w.text]), words: "opacity transparent active glass see-through blur" },
 				{ name: "The windows you are not in", path: "windows.others", slide: [0.5, 1, 0.05], say: v => v === 1 ? "Solid" : Math.round(v * 100) + " %", words: "opacity transparent others inactive solid see-through" },
-				{ name: "Blur", path: "windows.blur", flip: true, about: "Behind windows and panels you can see through", words: "glass frost" },
-				{ name: "Shadow", path: "windows.shadow", flip: true }
-			] }
+				{ name: "What is behind those stays sharp", path: "windows.sharp", when: () => Settings.windows.blur, flip: true, about: "Else it is blurred, as behind dark glass", words: "blur glass clear others inactive" },
+				{ name: "Blur", path: "windows.blur", flip: true, about: "Behind dark glass and panels", words: "glass frost" }
+			] },
+			{ name: "Each program, while you are in it", rows: [{ name: "Each program", block: "Glasses", bare: true, words: "opacity transparent see-through glass clear solid terminal" }] }
 		] },
 		{ id: "keys", name: "Keys", icon: "keyboard", words: "shortcuts hotkeys", groups: [{ bare: true, rows: [{ name: "Keys", block: "KeyTable", hide: true }] }] },
 		{ id: "screens", name: "Screens", icon: "monitor", words: "display", groups: [{ bare: true, rows: [
@@ -142,6 +158,10 @@ Singleton {
 			{ name: "When you are away", foot: "A film or a game that fills the screen keeps it awake. The computer never goes to sleep by itself.", rows: [
 				{ name: "Lock", path: "away.lockMinutes", choose: () => root.minutes, words: "screen password pin time after idle" },
 				{ name: "Dark screen", path: "away.screenOffMinutes", choose: () => root.minutes, words: "off monitor idle time after sleep" }
+			] },
+			{ name: "The lock screen", rows: [
+				{ name: "How it looks", path: "lock.look", pick: [["soft", "Blurred"], ["sky", "Clear"], ["bare", "Only the time"]], words: "picture clock pin stars wallpaper" },
+				{ name: "See it", press: "Lock now", does: () => Session.lock(), words: "try test" }
 			] },
 			{ name: "Night light", rows: [
 				{ name: "Warmer colours", pick: [["off", "Off"], ["on", "On"], ["evening", "In the evening"]], words: "night light blue eyes red sunset",

@@ -9,10 +9,18 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- Constellations wears a new sky, Deep sky, with a second one beside it, Clear night. Every wallpaper can be removed, also those that came with Dream: the file goes, an update leaves it away, and Settings, Look, brings it back.
+- "Try the looks", in the launcher and in Settings: thirteen choices, one at a time on your own desktop, with a button that shows each one at work. Three kinds of stars, three lines to link them with, how a window opens after a figure, whether a message comes as a shooting star, how see-through windows are, how the one you are in stands out, corners and gaps, the time, movement, icons, the lock screen.
+- After you link a figure, four of its stars fly to the corners of the window it opens, in 150 milliseconds; the window never waits for them. A message lets a star fall, then the island opens.
+- One window alone stands with softer corners and more room, from six on they stand closer. Hyprland counts them by itself.
+- How see-through a window is while you are in it, for each program: solid, dark glass or clear, with Super+C. The terminal ships clear. The windows you are not in show the wallpaper sharp behind them.
+- The lock screen shows the picture sharp, with the stars you link where they stand, and a star for each letter you type.
+- The time stands alone at the top edge, without the pill behind it, and a little higher. Settings, The island, "Its shape", has the pill, and one that grows out of the edge.
+- A dark picture you add while you wear Constellations stays with it, and any picture can be moved there from its menu.
 - Dream shows how busy the computer is in percent: processor, memory, graphics card and its memory. Settings, The island, "How busy the computer is" puts them beside the time, always or while something works hard, and you pick which ones. The Computer view has them too, for each program as well; a small switch there changes between percent and GB, and a pin keeps the percentages beside the time. Nothing is measured while the screen is locked.
 - A laptop that folds over: the picture, touch and the pen turn with it, by its motion sensor, or by the hinge alone where there is none. Home shows a switch, Turning, only while it is folded or turned: "Stays this way" holds the picture for reading in bed. Settings, Screens switches it off. `dream check` says what the laptop tells about itself. Proven with a pretend folding laptop in the VM; the real one is yours to try.
 - Dream on a touchpad: three fingers down open Home, up the launcher, sideways the next workspace, and closing goes the same way back. Two fingers apart zoom the picture. On a touch screen one finger from the left or right edge brings the next workspace.
-- Brightness by the clock, in Dream itself: Settings, Screens, "Follows the day", with a level for noon and one for night, and each monitor a little brighter or darker beside the others. A change by hand fades back into it over three hours. A monitor that is still waking up is asked again until it answers. On a laptop it is off until you switch it on, and its night begins at 35 %, since such a screen is nearly black long before zero.
+- Brightness by the clock, in Dream itself: Settings, Screens, "Follows the day", with a level for noon and one for night, and each monitor a little brighter or darker beside the others. A change by hand fades back into it over three hours. A monitor that is still waking up is asked again until it answers, also when none answered because the PC was falling asleep right then. On a laptop it is off until you switch it on, and its night begins at 35 %, since such a screen is nearly black long before zero.
 - Dream says when your Mullvad time runs out, from three days before. It asks for the day only; your account's number stays where it is.
 - The Pi's card can be written on the laptop, in its own card reader. There `pi.sh` asks the PC for its network card and its key over the road `pc setup` made, so the Pi obeys the PC and lets the laptop only wake it, as when the card is written on the PC.
 - `rebuild --only` takes several stages at once, and `rebuild-update` names everything that changed as one command, without the stages this machine left out.
@@ -125,6 +133,9 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A new Bluetooth mouse or headset pairs from Dream's own page and stays: nothing on the computer said yes to a new one, so it connected, dropped and never came back.
+- `dream set … false` in a terminal stored the word instead of switching the setting off.
+- Mullvad Browser opened larger than a laptop's screen: its window had one fixed size. It is now the largest that fits the screen, still with a page in the round steps of 200 by 100 that keep you from standing out.
 - The Pi that wakes the PC may be a first Zero W: the guide now names the 32-bit system, which every Raspberry Pi starts, the card's check refuses the 64-bit one, and the daily updates cover both.
 - Tailscale came up after a restart only now and then: it started a moment before Mullvad had made its list of exceptions, and Mullvad then lets a program run without one and says nothing. It waits for the list now, looks that it is on it, and tries again until it is; `rebuild verify` and the health check notice when it isn't.
 - Dream says when a card is put into a reader that is built in; it stayed silent, since Linux does not call such a card removable. A Raspberry Pi's card opens at the part you set up.

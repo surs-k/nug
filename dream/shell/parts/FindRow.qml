@@ -20,7 +20,7 @@ Item {
 		x: 12
 		width: root.lead
 		height: parent.height
-		AppIcon { anchors.centerIn: parent; visible: !!root.find?.icon; size: 32; icon: root.find?.icon ?? ""; name: root.find?.name ?? "" }
+		AppIcon { anchors.centerIn: parent; visible: !!root.find?.icon; size: 32; icon: root.find?.icon ?? ""; name: root.find?.name ?? ""; at: root.chosen }
 		Icon { anchors.centerIn: parent; visible: !root.find?.icon && !!root.find?.glyph && !shot.visible; name: root.find?.glyph ?? ""; size: 22; color: Look.text2 }
 		ClippingRectangle {
 			id: shot

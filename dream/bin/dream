@@ -57,6 +57,7 @@ look() {
 	jq -e 'type == "object"' "$mine" > /dev/null 2>&1 || mine=/dev/null
 	jq -r --argjson s "$(settings)" -s '
 		def colour: type == "string" and test("^#[0-9a-fA-F]{6}$");
+		def stand($n): . as $v | if $n > 0 and ($s.wallpapers.gone[$v] | type) == "string" then $s.wallpapers.gone[$v] | stand($n - 1) else $v end;
 		def whole($least): (map_values(select(type != "null")) | with_entries(select(.key as $k | ($least[$k] | type) as $t | $t == "null" or $t == (.value | type)))
 			| with_entries(select((.key | IN("good", "warn", "bad") | not) or (.value | colour)))) as $own | $least * $own;
 		def light: [.[1:3], .[3:5], .[5:7]] | map(ascii_downcase | explode | map(if . > 96 then . - 87 else . - 48 end) | (.[0] * 16 + .[1]) / 255 | pow(.; 2.2)) | .[0] * 0.2126 + .[1] * 0.7152 + .[2] * 0.0722;
@@ -66,7 +67,9 @@ look() {
 			then $own + { dark: (if ($own.dark | type) == "boolean" then $own.dark else ($own.base | light) < 0.2 end) }
 			else .[0][$s.look.name] // $least end | whole($least)) as $l
 		| $l.base, $l.text, (if ($s.look.accent | colour) then $s.look.accent else $l.accent end), $l.bad, $l.dark,
-			(if ($s.look.round | type) == "number" then $s.look.round else $l.round end | floor), (if $s.look.wallpaper != "" then $s.look.wallpaper else $l.wallpaper end), $s.clock.hours24, ($l.icons // ""), $l.good, $l.warn, $s.terminal.picture
+			(if ($s.look.round | type) == "number" then $s.look.round else $l.round end | floor), (if $s.look.wallpaper != "" then $s.look.wallpaper else $l.wallpaper | stand(40) end), $s.clock.hours24, ($l.icons // ""), $l.good, $l.warn, $s.terminal.picture,
+			($s.windows.each.kitty | if IN("solid", "glass", "clear") then . else $s.windows.front end),
+			($s.lock.look | if IN("sky", "bare") then . else "soft" end), ($l.sky == true)
 	' "$ROOT/shell/looks.json" "$mine"
 }
 
@@ -93,7 +96,7 @@ locked() {
 
 lock_now() {
 	locked && return 0
-	local l=() paper clock
+	local l=() paper clock how
 		# Ai - the screens go dark while hyprlock starts (shell/panels/Dusk.qml)
 	[[ -n ${DREAM_STAGE:-} ]] || ask_shell dusk > /dev/null 2>&1 &
 	mapfile -t l < <(look)
@@ -105,10 +108,29 @@ lock_now() {
 		/*)   ;;
 		*)    paper=$ROOT/wallpapers/$paper ;;
 	esac
+		# Ai - removed, or on a disk that is not there: the plain colour then
+	[[ -f $paper ]] || paper=
 	paper=${paper//#/##}          # one # begins a remark there
 	if [[ ${l[7]} == true ]]; then clock='%H:%M'; else clock='%-I:%M'; fi
+	how=${l[13]:-soft}
 	mkdir -p "$STATE"
-	cat > "$STATE/hyprlock.conf" << EOF
+	{ lock_head; "lock_$how"; } > "$STATE/hyprlock.conf"
+		# Ai - in a place of its own, so nothing that restarts takes the lock down
+		#      whatever goes wrong here, the screen must end up locked: without
+		#      that place, and then with the plain file hyprlock came with
+	local conf=$STATE/hyprlock.conf
+	[[ -z ${DREAM_STAGE:-} ]] \
+		&& systemd-run --user --quiet --collect --scope --unit="app-dream-lock-$$" -- hyprlock -q -c "$conf" && return 0
+	locked && return 0
+	hyprlock -q -c "$conf" && return 0
+	locked && return 0
+	hyprlock -q -c /usr/share/hypr/hyprlock.conf
+}
+
+	# Ai - its file, in pieces. These read l, paper and clock of lock_now
+	#      first what every look has
+lock_head() {
+	cat << EOF
 # written by "dream lock" each time, a change here is lost
 general {
 	hide_cursor = true
@@ -124,6 +146,12 @@ animations {
 	animation = inputFieldColors, 1, 1.5, out
 	animation = inputFieldDots, 1, 1, out
 }
+EOF
+}
+
+	# Ai - soft: the picture blurred, a large time
+lock_soft() {
+	cat << EOF
 background {
 	monitor =
 	path = $paper
@@ -167,17 +195,108 @@ input-field {
 	valign = center
 }
 EOF
-		# Ai - in a place of its own, so nothing that restarts takes the lock down
-		#      whatever goes wrong here, the screen must end up locked: without
-		#      that place, and then with the plain file hyprlock came with
-	local conf=$STATE/hyprlock.conf
-	[[ -z ${DREAM_STAGE:-} ]] \
-		&& systemd-run --user --quiet --collect --scope --unit="app-dream-lock-$$" -- hyprlock -q -c "$conf" && return 0
-	locked && return 0
-	hyprlock -q -c "$conf" && return 0
-	locked && return 0
-	hyprlock -q -c /usr/share/hypr/hyprlock.conf
 }
+
+	# Ai - the picture as it is, with the stars you link where they stand. What the
+	#      shell wrote down about those is only taken when it is just that
+lock_clear() {
+	local line n=0 dark=${l[4]} veil=$1
+	[[ ${l[14]:-} == true ]] || { if [[ $dark == true ]]; then veil=70; else veil=60; fi; }
+	cat << EOF
+background {
+	monitor =
+	path = $paper
+	color = $(rgba "${l[0]}")
+	blur_passes = 0
+}
+shape {
+	monitor =
+	size = 100%, 100%
+	color = $(if [[ $dark == true ]]; then rgba '#000000' "$veil"; else rgba "${l[0]}" "$veil"; fi)
+	rounding = 0
+	border_size = 0
+	position = 0, 0
+	halign = center
+	valign = center
+	zindex = 0
+}
+EOF
+	[[ ${l[14]:-} == true && -r $STATE/stars ]] || return 0
+	while IFS= read -r line; do
+		[[ $line =~ ^([A-Za-z0-9-]{1,32})\ (-?[0-9]{1,5})\ (-?[0-9]{1,5})\ ([0-9]{1,3})\ ((star|sun|ray)[0-6])$ && -f $ROOT/shell/sky/${BASH_REMATCH[5]}.png ]] || continue
+		(( ++n <= 400 )) || break
+		cat << EOF
+image {
+	monitor = ${BASH_REMATCH[1]}
+	path = $ROOT/shell/sky/${BASH_REMATCH[5]}.png
+	size = ${BASH_REMATCH[4]}
+	rounding = 0
+	border_size = 0
+	position = ${BASH_REMATCH[2]}, ${BASH_REMATCH[3]}
+	halign = center
+	valign = center
+	zindex = 1
+}
+EOF
+	done < "$STATE/stars"
+}
+
+	# Ai - a label and a field that need nothing behind them; the field is only there
+	#      through its words and what you type, a star for each letter
+lock_time() {           # letters, how large, how far up, where
+	cat << EOF
+label {
+	monitor =
+	text = cmd[update:5000] date '+$clock'
+	color = $(rgba "${l[1]}")
+	font_size = $2
+	font_family = $1
+	shadow_passes = 2
+	shadow_size = 3
+	shadow_color = $(rgba "${l[0]}" d0)
+	position = 0, $3
+	halign = center
+	valign = $4
+	zindex = 2
+}
+EOF
+}
+lock_field() {          # goes when it is empty, its words, how far up
+	cat << EOF
+input-field {
+	monitor =
+	size = 420, 56
+	outline_thickness = 2
+	inner_color = $(rgba "${l[0]}" 00)
+	outer_color = $(rgba "${l[1]}" 00)
+	check_color = $(rgba "${l[2]}" 90)
+	fail_color = $(rgba "${l[3]}")
+	capslock_color = $(rgba "${l[3]}")
+	font_color = $(rgba "${l[1]}")
+	font_family = Adwaita Sans
+	rounding = 28
+	dots_text_format = <span font_family="Adwaita Mono">✦</span>
+	dots_size = 0.5
+	dots_spacing = 0.35
+	dots_center = true
+	fade_on_empty = $1
+	fade_timeout = 1500
+	placeholder_text = $2
+	check_text = One moment
+	fail_text = \$FAIL
+	position = 0, $3
+	halign = center
+	valign = center
+	zindex = 2
+}
+EOF
+}
+
+	# Ai - sky: a large, light time over it
+lock_sky() { lock_clear 38; lock_time 'Adwaita Sans Light' 84 120 center; lock_field false 'PIN or password' -30; }
+
+	# Ai - bare: the time small, where the island has it, and nothing else until you type
+lock_bare() { lock_clear 00; lock_time 'Adwaita Sans Semi-Bold' 10 -12 top; lock_field true '' -30; }
 
 lock() {
 	if [[ -z ${DREAM_STAGE:-} ]] && systemctl --user --quiet is-active dream-idle.service; then
@@ -364,7 +483,7 @@ case ${1:-} in
 	do)      if [[ -n ${2:-} ]]; then ask_shell act "$2"; else ask_shell acts; fi ;;
 	tell)    ask_shell tell "${2:-Word}" "${3:-}" ;;
 	get)     ask_shell get "${2:?which setting?}" ;;
-	set)     v=${3?what value?}; jq -e . <<< "$v" > /dev/null 2>&1 || v=$(jq -n --arg v "$v" '$v')
+	set)     v=${3?what value?}; jq -se 'length == 1' <<< "$v" > /dev/null 2>&1 || v=$(jq -n --arg v "$v" '$v')
 			# Ai - the space in front keeps qs from taking ["a","b"] for two words
 		ask_shell set "${2:?which setting?}" " $v" ;;
 	lock)    if [[ ${2:-} == now ]]; then lock_now; else lock; fi ;;

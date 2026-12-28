@@ -82,7 +82,7 @@ Column {
 			title: d ? Bt.name(d) : ""
 			strong: d?.connected ?? false
 			about: !d ? "" : d.state === BluetoothDeviceState.Disconnecting ? "Disconnecting…" : busy ? (Bt.pairing ? "Pairing…" : "Connecting…")
-				: bad ? (d.paired ? "It did not answer. Is it on, and near?" : "It did not pair. Is it still in pairing mode?") : d.connected ? "Connected" : ""
+				: bad ? (d.paired ? "It did not answer. On, and near? Then forget it, and pair it again." : "It did not pair. Is it still in pairing mode?") : d.connected ? "Connected" : ""
 			aboutColor: bad ? Look.bad : Look.text2
 			trailing: [
 				Icon { visible: line.weak; name: "battery_alert"; size: 18; color: Look.warn; anchors.verticalCenter: parent?.verticalCenter },

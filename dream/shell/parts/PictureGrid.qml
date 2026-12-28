@@ -15,8 +15,8 @@ FocusScope {
 
 	Process {
 		running: true
-		// hidden folders, and those of programs, have none of yours
-		command: ["sh", "-c", 'find "$1" -mindepth 1 -maxdepth 6 \\( -name ".*" -o -name node_modules -o -name steamapps \\) -prune -o -type f -size +30k -regextype posix-extended -iregex ".*\\.(jpe?g|png|webp|avif|jxl|bmp|heic)" -printf "%T@ %p\\0" 2> /dev/null | sort -zrn | head -zn 400 | cut -zd " " -f 2-', "sh", Settings.user]
+		// hidden folders, those of programs and the project's own have none of yours
+		command: ["sh", "-c", 'find "$1" -mindepth 1 -maxdepth 6 \\( -name ".*" -o -name node_modules -o -name steamapps -o -path "*/dream/wallpapers" \\) -prune -o -type f -size +30k -regextype posix-extended -iregex ".*\\.(jpe?g|png|webp|avif|jxl|bmp|heic)" -printf "%T@ %p\\0" 2> /dev/null | sort -zrn | head -zn 400 | cut -zd " " -f 2-', "sh", Settings.user]
 		stdout: StdioCollector { onStreamFinished: { root.all = text.split("\0").filter(f => f); root.ready = true } }
 	}
 	GridView {

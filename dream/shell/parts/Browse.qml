@@ -28,6 +28,7 @@ FocusScope {
 	property Item home: base               // where the keyboard belongs when it is not in the search
 	property string note: ""               // stands in place of the name for a while
 	property string empty: "Nothing like that"
+	property string none: "Nothing here"   // when there is nothing at all, search or not
 	readonly property alias base: base     // has the keyboard when nothing else has. Not the view itself: that would hand it to whoever had it last
 	property alias search: search
 	property alias face: dial.face
@@ -161,7 +162,7 @@ FocusScope {
 	Label {
 		anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: dial.verticalCenter; verticalCenterOffset: -17 }
 		visible: !root.page && dial.count === 0
-		text: search.text !== "" ? root.empty : "Looking for the pictures"
+		text: !Papers.ready ? "Looking for the pictures" : root.all.length ? root.empty : root.none
 		color: Look.text2
 	}
 	Choices {

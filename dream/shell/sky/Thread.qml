@@ -1,5 +1,7 @@
 // The line of light between a star and your hand, or the next star. It bends behind a
 // quick hand and swings back like a string, and grows thinner the longer it gets.
+// Stardust hangs the same way and settles once it has its second star; the dashes of a
+// star chart are straight.
 
 import QtQuick
 import QtQuick.Shapes
@@ -16,6 +18,7 @@ Item {
 	property real sy: py
 	property real pull: 0                  // 0 the end is at the hand, 1 at that star
 	property real back: 0                  // let go: 1 is all back at the first star
+	property real loose: 0.7               // stardust: how much of it is not settled yet
 	readonly property real ex: (px + (sx - px) * pull) * (1 - back) + ax * back
 	readonly property real ey: (py + (sy - py) * pull) * (1 - back) + ay * back
 	readonly property real mx: (ax + ex) / 2
@@ -32,7 +35,25 @@ Item {
 	readonly property real cx: mx + 1.7 * calm(bx.value - mx)
 	readonly property real cy: my + 1.7 * calm(by.value - my)
 
+	Loader {
+		active: Sky.line === "dust"
+		sourceComponent: Dust { ax: root.ax; ay: root.ay; bx: root.ex; by: root.ey; cx: root.cx; cy: root.cy; loose: root.loose }
+	}
+	Loader {
+		active: Sky.line === "chart"
+		// it leaves the ring round each star free
+		sourceComponent: Strip {
+			readonly property real room: Math.min(12, root.far * 0.3)
+			way: "chart"
+			x: root.ax + (root.ex - root.ax) / Math.max(1, root.far) * room
+			y: root.ay + (root.ey - root.ay) / Math.max(1, root.far) * room
+			width: Math.max(0, root.far - room * (1 + root.pull))
+			transformOrigin: Item.TopLeft
+			rotation: Math.atan2(root.ey - root.ay, root.ex - root.ax) * 180 / Math.PI
+		}
+	}
 	Shape {
+		visible: Sky.line === "thread"
 		anchors.fill: parent
 		preferredRendererType: Shape.CurveRenderer
 		component Stroke: ShapePath {

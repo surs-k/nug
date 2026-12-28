@@ -15,7 +15,7 @@ Singleton {
 	readonly property var acts: ({
 		"settings": () => Ui.openSettings(),
 		"sound.up": () => Sound.step(1), "sound.down": () => Sound.step(-1), "sound.mute": () => Sound.mute(), "sound.mic": () => Sound.muteMic(),
-		"sound.window": () => Sound.muteWindow(),
+		"sound.window": () => Sound.muteWindow(), "window.see": () => See.next(),
 		"light.up": () => Bright.step(1), "light.down": () => Bright.step(-1),
 		"media.play": () => Media.flip(), "media.next": () => Media.next(), "media.previous": () => Media.previous(),
 		"look.next": () => Look.next(), "wallpaper.next": () => Look.nextWallpaper(1), "wallpaper.previous": () => Look.nextWallpaper(-1),

@@ -40,6 +40,7 @@ Singleton {
 	readonly property var notifications: all.notifications ?? {}
 	readonly property var windows: all.windows ?? {}
 	readonly property var away: all.away ?? {}
+	readonly property var lock: all.lock ?? {}
 	readonly property var apps: all.apps ?? {}
 	readonly property var keys: all.keys ?? {}
 
@@ -79,6 +80,7 @@ Singleton {
 		saveSoon.restart()
 	}
 	function reset(path) { set(path, undefined) }
+	function hurry() { if (saveSoon.running) { saveSoon.stop(); saveSoon.triggered() } }      // for what you want to see at once
 
 	// things you made yourself: ~/.config/dream/island/*.qml, tiles/*.qml and side/*.qml
 	property list<string> own: []

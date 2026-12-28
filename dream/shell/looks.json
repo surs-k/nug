@@ -25,7 +25,7 @@
 	},
 	"Constellations": {
 		"about": "only stars; link them to open things",
-		"dark": true, "sky": true, "bare": true, "wallpaper": "Constellations/night-sky.jpg",
+		"dark": true, "sky": true, "bare": true, "wallpaper": "Constellations/deep-sky.jpg",
 		"base": "#0a1022", "glass": 0.8,
 		"text": "#e8eefc", "accent": "#8fc8ff",
 		"good": "#86dcb8", "warn": "#edc583", "bad": "#ff9186",

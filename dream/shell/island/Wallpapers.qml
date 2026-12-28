@@ -23,6 +23,7 @@ Browse {
 	words: p => p.name + " " + (Papers.told[p.small] ?? "")
 	wearing: p => Papers.hung(p, p.look !== look, was)
 	empty: "No picture like that"
+	none: "No pictures in this theme. The magnifier has a plus for yours"
 
 	Component.onCompleted: { sort(); Papers.refresh() }
 	function sort() {
@@ -44,11 +45,11 @@ Browse {
 	// ---- what can be done with one -----------------------------------------------------------
 	choices: p => {
 		const out = []
-		out.push({ icon: "drive_file_move", text: p.own ? "Move to another theme" : "Add to another theme", more: () => Hues.themes.filter(t => t.name !== p.look).map(t => ({ text: t.name, colours: [t.base, t.accent], does: () => root.shift(p, t.name) })) })
+		out.push({ icon: "drive_file_move", text: p.own ? "Move to another theme" : "Add to another theme", more: () => Hues.places.filter(t => t.name !== p.look).map(t => ({ text: t.name, colours: [t.base, t.accent], does: () => root.shift(p, t.name) })) })
 		if (p.own) {
 			out.push({ icon: "edit", text: "Rename", ask: { text: p.name, does: t => { root.settle(); Papers.rename(p, t, q => { if (q) root.turnTo(q.path) }) } } })
-			out.push({ icon: "delete", text: "Into the wastebasket", danger: true, does: () => root.drop(p) })
 		}
+		out.push({ icon: "delete", text: p.own ? "Into the wastebasket" : "Remove", danger: true, does: () => root.drop(p) })
 		return out
 	}
 	function settle() { Papers.put(Papers.look) }

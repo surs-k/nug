@@ -8,7 +8,7 @@ import Quickshell.Io
 
 Scope {
 	id: root
-	readonly property string worn: JSON.stringify([Look.l.base, Look.l.text, Look.accent, Look.l.good, Look.l.warn, Look.l.bad, Look.dark, Look.l.icons, Settings.terminal.picture])
+	readonly property string worn: JSON.stringify([Look.l.base, Look.l.text, Look.accent, Look.l.good, Look.l.warn, Look.l.bad, Look.dark, Look.l.icons, Settings.terminal.picture, See.of("kitty")])
 	// bin/dress reads your file. A theme you only look at is not in it yet, so it waits for
 	// the save; else the programs would get the theme before it, and keep it
 	readonly property string due: Settings.settled ? worn : ""

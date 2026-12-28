@@ -57,8 +57,9 @@ Singleton {
 
 	// ---- themes -------------------------------------------------------------------
 	function six(c) { const q = Qt.color(c); return "#" + [q.r, q.g, q.b].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("") }
-	// those a picture can go to; a sky draws its own
-	readonly property var themes: Look.names.filter(n => !Look.looks[n].sky).map(n => { const l = Look.looks[n]; return { name: n, dark: l.dark, base: six(l.base), accent: six(l.accent) } })
+	// where you can put a picture by hand, and those one finds its way to by itself: a sky draws its own
+	readonly property var places: Look.names.map(n => { const l = Look.looks[n]; return { name: n, dark: l.dark, base: six(l.base), accent: six(l.accent) } })
+	readonly property var themes: places.filter(t => !Look.looks[t.name].sky)
 
 	// the theme it belongs to, or "" when none is near; near by any means with "anyway"
 	function home(p, anyway) { return Sums.fit(p, themes, anyway ? 99 : 1).name }

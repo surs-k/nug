@@ -80,7 +80,12 @@ Singleton {
 	// list also names each monitor's serial number: only the plug and the wire are let through
 	Timer { id: soon; interval: 6000; running: true; onTriggered: if (find.running) restart(); else find.running = true }
 	property int tries: 0                  // one that is still waking up says nothing: it keeps its place and is asked again
+	// also when not one of them was found: a computer that goes to sleep right then is refused by all
+	function silent(names, found) { return names.some(n => !/^(eDP|LVDS|DSI|HEADLESS|SUNSHINE)/.test(n) && !found.some(m => m.name === n)) }
 	Connections { target: Quickshell; function onScreensChanged() { root.tries = 0; soon.interval = 6000; soon.restart() } }
+	// one that stayed dark all that time is asked once more when somebody comes back to it
+	property bool missing: false
+	IdleMonitor { enabled: root.missing; timeout: 120; onIsIdleChanged: if (!isIdle && root.missing) { root.tries = 3; soon.interval = 6000; soon.restart() } }
 	Process {
 		id: find
 		command: ["sh", "-c", `command -v ddcutil > /dev/null || exit 0
@@ -91,9 +96,9 @@ Singleton {
 				const l = text.split("\n").map(s => /^([\w-]+) (\d+) VCP 10 C (\d+) (\d+)/.exec(s)).filter(m => m && Number(m[4]) > 0).map(m => ({ name: m[1], bus: Number(m[2]), now: Number(m[3]), most: Number(m[4]) }))
 				if (l.length && !root.ours && !root.panel) root.level = l[0].now / l[0].most
 				const names = Quickshell.screens.map(s => s.name), kept = root.cables.filter(c => names.includes(c.name) && !l.some(m => m.name === c.name))
-				const mute = text.split("\n").some(s => /^[\w-]+ \d+ /.test(s) && !l.some(m => s.startsWith(m.name + " ")))
 				root.cables = [...l, ...kept]
-				if ((mute || kept.length) && root.tries < 4) { root.tries++; soon.interval = 15000 * root.tries; soon.restart() }
+				root.missing = root.silent(names, l)
+				if (root.missing && root.tries < 4 && !soon.running) { root.tries++; soon.interval = 15000 * root.tries; soon.restart() }
 				root.follow()
 			}
 		}

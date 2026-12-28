@@ -9,7 +9,10 @@ import qs.parts
 Item {
 	id: root
 	property bool full: false
-	width: 1
+	property bool alone: false             // nothing behind it: a soft rim keeps it readable on any picture
+	layer.enabled: alone
+	layer.effect: Rim {}
+	width: alone ? now.width + 40 : 1
 
 	SystemClock { id: clock; precision: Settings.clock.seconds ? SystemClock.Seconds : SystemClock.Minutes }
 

@@ -15,6 +15,7 @@
 
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -27,7 +28,8 @@ PanelWindow {
 	required property var modelData
 	readonly property bool atTop: Settings.island.side !== "bottom"
 	readonly property int restTall: Math.round(Settings.island.height * Math.max(1, Look.k))
-	readonly property int edge: Settings.island.gap          // from the screen's edge
+	readonly property bool joined: Settings.island.shape === "edge"        // it grows out of the screen's edge
+	readonly property int edge: joined ? 0 : Settings.island.gap           // how far it stands from that
 	readonly property int around: 36                         // room for the shadow and the small labels
 	readonly property int most: win.implicitWidth - around   // the widest a view may be
 	readonly property int tallest: win.implicitHeight - edge - around
@@ -36,13 +38,16 @@ PanelWindow {
 	readonly property bool mine: Ui.screen === modelData
 	readonly property string asked: mine ? Ui.open || Ui.flash || Ui.notice : ""
 	readonly property bool counting: asked === "Space"       // you changed workspace: Rest.qml shows their numbers for a moment
-	readonly property string view: asked && !counting ? asked : "Rest"
+	readonly property string view: asked === "" || asked === "Space" ? "Rest" : asked
 	readonly property bool used: mine && Ui.open !== ""
 	readonly property bool big: tall.goal > restTall + 16
 	property bool peek: false                                // the pointer rests on it
 	// a look can ask for an empty desktop: then it waits above the edge until you need it
 	readonly property bool empty: (Hyprland.monitorFor(modelData)?.activeWorkspace?.toplevels.values.length ?? 0) === 0
 	readonly property bool gone: Look.bare && empty && view === "Rest" && !peek && !counting && !(now?.matters ?? false)
+	// only the time, with nothing behind it: it stands a little higher, and the windows with it
+	readonly property bool alone: Settings.island.shape === "bare"
+	readonly property bool plain: alone && view === "Rest" && !peek && !counting
 	readonly property Item now: slots.front.item
 
 	screen: modelData
@@ -51,7 +56,7 @@ PanelWindow {
 	implicitWidth: Math.min(1240, screen.width)
 	implicitHeight: Math.min(920, screen.height - 24)
 	// windows begin right under it while it shows only the time; what it unfolds lies over them
-	exclusiveZone: Settings.island.overWindows ? 0 : edge + restTall + 2 - (Settings.windows.gap ?? Look.l.gap)
+	exclusiveZone: Settings.island.overWindows ? 0 : (alone ? restTall : edge + restTall + 2) - (Settings.windows.gap ?? Look.l.gap)
 
 	WlrLayershell.namespace: "dream-island"
 	WlrLayershell.layer: asked ? WlrLayer.Overlay : WlrLayer.Top
@@ -63,13 +68,17 @@ PanelWindow {
 	// blurred for a moment, a dark box round the island. Out of sight it is one point
 	Region {
 		id: glass
-		readonly property rect at: wide.moving || tall.moving || up.moving ? win.drawn : Qt.rect(card.x, card.y, card.width, card.height)
-		readonly property bool there: win.atTop ? at.y + at.height >= 1 : at.y <= win.height - 1
+		readonly property rect at: wide.moving || tall.moving || up.moving || off.moving ? win.drawn : Qt.rect(card.x, card.y, card.width, card.height)
+		readonly property bool there: !win.plain && (win.atTop ? at.y + at.height >= 1 : at.y <= win.height - 1)
 		x: there ? at.x : 0
 		y: there ? Math.max(0, Math.round(at.y)) : 0
 		width: there ? Math.max(1, at.width) : 1
 		height: there ? Math.max(1, Math.min(win.height, Math.round(at.y) + at.height) - Math.max(0, Math.round(at.y))) : 1
 		radius: there ? win.rounded(at.height) : 0
+		topLeftRadius: win.joined && win.atTop ? 0 : radius
+		topRightRadius: topLeftRadius
+		bottomLeftRadius: win.joined && !win.atTop ? 0 : radius
+		bottomRightRadius: bottomLeftRadius
 	}
 	// Hyprland hears of this glass before it gets the picture it belongs to. So while the
 	// island moves, the glass is the one of the picture before; else it runs ahead, a dark rim
@@ -87,6 +96,7 @@ PanelWindow {
 	// it opens with a little life, sideways first, and closes calmly, upwards first
 	Glide { id: wide; goal: Math.min(win.most, Math.round(win.now?.implicitWidth ?? 80)); time: 0.30; bounce: 0.15; timeBack: 0.28; bounceBack: 0.05 }
 	Glide { id: tall; goal: Math.min(win.tallest, Math.round(win.now?.implicitHeight ?? win.restTall)); time: 0.34; bounce: 0.13; timeBack: 0.25; bounceBack: 0.03 }
+	Glide { id: off; goal: win.plain ? -1 : win.edge; time: 0.30; bounce: 0.05 }         // from the edge
 	Glide { id: up; goal: win.gone ? 1 : 0; time: 0.32; bounce: 0.02; timeBack: 0.34; bounceBack: 0.14; near: 0.002 }
 
 	// a click beside the buttons of a view, or on the time
@@ -103,20 +113,48 @@ PanelWindow {
 		radius: card.radius
 		blur: win.big ? 28 : 10
 		offset.y: win.big ? 6 : 2
-		color: Look.shadow
+		color: win.plain ? Look.fade(Look.shadow, 0) : Look.shadow
+		visible: color.a > 0
 		Behavior on blur { NumberAnimation { duration: Look.ease } }
+		Behavior on color { ColorAnimation { duration: Look.ease } }
 	}
+
+	// where it joins the edge, its corners run out along it
+	component Ear: Shape {
+		id: ear
+		property bool turned: false
+		readonly property real r: win.rounded(win.restTall) * 0.85
+		visible: win.joined && r > 0 && !win.gone
+		x: turned ? card.x - r : card.x + card.width
+		y: win.atTop ? card.y : card.y + card.height - r
+		width: r; height: r
+		preferredRendererType: Shape.CurveRenderer
+		transform: Scale { origin.x: ear.r / 2; origin.y: ear.r / 2; xScale: ear.turned ? -1 : 1; yScale: win.atTop ? 1 : -1 }
+		ShapePath {
+			strokeWidth: -1
+			fillColor: card.color
+			startX: 0; startY: 0
+			PathLine { x: ear.r; y: 0 }
+			PathArc { x: 0; y: ear.r; radiusX: ear.r; radiusY: ear.r; direction: PathArc.Counterclockwise }
+			PathLine { x: 0; y: 0 }
+		}
+	}
+	Loader { active: win.joined; sourceComponent: Item { Ear { turned: true } Ear {} } }
 
 	Rectangle {
 		id: card
 		x: Math.round((parent.width - width) / 2)
 		readonly property real hidden: up.value * (height + win.edge + 14)
-		y: win.atTop ? win.edge - hidden : parent.height - win.edge - height + hidden
+		y: win.atTop ? off.value - hidden : parent.height - off.value - height + hidden
 		width: Math.round(wide.value / 2) * 2
 		height: Math.round(tall.value)
 		radius: win.rounded(height)
-		color: win.big ? Look.panel : Look.pill
-		border { width: 1; color: Look.line }
+		topLeftRadius: win.joined && win.atTop ? 0 : radius
+		topRightRadius: topLeftRadius
+		bottomLeftRadius: win.joined && !win.atTop ? 0 : radius
+		bottomRightRadius: bottomLeftRadius
+		color: win.plain ? Look.fade(Look.pill, 0) : win.big ? Look.panel : Look.pill
+		border { width: win.joined ? 0 : 1; color: win.plain ? Look.fade(Look.line, 0) : Look.line }
 		clip: true
 		Behavior on color { ColorAnimation { duration: Look.ease } }
 
@@ -125,6 +163,8 @@ PanelWindow {
 			id: slots
 			anchors.fill: parent
 			focus: true
+			layer.enabled: win.plain
+			layer.effect: Rim {}
 			property View front: a
 			readonly property View rear: front === a ? b : a
 			View { id: a }
@@ -142,6 +182,7 @@ PanelWindow {
 			visible: opacity > 0
 			opacity: win.now?.time ?? false ? 1 : 0
 			full: win.now?.dates ?? false
+			alone: win.plain
 			Behavior on opacity { NumberAnimation { duration: Look.quick } }
 		}
 	}

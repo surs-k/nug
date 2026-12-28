@@ -40,7 +40,8 @@ Item {
 			required property real hy
 			anchors.fill: parent
 			ax: fx; ay: fy; px: hx; py: hy; sx: bx; sy: by
-			Component.onCompleted: if (Look.pace > 0) snapped.start(); else pull = 1
+			Component.onCompleted: if (Look.pace > 0) { snapped.start(); settled.start() } else { pull = 1; loose = 0 }
+			NumberAnimation { id: settled; target: t; property: "loose"; to: 0; duration: 320 * Look.pace; easing.type: Easing.OutCubic }
 			NumberAnimation { id: snapped; target: t; property: "pull"; from: 0; to: 1; duration: 190 * Look.pace; easing.type: Easing.OutBack; easing.overshoot: 2 }
 		}
 	}

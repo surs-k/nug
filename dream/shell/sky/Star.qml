@@ -1,4 +1,6 @@
 // One star. It answers with a soft glow, and with a small glad pulse when it is linked.
+// Soft ones keep quiet; bright ones are larger and in their true colours, and with "rays"
+// the brightest get four fine ones.
 
 import QtQuick
 import qs.core
@@ -10,6 +12,9 @@ Item {
 	property real light: 0                 // on top of that, set by the figure while it blooms
 	property real heat: glow
 	property real pop: 0
+	property real ringed: 0                // the ring a star chart draws round it
+	readonly property string face: Sky.starFace(star)
+	readonly property real wide: Sky.starWide(star)
 	x: star.x
 	y: star.y
 	Behavior on heat { NumberAnimation { duration: root.glow > root.heat ? 140 * Look.pace : 260 * Look.pace; easing.type: Easing.OutCubic } }
@@ -24,11 +29,20 @@ Item {
 		scale: 0.72 + 0.28 * Math.min(1, root.heat + root.light) + 0.25 * root.pop
 	}
 	Image {
-		width: root.star.size; height: width; x: -width / 2; y: -width / 2
-		source: "star" + root.star.kind + ".png"
+		width: root.wide; height: width; x: -width / 2; y: -width / 2
+		source: root.face + ".png"
 		mipmap: true
 		opacity: root.star.dim
 		scale: 1 + 0.14 * root.heat + 0.16 * root.light + 0.42 * root.pop
+	}
+	Rectangle {
+		visible: root.ringed > 0.01
+		width: 19; height: width; radius: width / 2
+		x: -width / 2; y: -width / 2
+		color: "transparent"
+		antialiasing: true
+		border { width: 1.2; color: Look.mix(Look.accentText, Look.text, 0.6) }
+		opacity: root.ringed
 	}
 	Rectangle {                              // a ring runs off, like a drop in still water
 		id: ring

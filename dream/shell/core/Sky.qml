@@ -3,6 +3,9 @@ pragma Singleton
 // The look Constellations: which figures stand in the sky, what each one opens, and
 // whether the sky is called over the windows. shell/sky/ draws it, data/stars.json
 // holds the real stars. What a figure does is written as in keys.json ("app files").
+//   sky.stars   how the stars you link look: soft, bright or rays
+//   sky.line    the line between them: thread, dust or chart
+//   sky.meteors a message comes with a shooting star: always, sky (only when you see it) or never
 //   sky.links   after how many links the rest draws itself
 //   sky.keys    another thing for a figure: { "lyra": "run spotify" }
 //   sky.own     figures you drew
@@ -10,6 +13,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import qs.settings
 
 Singleton {
@@ -17,6 +21,8 @@ Singleton {
 
 	readonly property bool on: Look.sky
 	readonly property int links: Look.number(Settings.sky.links, 1, 12) ?? 3
+	readonly property string stars: ["bright", "rays"].includes(Settings.sky.stars) ? Settings.sky.stars : "soft"
+	readonly property string line: ["dust", "chart"].includes(Settings.sky.line) ? Settings.sky.line : "thread"
 	readonly property var data: { const t = on ? file.text() : ""; try { return t ? JSON.parse(t) : none } catch (e) { console.warn("stars.json:", e.message); return none } }
 	readonly property var none: ({ figures: [], skies: [] })
 	FileView { id: file; path: root.on ? Quickshell.shellDir + "/data/stars.json" : ""; blockLoading: true }
@@ -104,6 +110,35 @@ Singleton {
 		if (q !== "") return each.map(c => [Math.max(Apps.fit(c.name, q), Apps.fit(c.about, q) * 0.9), c]).filter(c => c[0] > 20).sort((a, b) => b[0] - a[0]).map(c => c[1]).concat(typed(text.trim()))
 		return now ? [Object.assign(face(now), { about: "Now" }), ...each.filter(c => c.does !== now)] : each
 	}
+	// ---- what comes of it ---------------------------------------------------------------------
+	// the window it opens: sky/Arrive.qml waits for it, with four stars of the figure in the
+	// order of the corners: top left, top right, bottom right, bottom left
+	readonly property string opens: ["soft", "figure"].includes(Settings.windows.opens) ? Settings.windows.opens : "corners"
+	property var sent: null
+	property string trial: ""              // "Try" shows it: a window of this kind closes again by itself
+	function send(where, figure) {
+		if (opens === "soft" || Look.pace === 0 || !figure) return
+		const s = figure.stars, most = f => s.reduce((b, p) => f(p) > f(b) ? p : b, s[0])
+		sent = { screen: where, box: figure.box, stars: [most(p => -p.x - p.y), most(p => p.x - p.y), most(p => p.x + p.y), most(p => p.y - p.x)] }
+		Hypr.run(`function() if dream then dream.tell(8, "${trial === "kitty" ? "kitty" : ""}") end end`)
+		waits.restart()
+	}
+	function landed(it) { if (sent === it) sent = null }
+	Timer { id: waits; interval: 8000; onTriggered: root.sent = null }
+
+	// a message: a shooting star, behind the windows' place or over them. Says whether one comes
+	signal fell(var screen)
+	property var falling: null             // the screen it falls on over the windows
+	function clear(where) { return (Hyprland.monitorFor(where)?.activeWorkspace?.toplevels.values.length ?? 1) === 0 }
+	function meteor(where) {
+		if (!on || Settings.sky.meteors === "never" || Look.pace === 0 || called || Ui.open !== "" || !where) return false
+		if (clear(where)) fell(where)
+		else if (Settings.sky.meteors === "sky" || falling) return false
+		else falling = where
+		return true
+	}
+	signal show(string id, bool whole)     // "Try" wants to see a figure: its lines, or all that comes of it
+
 	function perform(does, where) {
 		if (does.startsWith("open ")) { const p = does.slice(5).split("."); Ui.show(p[0], p[1], where) }
 		else Finder.perform(does)
@@ -118,6 +153,23 @@ Singleton {
 	}
 	function add(figure) { const id = "own-" + Date.now().toString(36); Settings.set("sky.own", own.concat([Object.assign({ id: id }, figure)])); return id }
 	function remove(id) { Settings.set("sky.own", own.filter((o, i) => (o.id ?? "own" + i) !== id)) }
+
+	// ---- how a star looks --------------------------------------------------------------------
+	function starFace(star) { return (stars === "soft" ? "star" : stars === "rays" && (star.mag ?? 3) < 1.6 ? "ray" : "sun") + star.kind }
+	function starWide(star) { return star.size * (stars === "soft" ? 1 : 1.5 + 0.30 * Math.max(0, Math.min(3.4, 3.4 - (star.mag ?? 3)))) }
+
+	// the lock screen has the same stars: "dream lock" reads them from this file, one a line:
+	// screen, how far right of and above its middle, how wide, which picture. All in the
+	// screen's own points, as hyprlock counts
+	property var told: ({})
+	function tell(screen, figures, w, h, scale) {
+		if (!on || w < 100 || h < 100) return
+		const n = v => Math.round(v * scale)
+		told = Object.assign({}, told, { [screen]: figures.reduce((l, f) => l.concat(f.stars), []).map(s => [screen, n(s.x - w / 2), n(h / 2 - s.y), n(starWide(s)), starFace(s)].join(" ")).join("\n") })
+		tells.restart()
+	}
+	Timer { id: tells; interval: 1200; onTriggered: { const t = Object.values(root.told).join("\n") + "\n"; if (t !== kept.text()) kept.setText(t) } }
+	FileView { id: kept; path: Settings.state + "/stars"; atomicWrites: true; printErrors: false }
 
 	// ---- where they stand ------------------------------------------------------------------
 	// for a screen of this size: { id: { id, stars: [{ x, y, size, kind, dim, reach }], links, box, k } }

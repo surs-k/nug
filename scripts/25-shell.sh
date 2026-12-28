@@ -130,6 +130,15 @@ mkdir -p "$DST.new"
 cp -R "$SRC/." "$DST.new/"
 rm -f "$DST.new"/wallpapers/*.py
 chmod 755 "$DST.new"/bin/*
+	# Ai - where it came from: Settings brings a picture you removed back from here
+printf '%s\n' "$SRC" > "$DST.new/from"
+	# Ai - pictures that came with the desktop and that you removed stay away;
+	#      "wallpapers.gone" in your settings names them, as theme/file
+removed() {
+	jq -r '.wallpapers.gone? // {} | if type == "object" then keys[] else empty end' "$MINE/settings.json" 2> /dev/null \
+		| grep -E '^[^/]+/[^/]+$' | grep -vE '^\.\.?/|/\.\.?$' || true
+}
+while IFS= read -r f; do rm -f -- "${DST:?}.new/wallpapers/$f"; done < <(removed)
 [[ -d "$DST" ]] && mv "$DST" "$DST.old"
 mv "$DST.new" "$DST"
 rm -rf "${DST:?}.old"
@@ -312,7 +321,7 @@ $SUDO install -d -m 755 "$LOGIN" /etc/sddm.conf.d
 $SUDO install -m 644 "$SRC"/login/* "$LOGIN/"
 $SUDO install -m 644 "$SRC/wallpapers/$(jq -r '.["Glass night"].wallpaper' "$SRC/shell/looks.json")" "$LOGIN/wallpaper.jpg"
 printf '[Theme]\nCurrent=dream\nCursorTheme=%s\nCursorSize=24\n' "$([[ -d "$POINTER" ]] && echo Bibata-Modern-Ice)" | $SUDO tee /etc/sddm.conf.d/30-rebuild-dream.conf > /dev/null
-note "the login screen looks like Dream's lock screen"
+note "the login screen has Dream's own look"
 
 
 
@@ -324,7 +333,15 @@ section "Verify"
 check "quickshell"                  command -v qs
 check "the desktop's files"         test -f "$DST/shell/shell.qml"
 check "its lists can be read"       jq -e . "$DST/shell/defaults.json" "$DST/shell/looks.json" "$DST/keys.json" "$DST/hints.json"
-check "every theme has a picture"   sh -c "jq -r '.[].wallpaper' '$DST/shell/looks.json' | while read -r f; do test -z \"\$f\" || test -f '$DST/wallpapers/'\"\$f\" || exit 1; done"
+	# Ai - or you removed it
+pictured() {
+	local f away
+	away=$(removed)
+	while IFS= read -r f; do
+		[[ -z $f || -f $DST/wallpapers/$f ]] || grep -Fxq -- "$f" <<< "$away" || return 1
+	done < <(jq -r '.[].wallpaper' "$DST/shell/looks.json")
+}
+check "every theme has a picture"   pictured
 	# Ai - the file being there proves nothing, this asks Hyprland to read it
 check "Hyprland reads its settings" sh -c "DREAM_DIR='$DST' Hyprland --verify-config -c '$DST/hypr/hyprland.lua' 2>&1 | grep -q 'config ok'"
 check "the dream command"           sh -c "test \"\$('$HOME/.local/bin/dream' where)\" = '$DST'"

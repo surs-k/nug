@@ -32,6 +32,8 @@ ShellRoot {
 
 	Variants { model: Quickshell.screens; Wallpaper {} }
 	Variants { model: Look.sky ? Quickshell.screens : []; SkyWindow {} }
+	Variants { model: Sky.sent ? [Sky.sent.screen] : []; Arrive {} }
+	Variants { model: Sky.falling ? [Sky.falling] : []; Fall {} }
 	Variants { model: Quickshell.screens; Island {} }
 	Variants { model: Quickshell.screens; Corners {} }
 	Listen {}

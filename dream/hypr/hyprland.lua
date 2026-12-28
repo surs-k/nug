@@ -9,12 +9,14 @@ dream = require("parts.read")      -- one table, shared by the parts and by the 
 
 require("parts.away")              -- used from the laptop while nobody is here
 require("parts.look")              -- colours, gaps, frames, motion
+require("parts.see")               -- how much shines through a window
 require("parts.input")             -- keyboard, mouse, touchpad
 require("parts.tablet")            -- a drawing tablet and its pen
 require("parts.screens")           -- where each screen is, how big things are
 require("parts.fold")              -- a laptop folded over: picture, touch and pen turn with it
 require("parts.keys")              -- every key
 require("parts.rules")             -- which windows float, and other exceptions
+require("parts.tell")              -- where a new window has come, for the stars
 require("parts.start")             -- what starts with the desktop
 
 -- the shell calls this after you change something in Settings

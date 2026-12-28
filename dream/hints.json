@@ -6,6 +6,7 @@
 	{ "id": "aside", "key": "aside", "say": "puts a window out of the way" },
 	{ "id": "pull", "run": "Three fingers", "say": "down opens Home, up the launcher, sideways the next workspace", "needs": "/proc/acpi/button/lid" },
 	{ "id": "asideShow", "key": "asideShow", "say": "shows what you put out of the way, and hides it again" },
+	{ "id": "see", "key": "see", "say": "lets more or less shine through the window you are in, and remembers it" },
 	{ "id": "computer", "key": "computer", "say": "shows what keeps this computer busy" },
 	{ "id": "shotWords", "key": "shotWords", "say": "copies words out of a picture or a video" },
 	{ "id": "output", "run": "Ctrl Shift G", "say": "shows only what your last command printed" },

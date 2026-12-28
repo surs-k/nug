@@ -12,7 +12,7 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dream"
 THEMES="${XDG_DATA_HOME:-$HOME/.local/share}/themes"
 
 mapfile -t L < <("$ROOT/bin/dream" look)
-base=${L[0]} text=${L[1]} accent=${L[2]} bad=${L[3]} dark=${L[4]} icons=${L[8]:-} good=${L[9]} warn=${L[10]}
+base=${L[0]} text=${L[1]} accent=${L[2]} bad=${L[3]} dark=${L[4]} icons=${L[8]:-} good=${L[9]} warn=${L[10]} way=${L[12]:-solid}
 
 	# Ai - a colour between two others: mix '#000000' '#ffffff' 10 is 10 % of the way
 mix() {
@@ -201,7 +201,11 @@ EOF
 	printf 'cursor %s\ncursor_text_color %s\nselection_background %s\nselection_foreground %s\nurl_color %s\n' "$accent" "$bg" "$(mix "$bg" "$accent" 38)" "$text" "$accent"
 	n=0
 	for c; do printf 'color%d %s\ncolor%d %s\n' "$n" "$c" $(( n + 8 )) "$(mix "$c" "$text" 25)"; n=$(( n + 1 )); done
-	printf 'background_opacity 1\ndim_opacity 0.75\nfont_family Adwaita Mono\nbold_font auto\nitalic_font auto\nbold_italic_font auto\nfont_size 11\nwindow_padding_width 12\n'
+		# Ai - see-through behind the letters, which stay whole (hypr/parts/see.lua).
+		#      the second line lets an open one change along
+	case $way in clear) through=0.5 ;; glass) through=0.86 ;; *) through=1 ;; esac
+	printf 'background_opacity %s\ndynamic_background_opacity yes\ndim_opacity 0.75\n' "$through"
+	printf 'font_family Adwaita Mono\nbold_font auto\nitalic_font auto\nbold_italic_font auto\nfont_size 11\nwindow_padding_width 12\n'
 	printf 'active_tab_background %s\nactive_tab_foreground %s\ninactive_tab_background %s\ninactive_tab_foreground %s\n' "$soft" "$text" "$bg" "$(mix "$bg" "$text" 65)"
 } | put "$STATE/kitty/look.conf"
 	# Ai - USR1 makes kitty read its settings again, in every open window

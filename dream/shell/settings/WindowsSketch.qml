@@ -11,7 +11,8 @@ Item {
 	id: root
 	implicitHeight: 208
 	readonly property int gap: Settings.windows.gap ?? Look.l.gap
-	readonly property int frame: Settings.windows.border
+	readonly property string edge: Settings.windows.edge
+	readonly property int frame: edge === "fine" ? 1 : edge === "glow" ? 0 : Settings.windows.border
 	readonly property real middle: Math.round(width * 0.58)
 	Component.onCompleted: Papers.refresh()
 
@@ -19,8 +20,10 @@ Item {
 		id: pane
 		property bool used: false
 		property string words
-		readonly property real through: used ? 1 : Settings.windows.others
-		RectangularShadow { visible: Settings.windows.shadow; anchors.fill: parent; radius: Look.round; blur: 18; color: Qt.rgba(0, 0, 0, Look.dark ? 0.35 : 0.16) }
+		readonly property real through: used ? { glass: 0.88, clear: 0.78 }[See.front] ?? 1 : Settings.windows.others
+		readonly property bool soft: Settings.windows.blur && (used ? See.front !== "clear" : !Settings.windows.sharp)
+		readonly property bool lit: used && root.edge === "glow"
+		RectangularShadow { visible: Settings.windows.shadow || root.edge === "glow"; anchors.fill: parent; radius: Look.round; blur: parent.lit ? 34 : 18; color: parent.lit ? Look.fade(Look.accent, 0.62) : Qt.rgba(0, 0, 0, Look.dark ? 0.35 : 0.16) }
 		ClippingRectangle {
 			anchors.fill: parent
 			radius: Look.round
@@ -30,10 +33,10 @@ Item {
 				anchors.fill: parent
 				visible: pane.through < 1
 				clip: true
-				Paper { id: under; radius: 0; x: -pane.x; y: -pane.y; width: root.width; height: root.height; paper: Papers.now; layer.enabled: Settings.windows.blur; layer.effect: MultiEffect { blurEnabled: true; blurMax: 48; blur: 1; autoPaddingEnabled: false; brightness: Look.dark ? -0.12 : 0.02 } }
+				Paper { id: under; radius: 0; x: -pane.x; y: -pane.y; width: root.width; height: root.height; paper: Papers.now; layer.enabled: pane.soft; layer.effect: MultiEffect { blurEnabled: true; blurMax: 48; blur: 1; autoPaddingEnabled: false; brightness: Look.dark ? -0.12 : 0.02 } }
 			}
 			Rectangle { anchors.fill: parent; color: Look.fade(Look.mix(Look.base, Look.text, Look.dark ? 0.06 : 0), pane.through) }
-			Rectangle { anchors.fill: parent; color: "transparent"; radius: Look.round; border { width: root.frame; color: pane.used ? Look.accent : Look.fade(Look.text, Look.dark ? 0.14 : 0.18) } visible: root.frame > 0 }
+			Rectangle { anchors.fill: parent; color: "transparent"; radius: Look.round; border { width: root.frame; color: pane.used ? root.edge === "fine" ? Look.fade(Look.text, 0.6) : Look.accent : Look.fade(Look.text, Look.dark ? 0.14 : 0.18) } visible: root.frame > 0 }
 		}
 		Label { x: 16 + root.frame; y: 12 + root.frame; width: parent.width - 2 * x; opacity: pane.through; text: pane.words }
 		Column {

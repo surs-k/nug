@@ -14,18 +14,22 @@ rule("float-title", { title = "^(Choose Files|Save As.*|Confirm to replace files
 rule("modal", { title = "^(Choose Files|Open File|Save As.*|File Operation Progress|Authentication Required|File Upload.*)$", modal = true }, { float = true, center = true, pin = true })
 
 -- Dream's own Settings window
-rule("settings", { class = "^(dream|org\\.quickshell)$", title = "^(Settings|Welcome)$" }, { float = true, center = true, opacity = "1 1" })
+rule("settings", { class = "^(dream|org\\.quickshell)$", title = "^(Settings|Welcome)$" }, { float = true, center = true, opacity = "1 override 1 override" })
 
 -- a small video stays in the corner, above everything
-rule("picture-in-picture", { title = "^([Pp]icture[-\\s]?[Ii]n[-\\s]?[Pp]icture(.*))$" }, { float = true, pin = true, opacity = "1 1", move = "(monitor_w*0.73) (monitor_h*0.72)", size = "(monitor_w*0.25) (monitor_h*0.25)" })
+rule("picture-in-picture", { title = "^([Pp]icture[-\\s]?[Ii]n[-\\s]?[Pp]icture(.*))$" }, { float = true, pin = true, opacity = "1 override 1 override", move = "(monitor_w*0.73) (monitor_h*0.72)", size = "(monitor_w*0.25) (monitor_h*0.25)" })
 
 -- the terminal and the file manager take their place beside the others, their job windows float
 rule("terminal", { class = "^(kitty)$" }, { suppress_event = "maximize" })
-rule("files", { class = "^(org\\.kde\\.(dolphin|ark))$" }, { float = false, opaque = true })
+rule("files", { class = "^(org\\.kde\\.(dolphin|ark))$" }, { float = false })
 rule("files-jobs", { class = "^(org\\.kde\\.dolphin)$", title = "^(Progress Dialog|Copying|Moving|Deleting|File Already Exists) \226\128\148 Dolphin$" }, { float = true })
 
--- Mullvad Browser keeps one size, so its window does not make you stand out
-rule("mullvad", { class = "^(Mullvad Browser)$" }, { float = true, size = "1400 1000", center = true, suppress_event = "maximize" })
+-- Mullvad Browser does not make you stand out while its page is a round size many others
+-- have too: steps of 200 by 100, at most 1400 by 900. It gets the largest that fits the
+-- screen; its own guess is far too small where things are drawn 1.5 times as big.
+-- 86 is its bars, 52 the island and some air
+rule("mullvad", { class = "^(Mullvad Browser)$" }, { float = true, center = true, suppress_event = "maximize",
+	size = "(min(1400,200*rint((monitor_w-40)/200-0.499))) (86+min(900,100*rint((monitor_h-138)/100-0.499)))" })
 
 -- the round zoom menu covers the screen
 rule("kando", { class = "^(menu\\.kando\\.Kando)$", title = "^(Kando Menu)$" }, { no_blur = true, opaque = true, move = { 0, 0 }, size = { "100%", "100%" }, rounding = 0, border_size = 0, no_anim = true, float = true, pin = true })

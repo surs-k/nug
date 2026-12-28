@@ -15,13 +15,18 @@ Singleton {
 
 	readonly property var shipped: parse(base1.text())
 	property var mine: sound(parse(own.text()))
-	readonly property var looks: Object.assign({}, shipped, mine)
+	readonly property var looks: standing(Object.assign({}, shipped, mine))
 	readonly property var names: Object.keys(looks)
 	readonly property var l: Object.assign({}, fallback, looks[Settings.look.name] ?? looks[names[0]] ?? {})
 	readonly property var fallback: ({
 		dark: true, wallpaper: "", base: "#15183a", glass: 1, text: "#eef0ff", accent: "#8fb4ff",
 		good: "#7fe0b0", warn: "#f2c572", bad: "#ff8a7a", round: 12, gap: 8
 	})
+
+	// a picture that came with the desktop and that you removed: the one that took its place
+	readonly property var gone: Settings.all.wallpapers?.gone ?? {}
+	function stand(v) { for (let i = 0; i < 40 && typeof gone[v] === "string"; i++) v = gone[v]; return v }
+	function standing(all) { for (const n in all) if (typeof gone[all[n].wallpaper] === "string") all[n] = Object.assign({}, all[n], { wallpaper: stand(all[n].wallpaper) }); return all }
 
 	// ---- surfaces, from behind to in front --------------------------------
 	readonly property bool dark: l.dark
@@ -40,6 +45,7 @@ Singleton {
 	readonly property color shadow: Qt.rgba(0, 0, 0, dark ? 0.40 : 0.18)
 	readonly property color veil: Qt.rgba(0, 0, 0, dark ? 0.45 : 0.28)
 
+	readonly property string tint: ["one", "chosen"].includes(Settings.look.icons) ? Settings.look.icons : "own"      // programs' icons: in their own colours, in one, or only where you are
 	readonly property bool bare: l.bare ?? false                                     // nothing on the desktop but the picture
 	readonly property bool sky: l.sky ?? false                                       // stars you link, see shell/sky/
 
@@ -86,6 +92,7 @@ Singleton {
 
 	// ---- speeds ---------------------------------------------------------------
 	readonly property real pace: Settings.look.motion === "off" ? 0 : Settings.look.motion === "calm" ? 1.5 : 1
+	readonly property bool springy: Settings.look.motion === "spring"      // things swing a little before they rest
 	readonly property int quick: 100 * pace       // hover, press, fade
 	readonly property int ease: 200 * pace        // things that move
 	readonly property int settle: 280 * pace      // things that make room for others

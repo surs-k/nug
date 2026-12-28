@@ -88,7 +88,9 @@ Item {
 		readonly property int cell: root.counts ? 28 : 14
 		readonly property real wants: all.length * cell + (Hypr.aside ? cell : 0)
 		anchors.horizontalCenter: parent.horizontalCenter
-		y: root.high + 1 - height / 2 + (root.counts ? 5 : 0)       // the numbers grow round the marks, so nothing moves away from the pointer
+		// the numbers grow round the marks, so nothing moves away from the pointer. With only the
+		// time, the marks stand closer to it: there is nothing between them and the windows
+		y: root.high + 1 - height / 2 + (root.counts ? 5 : root.island.plain ? -5 : 0)
 		width: row.width
 		height: 22
 		opacity: root.rows ? 1 : 0

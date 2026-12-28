@@ -11,7 +11,7 @@ Item {
 	readonly property var some: Papers.list.filter(p => p.look === Settings.look.name || p.path === Papers.now?.path)
 	readonly property int count: Math.max(2, Math.floor((width - 32 + 8) / 140))
 	readonly property real wide: Math.floor((width - 32 - (count - 1) * 8) / count)
-	implicitHeight: 8 + head.height + 8 + grid.implicitHeight + 16
+	implicitHeight: less.y + less.height + 16
 	Component.onCompleted: Papers.refresh()
 
 	Head { id: head; x: 16; y: 8; width: parent.width - 32; text: "Wallpaper"; changed: Settings.look.wallpaper !== ""; was: "the look's own"; onReset: Settings.reset("look.wallpaper")
@@ -48,12 +48,12 @@ Item {
 				}
 				IconButton {
 					id: gone
-					visible: cell.modelData.own && (cell.hovered || hovered || cell.ringed || activeFocus)
+					visible: (cell.hovered || hovered || cell.ringed || activeFocus)
 					anchors { right: parent.right; top: parent.top; margins: 6 }
 					width: 30; height: 30; size: 18
 					rest: Look.mix(Look.base, Look.text, 0.08)
 					icon: "delete"
-					tip: "Into the wastebasket"
+					tip: cell.modelData.own ? "Into the wastebasket" : "Remove"
 					onTapped: { Way.leave(gone); Papers.remove(cell.modelData) }
 				}
 			}
@@ -73,6 +73,16 @@ Item {
 				Label { text: "Choose a file"; font.pixelSize: Look.small }
 			}
 		}
+	}
+	// what came with the desktop and was removed
+	Item {
+		id: less
+		x: 16; y: grid.y + grid.implicitHeight + (visible ? 8 : 0)
+		width: parent.width - 32
+		height: visible ? back.height : 0
+		visible: Papers.away > 0
+		Label { height: parent.height; text: Papers.away + " removed"; color: Look.text2; font.pixelSize: Look.small }
+		Button { id: back; anchors.right: parent.right; text: "Bring back"; onTapped: { Way.leave(back); Papers.bringBack() } }
 	}
 	function go(i, e) { const c = i < cells.count ? cells.itemAt(i) : i < cells.count + count ? more : null; if (c && i >= 0) { Ui.keyboard = true; c.forceActiveFocus(Qt.TabFocusReason) } else e.accepted = false }
 

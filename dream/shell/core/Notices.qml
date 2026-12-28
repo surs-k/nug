@@ -92,7 +92,7 @@ Singleton {
 		// you opened something while it was there: you have seen it
 		else if (now && !now.stays && Ui.open !== "" && Date.now() - since > 1500) Qt.callLater(leave)
 	}
-	function choose() {
+	function choose(landed) {
 		const here = now !== null && line.includes(now)
 		if (here && held) return
 		if (!here) line = line.filter(n => n.stays || Date.now() - n.at < 60000)          // what waited longer than that is no news
@@ -102,13 +102,18 @@ Singleton {
 			const left = (now.stays && !next.stays ? Settings.notifications.seconds * 1000 : 1200) - (Date.now() - since)
 			if (left > 0) { later.interval = left; later.restart(); return }
 		}
+		// over an empty starry desktop it comes as a shooting star, and the island opens where that goes out
+		if (next && !here && !landed && next.level !== "important") {
+			if (later.running) return
+			if (Sky.meteor(Ui.here())) { later.interval = 400 * Look.pace; later.restart(); return }
+		}
 		if (next && Ui.open === "") Ui.screen = Ui.here()
 		touched = false
 		since = Date.now()
 		now = next
 		if (over.running) over.restart()
 	}
-	Timer { id: later; onTriggered: root.choose() }
+	Timer { id: later; onTriggered: root.choose(true) }
 	Timer {
 		id: over
 		running: root.shown && !root.now.stays && !root.held

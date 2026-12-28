@@ -32,7 +32,7 @@ QtObject {
 		onTriggered: {
 			// the exact answer for a spring after dt seconds, the same on a 60 and a 165 Hz screen
 			const dt = Math.min(frameTime || 0.008, 0.034)
-			const z = 1 - (root.back ? root.bounceBack : root.bounce), w = 5.2 / ((root.back ? root.timeBack : root.time) * Look.pace), x = root.value - root.goal, v = root.speed
+			const z = 1 - Math.min(0.45, (root.back ? root.bounceBack : root.bounce) + (Look.springy ? root.back ? 0.14 : 0.24 : 0)), w = 5.2 / ((root.back ? root.timeBack : root.time) * Look.pace), x = root.value - root.goal, v = root.speed
 			let nx, nv
 			if (z >= 0.999) {
 				const c = v + w * x, e = Math.exp(-w * dt)

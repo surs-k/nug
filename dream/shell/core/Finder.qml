@@ -39,9 +39,9 @@ Singleton {
 	// for what is in the key list: a sign, more words, and what you would call it in one word
 	readonly property var more: ({
 		home: ["home", "control centre switches", "Home"], notices: ["notifications", "messages alerts", "Notifications"], clipboard: ["content_paste", "paste history", "Clipboard"],
-		find: ["search", "documents folder", "Search files"], looks: ["palette", "theme style", "Look"], wallpapers: ["wallpaper", "background picture", "Wallpaper"],
+		find: ["search", "documents folder", "Search files"], looks: ["palette", "theme style", "Look"], wallpapers: ["wallpaper", "background picture", "Wallpaper"], try: ["style", "looks theme options glass corners icons lock", "Try the looks"],
 		keys: ["keyboard", "shortcuts help", "Keys"], computer: ["monitoring", "processes btop memory processor force quit internet speed busy slow end", "Task manager"], full: ["fullscreen", "maximise", "Fullscreen"], pin: ["keep", "always on top"], float: ["picture_in_picture", "floating"],
-		close: ["close", "quit"], kill: ["dangerous", "force quit stuck frozen"], split: ["splitscreen", "layout"], group: ["tab_group", "tabs"], muteWindow: ["volume_off", "silent"],
+		close: ["close", "quit"], kill: ["dangerous", "force quit stuck frozen"], split: ["splitscreen", "layout"], group: ["tab_group", "tabs"], see: ["opacity", "see-through transparent opacity blur"], muteWindow: ["volume_off", "silent"],
 		aside: ["move_down", "hide minimise away"], asideShow: ["move_up", "minimised hidden"], spaceEmpty: ["add_box", "new workspace"], spaceNext: ["arrow_forward"], spaceBack: ["arrow_back"],
 		shotPart: ["screenshot_region", "snip capture", "Screenshot"], shotScreen: ["screenshot_monitor", "screenshot capture"], shotAll: ["screenshot_monitor", "screenshot capture all"], shotWords: ["document_scanner", "ocr text read"],
 		record: ["videocam", "film video capture", "Record"], colour: ["colorize", "color picker eyedropper", "Colour"], zoom: ["zoom_in", "bigger magnify"], wallNext: ["wallpaper", "background"], wallBack: ["wallpaper", "background"],

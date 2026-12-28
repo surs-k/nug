@@ -5,6 +5,8 @@ pragma Singleton
 //   ~/.config/dream/wallpapers/Forest dusk/…        yours; change it in the file manager as you like
 // A picture put loose into ~/.config/dream/wallpapers finds its folder by itself, see
 // Sorter.qml. A small copy of each is kept in ~/.cache/dream, for showing them.
+// Any of them can go. One that came with the desktop is deleted from the disk, and
+// "wallpapers.gone" in your settings keeps its name, so an update leaves it away.
 
 import QtQuick
 import Quickshell
@@ -106,7 +108,9 @@ Singleton {
 		return o
 	}
 	function moved(from, to) {
-		const text = JSON.stringify(Settings.mine.look ?? {}), look = swap(JSON.parse(text), from, to, false), all = OwnLooks.all()
+		// for one that came with the desktop "wallpapers.gone" says what stands in for it, everywhere
+		const yours = whole(from).startsWith("/"), text = JSON.stringify(Settings.mine.look ?? {}), look = swap(JSON.parse(text), from, to, false), all = yours ? OwnLooks.all() : null
+		if (yours) for (const k in Look.gone) if (whole(Look.gone[k]) === whole(from)) { Settings.set("wallpapers.gone", Object.assign({}, Look.gone, { [k]: to })); break }
 		if (JSON.stringify(look) !== text) put(Object.assign({ name: Settings.look.name }, look))
 		if (all && JSON.stringify(all) !== JSON.stringify(swap(JSON.parse(JSON.stringify(all)), from, to, true))) OwnLooks.write(swap(all, from, to, true))
 		replaced(from, to)
@@ -156,13 +160,36 @@ Singleton {
 		if (to === "" || to === paper.name) { then?.(paper); return }
 		bring(paper.path, paper.path.slice(0, paper.path.lastIndexOf("/")), to, "name", (how, path) => { if (path) moved(paper.path, short(path)); refresh(() => then?.(find(short(path)))) })
 	}
-	// into the wastebasket; its theme goes on with another picture of its own
+	// yours go into the wastebasket, one that came with the desktop is deleted; its theme
+	// goes on with another picture of its own, or with its plain colour
 	function remove(paper, then) {
-		if (!paper.own) return
 		const other = of(paper.look).find(p => p !== paper)
+		if (!paper.own) {
+			// run from a copy of the project it stays on the disk, and only the list forgets it
+			run(["sh", "-c", '[ -e "$1/../../.git" ] || rm -f -- "$2"; [ -e "$1/../../.git" ] || [ ! -e "$2" ] && printf ok', "sh", shipped, paper.path], text => {
+				if (text !== "ok") { Ui.tell("Word", { icon: "delete", text: "This one can’t be removed", tone: "warn" }, 3000); return }
+				moved(paper.value, "")
+				Settings.set("wallpapers.gone", Object.assign({}, Look.gone, { [paper.value]: other?.value ?? "" }))
+				refresh(then)
+			})
+			return
+		}
 		run(["sh", "-c", 'gio trash -- "$1" 2> /dev/null && printf ok', "sh", paper.path], text => {
 			if (text === "ok") { moved(paper.path, Look.looks[paper.look]?.wallpaper === paper.value ? other?.value ?? "" : ""); refresh(then) }
 			else Ui.tell("Word", { icon: "delete", text: "The wastebasket did not take it", tone: "warn" }, 3000)
+		})
+	}
+
+	// all that came with the desktop and that you removed, from the project's folder.
+	// Without that folder they come with the next update
+	readonly property int away: Object.keys(Look.gone).length
+	function bringBack(then) {
+		const names = Object.keys(Look.gone).filter(v => !v.startsWith("/") && !v.split("/").includes(".."))
+		run(["sh", "-c", 'to=$1; from=$(cat "$to/../from" 2> /dev/null)/wallpapers; shift; for v; do [ -e "$to/$v" ] && continue; [ -f "$from/$v" ] && mkdir -p "$to/${v%/*}" && cp --reflink=auto -- "$from/$v" "$to/$v" || echo "$v"; done', "sh", shipped, ...names], text => {
+			const late = text.split("\n").filter(v => v).length
+			Settings.reset("wallpapers.gone")
+			if (late) Ui.tell("Word", { icon: "wallpaper", text: late === 1 ? "One comes with the next update" : late + " come with the next update" }, 3000)
+			refresh(then)
 		})
 	}
 
@@ -190,6 +217,7 @@ Singleton {
 			const path = m[3], own = path.startsWith(folder + "/"), inside = path.slice((own ? folder : shipped).length + 1), up = inside.lastIndexOf("/")
 			if (own && up < 0) { loose.push({ path: path, size: m[2], time: m[1] }); continue }
 			const value = own ? short(path) : inside, file = inside.slice(up + 1), at = inside.slice(0, Math.max(0, up))
+			if (!own && Look.gone[value] !== undefined) continue
 			out.push({ value: value, path: path, name: nameOf(file), look: homes[at] ?? (own ? "" : named[value] ?? ""), at: at, own: own, small: Qt.md5(m[1] + " " + m[2]) + ".jpg" })
 		}
 		made = there

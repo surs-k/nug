@@ -361,6 +361,34 @@ card_user() {
 		if (noon(0) !== 0 || noon(12) !== 1 || noon(23.5) !== 0 || !(noon(8) > noon(7)) || !(noon(18) < noon(16))) throw 'not a day'"
 }
 
+@test "Mullvad Browser's page is a round size, and its window fits every screen" {
+	command -v node > /dev/null || skip "node is not here"
+	local size
+	size="$(sed -n 's/^\tsize = "\((min(1400,.*\)" })$/\1/p' "$D/hypr/parts/rules.lua")"
+	[ -n "$size" ]
+	node -e "const { min } = Math, rint = Math.round, [w, h] = '$size'.split(' ')
+		for (const [monitor_w, monitor_h, x, y] of [[3440, 1440, 1400, 900], [1920, 1080, 1400, 900], [1280, 800, 1200, 600], [1280, 720, 1200, 500], [1536, 864, 1400, 700], [720, 1280, 600, 900]]) {
+			const a = eval(w), b = eval(h) - 86
+			if (a !== x || b !== y || a > monitor_w || b + 86 > monitor_h - 32) throw monitor_w + ': ' + a + ' by ' + b
+		}"
+}
+
+@test "monitors that do not answer are asked again, a laptop's own screen and the laptop's stream are not" {
+	local silent
+	silent="$(sed -n 's/^\t\(function silent(names, found) .*\)$/\1/p' "$D/shell/core/Bright.qml")"
+	[ -n "$silent" ]
+	grep -q 'root.missing = root.silent(names, l)' "$D/shell/core/Bright.qml"
+	grep -q 'if (root.missing && root.tries < 4 && !soon.running)' "$D/shell/core/Bright.qml"
+	command -v node > /dev/null || skip "node is not here"
+	node -e "$silent
+		const one = [{ name: 'DP-3' }], two = [...one, { name: 'DP-4' }]
+		if (!silent(['DP-3', 'DP-4'], [])) throw 'none was found, and nobody asks again'
+		if (!silent(['DP-3', 'DP-4'], one)) throw 'one is missing'
+		if (silent(['DP-3', 'DP-4'], two)) throw 'both answered'
+		if (silent(['eDP-1'], []) || silent(['SUNSHINE'], [])) throw 'there is nothing to ask'
+		if (!silent(['eDP-1', 'HDMI-A-1'], [])) throw 'a monitor on a laptop'"
+}
+
 @test "a monitor's serial number does not get past the list of monitors" {
 	local list
 		# shellcheck disable=SC2016  # the backticks are QML's
@@ -432,4 +460,133 @@ B: SW=2
 LUA
 	echo "$output"
 	[ "$status" = 0 ]
+}
+
+@test "the lock screen and the terminal get an answer for all they ask" {
+	local l
+	for l in '{}' '{ "lock": 5, "windows": "x", "wallpapers": { "gone": [ 1 ] }, "sky": null }' '{ "lock": { "look": "fancy" }, "windows": { "front": "foggy", "each": { "kitty": 3 } } }'; do
+		mine "$l"
+		run "$D/bin/dream" look
+		[ "$status" -eq 0 ]
+		[ "${#lines[@]}" -ge 14 ]
+		[ "$("$D/bin/dream" look | wc -l)" -eq 15 ]
+		[[ "$("$D/bin/dream" look | sed -n 13p)" =~ ^(solid|glass|clear)$ ]]
+		[[ "$("$D/bin/dream" look | sed -n 14p)" =~ ^(soft|sky|bare)$ ]]
+		[[ "$("$D/bin/dream" look | sed -n 15p)" =~ ^(true|false)$ ]]
+	done
+	mine '{ "windows": { "each": { "kitty": "glass" } }, "lock": { "look": "bare" }, "look": { "name": "Constellations" } }'
+	[ "$("$D/bin/dream" look | sed -n '13,15p' | tr '\n' ' ')" = "glass bare true " ]
+}
+
+@test "a removed wallpaper gives way to another, and two that name each other don't hang" {
+	local own; own="$(jq -r '.Constellations.wallpaper' "$D/shell/looks.json")"
+	mine "$(jq -n --arg o "$own" '{ look: { name: "Constellations" }, wallpapers: { gone: { ($o): "a/b.jpg", "a/b.jpg": "Constellations/night-sky.jpg" } } }')"
+	[ "$("$D/bin/dream" look | sed -n 7p)" = "Constellations/night-sky.jpg" ]
+	mine "$(jq -n --arg o "$own" '{ look: { name: "Constellations" }, wallpapers: { gone: { ($o): "" } } }')"
+	[ "$("$D/bin/dream" look | sed -n 7p)" = "" ]
+	mine "$(jq -n --arg o "$own" '{ look: { name: "Constellations" }, wallpapers: { gone: { ($o): "a/b.jpg", "a/b.jpg": $o } } }')"
+	run timeout 5 "$D/bin/dream" look
+	[ "$status" -eq 0 ]
+	[ "$("$D/bin/dream" look | wc -l)" -eq 15 ]
+}
+
+@test "every look of the lock screen is written whole, with and without a picture" {
+	local how paper conf="$XDG_STATE_HOME/dream/hyprlock.conf"
+	printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/hyprlock"
+	printf '#!/bin/sh\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/pgrep"
+	chmod +x "$BATS_TEST_TMPDIR/bin/hyprlock" "$BATS_TEST_TMPDIR/bin/pgrep"
+	for how in soft sky bare strange; do for paper in "" /nowhere/x.jpg; do
+		mine "$(jq -n --arg h "$how" --arg p "$paper" '{ look: { name: "Constellations", wallpaper: $p }, lock: { look: $h } }')"
+		rm -f "$conf"
+		DREAM_STAGE=1 run "$D/bin/dream" lock now
+		[ "$status" -eq 0 ]
+		[ "$(grep -c '^input-field {$' "$conf")" = 1 ]
+		[ "$(grep -c '^background {$' "$conf")" = 1 ]
+		[ "$(grep -c '^general {$' "$conf")" = 1 ]
+		[ "$(grep -c '{$' "$conf")" = "$(grep -c '^}$' "$conf")" ]
+		[ "$(grep -c 'rgba()' "$conf")" = 0 ]
+		if [ "$paper" = "" ]; then grep -qE '^	path = .+\.jpg$' "$conf"; else grep -qE '^	path = $' "$conf"; fi
+	done; done
+}
+
+@test "of the stars on the lock screen only what is just that is taken" {
+	local conf="$XDG_STATE_HOME/dream/hyprlock.conf"
+	printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/hyprlock"
+	printf '#!/bin/sh\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/pgrep"
+	chmod +x "$BATS_TEST_TMPDIR/bin/hyprlock" "$BATS_TEST_TMPDIR/bin/pgrep"
+	mkdir -p "$XDG_STATE_HOME/dream"
+	cat > "$XDG_STATE_HOME/dream/stars" << 'STARS'
+DP-1 -120 300 18 star2
+HDMI-A-1 5 -7 22 sun0
+DP-1 1 2 3 ../../../etc/passwd
+DP-1 1 2 3 star9
+DP 1 2 3 star1; exec = touch /tmp/x
+DP-1 1 2 99999 star1
+
+DP-1 $(id) 2 3 star1
+STARS
+	mine '{ "look": { "name": "Constellations" }, "lock": { "look": "sky" } }'
+	DREAM_STAGE=1 "$D/bin/dream" lock now
+	[ "$(grep -c '^image {$' "$conf")" = 2 ]
+	[ "$(grep -cE 'passwd|exec|id\)' "$conf")" = 0 ]
+		# Ai - a theme without that sky has none
+	mine '{ "look": { "name": "Soft pastel" }, "lock": { "look": "sky" } }'
+	DREAM_STAGE=1 "$D/bin/dream" lock now
+	[ "$(grep -c '^image {$' "$conf")" = 0 ]
+	local i; for i in $(seq 1 600); do echo "DP-1 $i 2 3 star1"; done > "$XDG_STATE_HOME/dream/stars"
+	mine '{ "look": { "name": "Constellations" }, "lock": { "look": "bare" } }'
+	DREAM_STAGE=1 "$D/bin/dream" lock now
+	[ "$(grep -c '^image {$' "$conf")" = 400 ]
+}
+
+@test "on, off and words are set from the terminal as what they are" {
+	local got="$BATS_TEST_TMPDIR/got"
+	cat > "$BATS_TEST_TMPDIR/bin/qs" << QS
+#!/bin/sh
+for a; do :; done
+printf '%s' "\$a" > "$got"
+QS
+	chmod +x "$BATS_TEST_TMPDIR/bin/qs"
+	"$D/bin/dream" set windows.adapt false; [ "$(jq -c . "$got")" = false ]
+	"$D/bin/dream" set windows.adapt true;  [ "$(jq -c . "$got")" = true ]
+	"$D/bin/dream" set windows.gap 9;       [ "$(jq -c . "$got")" = 9 ]
+	"$D/bin/dream" set look.name "Soft pastel"; [ "$(jq -c . "$got")" = '"Soft pastel"' ]
+	"$D/bin/dream" set look.name '"Glass night"'; [ "$(jq -c . "$got")" = '"Glass night"' ]
+	"$D/bin/dream" set island.right '["a","b"]'; [ "$(jq -c . "$got")" = '["a","b"]' ]
+}
+
+@test "an update leaves removed pictures away, and nothing else" {
+	local at="$BATS_TEST_TMPDIR/new"
+	mkdir -p "$at/wallpapers/A" "$at/wallpapers/B"; touch "$at/keep" "$at/wallpapers/A/one.jpg" "$at/wallpapers/A/two.jpg" "$at/wallpapers/B/three.jpg"
+	eval "$(sed -n '/^removed() {$/,/^}$/p' "$D/../scripts/25-shell.sh")"
+		# Ai - the stage's own name for your folder
+	export MINE="$XDG_CONFIG_HOME/dream"
+	run removed
+	[ "$output" = "" ]
+	mine '{ "wallpapers": { "gone": { "A/one.jpg": "A/two.jpg", "../keep": "", "A/..": "", "/etc/hostname": "", "B": "", "A/x/y": "" } } }'
+	run removed
+	[ "$output" = "A/one.jpg" ]
+	mine '{ "wallpapers": 7 }'; run removed; [ "$status" -eq 0 ]; [ "$output" = "" ]
+	mine 'no JSON'; run removed; [ "$status" -eq 0 ]; [ "$output" = "" ]
+}
+
+@test "what you can try one by one are settings that exist" {
+	local v
+	while IFS= read -r v; do
+		jq -e --arg p "$v" 'getpath($p | split(".")) != null' "$D/shell/defaults.json" > /dev/null || { echo "no setting $v"; false; }
+	done < <(grep -oE 'pick\("[^"]+", "[a-z]+\.[a-zA-Z.]+"' "$D/shell/core/Trying.qml" | grep -oE '"[a-z]+\.[a-zA-Z.]+"$' | tr -d '"')
+	[ "$(grep -cE 'pick\("' "$D/shell/core/Trying.qml")" -ge 8 ]
+}
+
+@test "every picture of a star is there, in both sizes where two are asked for" {
+	local i f
+	for i in 0 1 2 3 4 5 6; do for f in star sun ray; do [ -s "$D/shell/sky/$f$i.png" ] || { echo "no $f$i"; false; }; done; done
+	for f in dust loose dash; do [ -s "$D/shell/sky/$f.png" ] && [ -s "$D/shell/sky/$f@2x.png" ]; done
+}
+
+@test "a new Bluetooth device gets its yes, and only while you look or pair" {
+	local f="$BATS_TEST_DIRNAME/../dream/shell/core/Bt.qml"
+	grep -q '"bluetoothctl", "--agent", "NoInputNoOutput"' "$f"
+	grep -q 'running: root.on && (root.looking || root.trying !== null)' "$f"
+	grep -q '^pac .*bluez-utils' "$BATS_TEST_DIRNAME/../scripts/20-desktop.sh"
 }

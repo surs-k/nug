@@ -20,6 +20,12 @@ PanelWindow {
 	readonly property bool asking: up && (Sky.card !== "" || Sky.menu.x >= 0)
 	readonly property var geo: Sky.place(Sky.list, width, height)
 	readonly property var figures: Sky.list.map(f => geo[f.id]).filter(g => g)
+	readonly property var worn: [figures, Sky.stars, Hyprland.monitorFor(modelData)?.scale]
+	onWornChanged: Sky.tell(modelData.name, figures, width, height, Hyprland.monitorFor(modelData)?.scale ?? 1)
+	Connections {
+		target: Sky
+		function onShow(id, whole) { if (Sky.screen !== win.modelData || !win.up) return; if (whole) win.open(id === "" ? win.first() : id); else win.chosen = win.first() }
+	}
 
 	screen: modelData
 	anchors { top: true; bottom: true; left: true; right: true }
@@ -105,6 +111,7 @@ PanelWindow {
 		hand.forget()
 		const ms = it.finish(path ?? [], made ?? [])
 		trace.yield()
+		if (!does.startsWith("open ")) Sky.send(modelData, geo[id])
 		if (/^(open|do) /.test(does)) { after.does = does; after.interval = Math.max(1, ms * 0.8 + 60 * Look.pace); after.restart() }
 		else Sky.perform(does, modelData)
 		if (up) Sky.close()
@@ -176,6 +183,8 @@ PanelWindow {
 			Behavior on opacity { NumberAnimation { duration: 160 * Look.pace } }
 		}
 	}
+	// called on an empty desktop there is nothing to come back: under the new window at once
+	onAloneChanged: if (!alone && over && !up && !covered) { drop.stop(); over = false }
 	Timer { id: keep; interval: 45000 }     // called again soon, it is there at once
 	onOverChanged: if (!over && covered) keep.restart()
 
@@ -185,6 +194,7 @@ PanelWindow {
 		scale: win.covered && win.over ? 1.035 - 0.035 * win.shown : 1
 
 		Loader { anchors.fill: parent; active: win.map || opacity > 0; opacity: win.map ? 1 : 0; sourceComponent: Chart {} Behavior on opacity { NumberAnimation { duration: Look.ease } } }
+		Meteor { id: meteor; anchors.fill: parent; Connections { target: Sky; function onFell(screen) { if (screen === win.modelData) meteor.fall() } } }
 		Trace { id: trace; anchors.fill: parent }
 		Repeater {
 			id: sky
@@ -196,6 +206,7 @@ PanelWindow {
 				geo: win.geo[modelData] ?? null
 				who: Sky.find(modelData)
 				near: hand.near === modelData && !win.asking ? hand.star : -1
+				taken: hand.game !== null && hand.game.id === modelData ? hand.path : []
 				lit: win.map || Sky.card === modelData && win.up || (mine && !win.asking && win.bright === "")
 				map: win.map
 				named: hand.name === modelData

@@ -6,6 +6,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 
 Singleton {
 	id: root
@@ -53,8 +54,32 @@ Singleton {
 	property bool pairing: false
 	function join(d) {
 		failed = ""; trying = d; pairing = !d.paired
-		if (d.paired) d.connect(); else d.pair()
+		if (d.paired) d.connect()
+		else if (answers.ready) d.pair()
+		else { asking = true; alone.restart() }
 	}
+
+	// Somebody on this computer has to say yes to a new device, and the shell can't:
+	// without that a mouse connects, drops, and never comes back. This program says it,
+	// for things that show no code, and only while you look or pair. A device that
+	// asks by itself gets no yes from it.
+	property bool asking: false            // the new one waits until somebody can answer
+	function ask() { alone.stop(); if (asking) { asking = false; trying?.pair() } }
+	Process {
+		id: answers
+		property bool ready: false
+		command: ["bluetoothctl", "--agent", "NoInputNoOutput"]
+		stdinEnabled: true
+		running: root.on && (root.looking || root.trying !== null)
+		onRunningChanged: if (!running) ready = false
+		stdout: SplitParser {
+			onRead: line => {
+				if (line.includes("Agent registered")) answers.write("default-agent\n")
+				else if (line.includes("Default agent request successful")) { answers.ready = true; root.ask() }
+			}
+		}
+	}
+	Timer { id: alone; interval: 2500; onTriggered: root.ask() }       // it never came up: try without
 	function busy(d) { return d.state === BluetoothDeviceState.Connecting || d.state === BluetoothDeviceState.Disconnecting || d.pairing || (d === trying && pairing) }
 	Connections {
 		target: root.trying
@@ -70,7 +95,7 @@ Singleton {
 			const d = root.trying
 			if (!d || d.pairing || d.state === BluetoothDeviceState.Connecting) return
 			if (!d.connected) root.failed = d.dbusPath
-			root.pairing = false; root.trying = null
+			root.pairing = false; root.asking = false; root.trying = null
 		}
 	}
 
