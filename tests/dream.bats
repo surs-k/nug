@@ -591,6 +591,14 @@ QS
 	grep -q '^pac .*bluez-utils' "$BATS_TEST_DIRNAME/../scripts/20-desktop.sh"
 }
 
+@test "Hyprland itself can read its settings" {
+	command -v Hyprland > /dev/null || skip "Hyprland is not here"
+	mkdir -p -m 700 "$BATS_TEST_TMPDIR/run"
+	XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/run" run Hyprland --verify-config -c "$DREAM_DIR/hypr/hyprland.lua"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"config ok"* ]]
+}
+
 @test "the buttons at the side of a mouse do their own thing, and only those" {
 	command -v lua > /dev/null || skip "lua is not here"
 	mine '{ "ownKeys": [{ "name": "Copy", "do": "keys CTRL + C", "keys": ["side:3"] }, { "name": "Eleven", "do": "sh true", "keys": ["SHIFT + side:11"] }] }'
@@ -598,12 +606,15 @@ QS
 		package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
 		dream = require("parts.read")
 		local any any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
-		local there, again = {}, nil
-		hl = { unbind = function() print("anew") end, get_devices = function() return there end, define_submap = function() end, timer = function(f) again = f end,
+		local there, again, screens, on = {}, nil, {}, {}
+		hl = { on = function(e, f) on[e] = f end, get_monitors = function() return screens end, unbind = function() print("anew") end, get_devices = function() return there end, define_submap = function() end, timer = function(f) again = f end,
 			dsp = setmetatable({ send_shortcut = function(s) return "sends " .. s.mods .. " " .. s.key end }, { __index = any }),
 			bind = function(k, d, o) if o.device then print(k, type(d) == "string" and d or "-", o.device.inclusive, table.concat(o.device.list, " ")) end end }
 		require("parts.keys")
 		dream.keys()
+		-- no clock without a screen: "Hyprland --verify-config" crashes on one
+		on["config.reloaded"]() assert(not again)
+		screens = { {} } on["config.reloaded"]()
 		there = { { type = "keyboard", name = "plain-keyboard" }, { type = "pointer", name = "naga-pro-mouse" }, { type = "keyboard", name = "naga-pro-keyboard" } }
 		again() again()
 L

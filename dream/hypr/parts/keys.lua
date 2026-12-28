@@ -112,4 +112,12 @@ end
 
 -- a mouse that comes back, or comes by another way, may have another name
 function dream.sides() if table.concat(sides(), " ") ~= table.concat(side, " ") then dream.keys() end end
-hl.timer(function() if asks then dream.sides() end end, { timeout = 4000, type = "repeat" })
+-- only with a screen there: "Hyprland --verify-config" has none, and crashes on a clock
+local looks = false
+local function watch()
+	if looks or #hl.get_monitors() == 0 then return end
+	looks = true
+	hl.timer(function() if asks then dream.sides() end end, { timeout = 4000, type = "repeat" })
+end
+hl.on("hyprland.start", watch)
+hl.on("config.reloaded", watch)
