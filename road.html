@@ -28,6 +28,7 @@ code{font:600 15px/1.45 ui-monospace,"SF Mono",Consolas,monospace;overflow-wrap:
 .next{margin-top:clamp(24px,3vw,40px);max-width:560px}
 .next small{font-size:15px;font-weight:600}
 .next h2{font-size:clamp(26px,3vw,34px);font-weight:800;margin:2px 0 14px}
+.now .else{margin-top:26px;padding-top:14px;border-top:1px solid rgb(255 255 255/.3);max-width:560px}
 .ok{margin-top:18px;border:0;border-radius:99px;background:#fff;color:var(--f);font-weight:800;min-height:48px;padding:0 28px}
 .do{display:grid;grid-template-columns:68px minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid color-mix(in srgb,currentColor 24%,transparent)}
 .do i{font-style:normal;font-weight:800;font-size:14px;line-height:24px}
@@ -109,6 +110,7 @@ footer li{padding:3px 0}footer li::before{display:none}
 	<h1>Your PC, from anywhere</h1>
 	<p id="count">Blue brings the PC and the laptop up to date. Red lets you start the PC while nobody is home.</p>
 	<div class="next" id="next" aria-live="polite"></div>
+	<p class="else">Not at home? What works from anywhere has its own map: <a href="https://claude.ai/artifact/4dbHkmuieCvhZjnT9acZJK">While you are away</a>.</p>
 </header>
 <main class="road">
 	<ol id="road"></ol>
@@ -119,13 +121,13 @@ footer li{padding:3px 0}footer li::before{display:none}
 <section class="band how"><div class="wrap">
 	<h2>What happens when you type “pc”</h2>
 	<div class="strip" id="strip"></div>
-	<p id="proof">Tested on 25 December between two virtual PCs: from asleep, from off, after a restart, a crash and a freeze, and with wrong PINs. Two things only your own PC can show: waking from off, and the picture from its NVIDIA card. You see both at home, before you rely on it.</p>
+	<p id="proof">Tested on 25 December between two virtual PCs: from asleep, from off, after a restart, a crash and a freeze, and with wrong PINs. On your own PC: from asleep and from off on 26 December, and from away on 28 December.</p>
 </div></section>
 
 <section class="band if"><div class="wrap"><h2>When nobody is home and something goes wrong</h2><div id="if"></div></div></section>
 
 <footer>
-	<p>Every decision and its reason is in the <a href="https://claude.ai/artifact/J6nFUUXCQ3Y1FHLYA969aK">Dream OS Plan</a>.</p>
+	<p>All that is left is on this page. Why things are the way they are is still in the <a href="https://claude.ai/artifact/J6nFUUXCQ3Y1FHLYA969aK">Dream OS Plan</a>, set aside on 28 December.</p>
 	<details><summary>Sources</summary><ul id="src"></ul></details>
 </footer>
 
@@ -170,37 +172,62 @@ const stops = [
 		['Web', 'On Tailscale’s Machines page: the menu beside pi, Disable key expiry.'],
 		['Laptop', 'Once more, so that it gets to know the Pi.', 'pc setup']],
 		until: 'the laptop says that the Pi reaches the PC.' },
-	{ id: 'tests', l: 'b', name: 'Three tests', sub: 'Still at home, so you can help it', do: [
-		['One', 'The PC sleeps. Type pc on the laptop.'],
-		['Two', 'Shut the PC down, wait a minute. Type pc.'],
-		['Three', 'Shut the PC down. Pull its plug for ten minutes, put it back. Type pc.']],
-		extra: '<p style="padding:10px 0 14px">Only the second fails? Your board does not wake from off. A small relay on the Pi can press its power button: “Hands and eyes”, below. The five settings are gone after the third? The coin battery on the board is empty, a CR2032.</p>',
-		until: 'each one ends with its screen on your laptop.' },
+	{ id: 'tests', l: 'b', name: 'One test left', sub: 'After a power cut, when you are home again', do: [
+		['Done', 'Asleep and off: it woke for your laptop both times, 26 December.'],
+		['PC', 'Shut it down. Pull its plug for ten minutes, put it back.'],
+		['Laptop', 'It starts by itself and waits for your PIN.', 'pc']],
+		extra: '<p style="padding:10px 0 14px">The five settings are gone afterwards? The coin battery on the board is empty, a CR2032.</p>',
+		until: 'its screen is on your laptop.' },
 	{ id: 'outside', l: 'b', hub: 1, name: 'From outside', sub: 'You turn it on, and nobody is there', do: [
-		['Laptop', 'On your phone’s hotspot. Nobody touches the PC.', 'pc']],
+		['Laptop', 'On your phone’s hotspot, or any Wi-Fi. Nobody touches the PC.', 'pc']],
 		until: 'you work on your PC from there for ten minutes.' },
-	{ id: 'fold', l: 'c', name: 'Laptop folded over', sub: 'Built, and waiting for your laptop', do: [
-		['Laptop', 'After the update: fold it all the way round. The picture, touch and the pen turn with it.'],
-		['Laptop', 'Reading in bed? Home then has a switch, Turning: “Stays this way”.'],
-		['Laptop', 'It doesn’t turn? Give Claude what this says.', 'dream check']],
-		until: 'you fold it, and the picture is upright.' },
-	{ id: 'seal', l: 'c', name: 'The start seal', sub: 'About a week after the PC’s day, and before a long trip', do: [
+	{ id: 'bright', l: 'c', name: 'Screens by the clock', sub: 'Running: bright at noon, dim at night', do: [
+		['PC', 'Nothing to do. Both monitors follow the day by themselves, and stay dark while you use the PC from the laptop.'],
+		['Laptop', 'Its own screen can do the same. Right click on the time opens Settings. There: Screens, Follows the day.'],
+		['Both', 'Not as you like it? The same page has noon and night, and on the PC one monitor beside the other.']],
+		until: 'a week of evenings at home went right.' },
+	{ id: 'rewind', l: 'c', name: 'Look at an earlier day', sub: 'Your way back after a bad update, tried once at home', do: [
+		['Why', 'It works in a VM. Only your PC can show that its NVIDIA screens come up there too.'],
+		['PC', 'Restart it, and tap the down arrow again and again: the menu shows for one second only.'],
+		['PC', 'Go to Snapshots, Enter. A date, Enter. Linux, Enter. Then your PIN, as always.'],
+		['PC', 'A red message says “Restore this snapshot now!”. That is how you know you are there. Don’t click on it, close it with its cross.'],
+		['PC', 'Look around for a minute, then restart. Today is back.']],
+		until: 'you saw that message on your desktop, and today’s desktop after it.' },
+	{ id: 'again', l: 'c', name: 'The unplugged copy, once a month', sub: 'Until this is done, nothing reminds you of it', do: [
+		['Why', 'The copy from 25 December is the only one outside the PC, and it gets older.'],
+		['PC', 'Plug in the 2 TB drive. A message offers to open it in Files: leave that alone.'],
+		['PC', 'Your admin password. Then it asks whether to keep what is on it: Enter, and the drive’s passphrase.', 'backup drive'],
+		['PC', 'The first time takes hours. Is it done? This tells you.', 'backup'],
+		['Later', 'After 30 days the PC reminds you. Plug it in, wait for the message, unplug it.']],
+		extra: '<p style="padding:10px 0 14px">Not renewed: games that aren’t Steam’s, and the saves of Windows games. They stay as they were on 25 December, on the same drive.</p>',
+		until: 'backup shows “The unplugged drive” with today’s copy.' },
+	{ id: 'look', l: 'c', name: 'Five small looks', sub: 'At home: what no test PC could show', do: [
+		['PC', 'Pair your headphones in Home, and switch the sound to them and back.'],
+		['PC', 'Super R twice records the whole screen, Super R once more stops it. The island says that it is saved.'],
+		['PC', 'Plug in a USB stick: it shows in Files, and leaves when you say so.'],
+		['PC', 'Ctrl Shift Escape shows your NVIDIA card.'],
+		['Laptop', 'Nothing open? Ctrl Alt Delete, Sleep. Wait a minute, press a key. Its SSD hangs on a cable, so this can freeze it; then hold the power button.']],
+		until: 'all five were fine, or Claude knows which was not.' },
+	{ id: 'seal', l: 'c', name: 'The start seal', sub: 'After the look at an earlier day, never just before a trip', do: [
 		['Why', 'Without it, somebody alone with your PC and a stick could make it keep the PIN you type.'],
-		['PC', 'The next start asks for the spare passphrase once, then your PIN again.', 'sudo seal on']],
-		until: 'the PC starts with your PIN, and pc works once more.' },
-	{ id: 'hands', l: 'c', name: 'Hands and eyes', sub: 'Only if test two fails, or before a long trip', do: [
-		['Hands', 'A relay on the Pi, about 8 dollars, presses the PC’s power button. Claude adds the command.'],
-		['Eyes', 'A KVM box shows the PC’s screen before Linux runs. About 40 dollars, or about 110 with a part that presses the power button too.']],
-		until: 'you decided you need them, or that you don’t.' },
+		['PC', 'Have the install stick and the spare passphrase beside you. Type yes when it asks, then restart.', 'sudo seal on'],
+		['PC', 'This start asks for the spare passphrase. At login a window asks about the seal: Yes, re-pair it. Then the spare passphrase, your PIN twice, and the admin password.'],
+		['PC', 'Restart once more, now with your PIN. Then this must say: Secure Boot on, with keys.', 'seal']],
+		extra: '<p style="padding:10px 0 14px">It says “switched off in the firmware”? Turn Secure Boot on in the setup screen, Del at the start. A start fails? Turn Secure Boot off there, start from the stick, choice 5, repair, then turn it on again.</p>',
+		until: 'seal says it is on, the PC starts with your PIN, and pc works once more.' },
 	{ id: 'steam', l: 'c', name: 'Steam, measured', sub: 'Arch’s or Flathub’s', do: [['You', 'Play the same spot of two or three games in both. The numbers decide.']], until: 'one of the two is gone.' },
-	{ id: 'odysseus', l: 'c', name: 'Odysseus on the PC', sub: 'Proven in a VM', do: [['PC', 'Log in and use it for an evening.']], until: 'it did what you wanted.' },
-	{ id: 'gh', l: 'c', name: 'GitHub’s login in the installer', sub: 'So the next install can push', do: [
-		['Chat', 'Say: add gh to the installer. Claude puts it into the PC’s part. Your PC has it already, by hand.']],
-		until: 'a new PC install brings gh along.' },
-	{ id: 'bright', l: 'c', last: 1, name: 'Screens by the clock', sub: 'Bright at noon, dim at night', do: [
-		['PC', 'It comes with the update; both monitors follow the day by themselves.'],
-		['PC', 'Not as you like it? Settings, Screens: noon, night, and one monitor beside the other.']],
-		until: 'a week of evenings went right.' },
+	{ id: 'hands', l: 'c', name: 'Hands and eyes', sub: 'Not needed: your PC wakes from off', do: [
+		['Hands', 'A relay on the Pi, about 8 dollars, could press the PC’s power button if it ever hangs. Claude adds the command.'],
+		['Eyes', 'A KVM box shows the PC’s screen before Linux runs. About 40 dollars, or about 110 with a part that presses the power button too.']],
+		until: 'you decided you want them, or that you don’t.' },
+	{ id: 'fold', l: 'c', name: 'Laptop folded over', sub: 'Works on your laptop', do: [
+		['Laptop', 'Reading in bed? While it is folded, Home has a switch, Turning. Press it, and it says “Stays this way”.'],
+		['Laptop', 'It ever stops turning? Give Claude what this says.', 'dream check']],
+		until: 'you fold it, and the picture is upright.' },
+	{ id: 'repairs', l: 'c', last: 1, name: 'The PC takes the small repairs', sub: 'Built and tested while you were away', do: [
+		['Chat', 'Say: I am home, give the PC the repairs. Claude names the one command.'],
+		['What', 'Lookups that stay, for every new system too. The Pi is asked before the PC sleeps. A program that plays your recordings.']],
+		until: 'rebuild ends with nothing wrong.' },
 ]
 // what each stop needs, drawn small
 const thing = {
@@ -213,7 +240,7 @@ const thing = {
 	shop: ['order', '<path d="M3 5h4l4 15h13l4-11H9"/><circle cx="13" cy="26" r="2"/><circle cx="22" cy="26" r="2"/>'],
 	claude: ['Claude', '<path d="M4 6h24v16H15l-6 6v-6H4z"/><path d="M10 12h12M10 16h7"/>'],
 }
-const need = { update: 'pc laptop', order: 'shop', tailnet: 'pc laptop', key: 'laptop pc', bios: 'pc', pi: 'laptop pi pc', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', fold: 'laptop', seal: 'pc', hands: 'shop', steam: 'pc', odysseus: 'pc', gh: 'claude', bright: 'pc' }
+const need = { update: 'pc laptop', order: 'shop', tailnet: 'pc laptop', key: 'laptop pc', bios: 'pc', pi: 'laptop pi pc', first: 'pc laptop', tests: 'pc laptop', outside: 'phone laptop', fold: 'laptop', rewind: 'pc', again: 'pc drive', look: 'pc laptop stick', seal: 'pc stick', hands: 'shop', steam: 'pc', repairs: 'pc claude', bright: 'pc laptop' }
 const pics = id => { const l = need[id].split(' ').map(k => thing[k]); return `<u role="img" aria-label="Needs: ${l.map(t => t[0]).join(', ')}">${l.map(([n, d]) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>${n}</title>${d}</svg>`).join('')}</u>` }
 const $ = s => document.querySelector(s), main = stops.filter(s => s.l !== 'c')
 const step = ([on, t, c]) => `<div class="do"><i>${on}</i><div>${t ? `<p>${t}</p>` : ''}${c ? `<div class="cmd"><code>${c}</code><button type="button" class="copy">Copy</button></div>` : ''}</div></div>`
@@ -234,7 +261,7 @@ const paint = () => {
 		li.classList.toggle('done', d); li.classList.toggle('here', s === n)
 		li.querySelector('.dot').setAttribute('aria-pressed', d)
 	}
-	$('#count').textContent = left ? `${left} stops to go. Blue brings the PC and the laptop up to date, red lets you start the PC while nobody is home.` : 'You start it from anywhere now. What is left can wait.'
+	$('#count').textContent = left ? `${left === 1 ? 'One stop' : left + ' stops'} to go on the red line. What comes after it can wait, in any order.` : 'You start it from anywhere now. What is left can wait.'
 	const key = n ? n.id : 'end'
 	if (key === shown) return
 	shown = key
