@@ -184,7 +184,8 @@ footer{padding:14px 0 56px;color:var(--soft)}
 const stops = [
 	{ id: 'names', at: 'PC', p: [150, 600], name: 'Pages that always open', sub: 'The PC stops losing its way to websites', do: [
 		['PC', 'Two programs wrote the same file, and lookups died until you pressed Reconnect. Now one does. It asks for your admin password.', 'sudo ln -sfn /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf && mullvad reconnect'],
-		['Chat', 'Say: done. Claude looks whether it holds.']],
+		['Chat', 'Say: done. Claude looks whether it holds.'],
+		['If', 'Pages stop loading again? Tell Claude before you press Reconnect.']],
 		until: 'a page opens on the PC, and Claude says it holds.' },
 	{ id: 'try', at: 'PC', p: [165, 390], name: 'Try your new look', sub: 'Two skies, falling stars, quicker windows', do: [
 		['PC', 'It asks for your admin password. Bar and wallpaper vanish for a second. At the end it mentions a restart: not needed.', 'rebuild --only 25-shell'],
@@ -192,12 +193,11 @@ const stops = [
 		['Lock', 'It looks new too. Same PIN, each sign is a star. No field to see? Just type.']],
 		until: 'it looks the way you want it.' },
 	{ id: 'laptop', at: 'Laptop', p: [290, 281], name: 'The laptop gets the update', sub: 'The new look, and your mouse', do: [
-		['Chat', 'Say: commit.'],
-		['PC', '', 'git -C ~/rebuild push'],
 		['Laptop', 'Leave the PC first: Ctrl Alt Shift Q, then n, Enter.'],
 		['Laptop', 'It only fetches, then names one command: the next one here. It names another? Don’t run that, tell Claude.', 'rebuild-update'],
 		['Laptop', 'No restart.', 'rebuild --only 25-shell'],
-		['If', 'It can’t reach GitHub? Run it again, and allow git when a window asks.']],
+		['If', 'It can’t reach GitHub? Run it again, and allow git when a window asks.'],
+		['If', '“Hyprland reads its settings” failed? A false alarm on 28 December, your laptop is fine. The next update repairs it.']],
 		until: 'Super A, try works on the laptop too.' },
 	{ id: 'mouse', at: 'Laptop', p: [285, 170], name: 'Your Naga pairs', sub: 'Dream never said yes to a new mouse. Now it does', do: [
 		['Mouse', 'The switch under it on Bluetooth. Then hold the wheel and both DPI buttons for 3 seconds, until it blinks.'],
