@@ -9,6 +9,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- Any shortcut can be a button of the mouse: back, forward, and the twelve at the side of a Naga and its like, without another program. A button can also send other keys, such as Ctrl C.
 - Constellations wears a new sky, Deep sky, with a second one beside it, Clear night. Every wallpaper can be removed, also those that came with Dream: the file goes, an update leaves it away, and Settings, Look, brings it back.
 - "Try the looks", in the launcher and in Settings: thirteen choices, one at a time on your own desktop, with a button that shows each one at work. Three kinds of stars, three lines to link them with, how a window opens after a figure, whether a message comes as a shooting star, how see-through windows are, how the one you are in stands out, corners and gaps, the time, movement, icons, the lock screen.
 - After you link a figure, four of its stars fly to the corners of the window it opens, in 150 milliseconds; the window never waits for them. A message lets a star fall, then the island opens.

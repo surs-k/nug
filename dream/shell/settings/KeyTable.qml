@@ -16,7 +16,13 @@ Column {
 	function begin(id, at) { takes = ""; slot = at; takes = id }
 	function end() { const id = takes; takes = ""; lineOf(id)?.rest() }
 	function save(id, keys) { const k = KeyList.find(id); if (k.own) KeyList.change(k.at, { keys: keys }); else KeyList.keysOf(id, keys) }
-	function put(id, combo) { const keys = [...KeyList.find(id).keys].filter((c, i) => i === slot || KeyList.normal(c) !== KeyList.normal(combo)); keys[Math.min(slot, keys.length)] = combo; end(); save(id, keys) }
+	// a button of the mouse comes beside the keys, and new keys leave the button: each takes only the place of its own kind
+	function put(id, combo) {
+		const was = [...KeyList.find(id).keys], keys = was.filter((c, i) => i === slot || KeyList.normal(c) !== KeyList.normal(combo))
+		const beside = slot < was.length && KeyList.button(was[slot]) !== KeyList.button(combo)
+		keys[beside ? keys.length : Math.min(slot, keys.length)] = combo
+		end(); save(id, beside ? keys.filter((c, i) => i === keys.length - 1 || KeyList.normal(c) !== KeyList.normal(combo)) : keys)
+	}
 	function drop(id, at) { end(); save(id, KeyList.find(id).keys.filter((c, i) => i !== at)) }
 	function edit(at) { form.at = at; form.active = true }
 	function lineOf(id) { for (let i = 0; i < groups.count; i++) { const l = groups.itemAt(i)?.line(id); if (l) return l } return null }

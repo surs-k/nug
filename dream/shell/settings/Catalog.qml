@@ -137,6 +137,7 @@ Singleton {
 			{ name: "Mouse", rows: [
 				{ name: "Speed", path: "input.mouseSpeed", slide: [-1, 1, 0.1], say: v => Math.abs(v) < 0.01 ? "Normal" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 10), mark: 0, words: "pointer fast slow sensitivity" },
 				{ name: "Straight movement", path: "input.flatMouse", flip: true, about: "The pointer never speeds up by itself, good for games", words: "acceleration flat raw" },
+				{ name: "Its buttons", about: "Any shortcut can be a button of the mouse: the twelve at its side, back and forward", press: "Choose", does: () => Ui.openSettings("keys"), words: "side buttons remap razer naga macro thumb" },
 				{ name: "Hides while you type", path: "input.hidePointer", flip: true, about: "And is back as soon as you move it", words: "pointer cursor arrow" }
 			] },
 			{ name: "Touchpad", when: () => Layouts.touchpad, foot: "Three fingers: sideways to the next workspace, " + (Settings.island.side === "bottom" ? "up for the island, down to close it or to find something" : "down for the island, up to close it or to find something") + ", a pinch to look closer.", rows: [

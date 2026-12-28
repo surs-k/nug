@@ -4,6 +4,7 @@
 // without a key, and by a clock of its own should the shell ever stop here.
 
 import QtQuick
+import Quickshell.Hyprland
 import qs.core
 import qs.parts
 
@@ -12,6 +13,7 @@ FocusScope {
 	property string entry: ""              // its id in KeyList, "" for one that is still being made
 	property string series: ""             // "numbers", "arrows" or "pad": only Super, Ctrl, Alt and Shift change
 	property bool removable: false         // Backspace takes the old keys away
+	property bool sends: false             // these are keys to be sent: any will do, whoever else has them
 	property bool waiting: false
 	property string held: ""               // what is down now
 	property string wrong: ""              // why the last ones were no good
@@ -25,14 +27,14 @@ FocusScope {
 	implicitHeight: col.implicitHeight
 
 	function start() {
-		held = ""; wrong = ""; clash = null; alone = ""
+		held = ""; wrong = ""; clash = null; alone = ""; kept = []
 		waiting = true
 		listen.forceActiveFocus()
 		arm()
 	}
 	function arm() {
 		idle.restart()
-		Hypr.run('function() hl.dispatch(hl.dsp.submap("dream-press")) if dream then dream.press = (dream.press or 0) + 1 local n = dream.press hl.timer(function() if dream.press == n then hl.dispatch(hl.dsp.submap("reset")) end end, { timeout = 12000, type = "oneshot" }) end end')
+		Hypr.run('function() if dream and dream.sides then dream.sides() end hl.dispatch(hl.dsp.submap("dream-press")) if dream then dream.press = (dream.press or 0) + 1 local n = dream.press hl.timer(function() if dream.press == n then hl.dispatch(hl.dsp.submap("reset")) end end, { timeout = 12000, type = "oneshot" }) end end')
 	}
 	function stop() {
 		if (!waiting) return
@@ -51,12 +53,28 @@ FocusScope {
 	function down(m, also) { return ["SUPER", "CTRL", "ALT", "SHIFT"].filter((n, i) => (m & [Qt.MetaModifier, Qt.ControlModifier, Qt.AltModifier, Qt.ShiftModifier][i]) || n === also) }
 	function refuse(why) { wrong = why; held = ""; arm() }
 
+	// the buttons at the side of a mouse: Hyprland knows from which device a key comes
+	property var kept: []
+	Connections {
+		target: Hyprland
+		enabled: root.waiting
+		function onRawEvent(e) {
+			const m = e.name === "custom" ? /^dream-side (\d+)$/.exec(e.data) : null
+			if (m) { root.alone = "-"; root.offer(root.kept, "side:" + m[1]) }
+		}
+	}
+
 	function offer(list, key) {
+		if (sends) {
+			if (key === "" || /^(side|mouse)[:_]/.test(key)) refuse(key === "" ? "This key has no name here, take another one" : "Press keys on the keyboard, the button comes later")
+			else { stop(); held = ""; wrong = ""; took(list.concat([key]).join(" + ")) }
+			return
+		}
 		const strong = list.some(m => m !== "SHIFT")
 		if (series !== "") { if (!strong) refuse("Hold Super, Ctrl or Alt while you press it"); else settle(list.concat(["#"]).join(" + ")); return }
 		if (key === "") { refuse("This key has no name here, take another one"); return }
 		// a letter alone could not be typed any more
-		if (!strong && !/^(F\d+|XF86\w+|Print|Pause|Scroll_Lock|Menu|Help|Cancel)$/.test(key)) { refuse("Hold Super, Ctrl or Alt while you press it, or you could not type it any more"); return }
+		if (!strong && !/^(F\d+|XF86\w+|Print|Pause|Scroll_Lock|Menu|Help|Cancel|side:\d+|mouse:27[5-9])$/.test(key)) { refuse("Hold Super, Ctrl or Alt while you press it, or you could not type it any more"); return }
 		settle(list.concat([key]).join(" + "))
 	}
 	function settle(combo) {
@@ -89,6 +107,7 @@ FocusScope {
 			if (e.isAutoRepeat) return
 			idle.restart()
 			const mod = root.mods[e.key], list = root.down(e.modifiers, mod)
+			root.kept = list
 			if (mod) { root.alone = root.alone === "" && list.length === 1 && mod !== "SHIFT" ? mod : "-"; root.wrong = ""; root.held = KeyList.pretty(list.join(" + "), "").join(" "); return }
 			if ([Qt.Key_CapsLock, Qt.Key_NumLock, Qt.Key_AltGr, Qt.Key_unknown].includes(e.key)) return
 			root.alone = "-"
@@ -101,8 +120,9 @@ FocusScope {
 			e.accepted = true
 			if (e.isAutoRepeat) return
 			const mod = root.mods[e.key]
-			if (mod && mod === root.alone && root.series === "") { root.settle(mod); return }
+			if (mod && mod === root.alone && root.series === "" && !root.sends) { root.settle(mod); return }
 			const list = root.down(e.modifiers, "").filter(m => m !== mod)
+			root.kept = list
 			if (list.length === 0) root.alone = ""
 			root.held = list.length ? KeyList.pretty(list.join(" + "), "").join(" ") : ""
 		}
@@ -116,8 +136,8 @@ FocusScope {
 		acceptedButtons: Qt.AllButtons
 		cursorShape: Qt.ArrowCursor
 		onPressed: e => {
-			const list = root.down(e.modifiers, ""), n = { [Qt.LeftButton]: 272, [Qt.RightButton]: 273, [Qt.MiddleButton]: 274, [Qt.BackButton]: 275, [Qt.ForwardButton]: 276 }[e.button]
-			if (list.some(m => m !== "SHIFT") && n && root.series === "") { root.alone = "-"; root.offer(list, "mouse:" + n) } else root.leave()
+			const list = root.down(e.modifiers, ""), n = { [Qt.LeftButton]: 272, [Qt.RightButton]: 273, [Qt.MiddleButton]: 274, [Qt.BackButton]: 275, [Qt.ForwardButton]: 276, [Qt.TaskButton]: 277 }[e.button]
+			if ((n > 274 || list.some(m => m !== "SHIFT")) && n && root.series === "") { root.alone = "-"; root.offer(list, "mouse:" + n) } else root.leave()
 		}
 		onWheel: e => {
 			const list = root.down(e.modifiers, "")
@@ -136,7 +156,7 @@ FocusScope {
 			radius: Look.round
 			color: Look.accentSoft
 			border { width: 2; color: Look.accentText }
-			Label { anchors { fill: parent; leftMargin: 12; rightMargin: 12 } text: root.held !== "" ? root.held + " …" : root.series === "numbers" || root.series === "pad" ? "Press the new keys, with any number" : root.series === "arrows" ? "Press the new keys, with any arrow" : "Press the new keys"; font.weight: Font.Medium }
+			Label { anchors { fill: parent; leftMargin: 12; rightMargin: 12 } text: root.held !== "" ? root.held + " …" : root.series === "numbers" || root.series === "pad" ? "Press the new keys, with any number" : root.series === "arrows" ? "Press the new keys, with any arrow" : root.sends ? "Press the keys it sends" : "Press the new keys, or a button of the mouse"; font.weight: Font.Medium }
 		}
 		Label {
 			visible: root.clash === null

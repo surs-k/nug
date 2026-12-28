@@ -48,7 +48,7 @@ Singleton {
 	readonly property var groups: [...new Set(all.map(k => k.group))]
 
 	function find(id) { return all.find(k => k.id === id) ?? null }
-	function first(k) { return Look.sky && k.does === "open Launcher" ? k.keys.find(c => c.includes("+")) ?? k.keys[0] : k.keys[0] }      // there Super alone would bring the stars
+	function first(k) { return Look.sky && k.does === "open Launcher" ? k.keys.find(c => c.includes("+")) ?? k.keys[0] : k.keys.find(c => !button(c)) ?? k.keys[0] }      // there Super alone would bring the stars
 	function hint(id) { const f = find(id), k = f ? first(f) : ""; return k ? pretty(k).join(" ") : "" }       // "Super A", for a tooltip
 	function keysOf(id, keys) { const o = Object.assign({}, Settings.keys); const k = shipped.find(s => s.id === id); if (keys === undefined || JSON.stringify(keys) === JSON.stringify(k?.keys)) delete o[id]; else o[id] = keys; Settings.set("keys", o) }
 	function reset(id) { keysOf(id, undefined) }
@@ -69,6 +69,7 @@ Singleton {
 		const names = series === "arrows" ? ["LEFT", "RIGHT", "UP", "DOWN"] : series === "pad" ? [] : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 		return names.map(n => c.replace("#", n))
 	}
+	function button(combo) { return /^(side|mouse):\d+$/i.test(combo) }       // a button of the mouse, by itself
 	function normal(combo) {
 		const p = combo.toUpperCase().split("+").map(s => s.trim()).filter(s => s), order = ["SUPER", "CTRL", "ALT", "SHIFT"]
 		return order.filter(m => p.includes(m)).concat(p.filter(x => !order.includes(x))).join(" + ")
@@ -79,12 +80,12 @@ Singleton {
 		SUPER: "Super", CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift", RETURN: "Enter", ESCAPE: "Esc", DELETE: "Delete", BACKSPACE: "Backspace", SPACE: "Space", TAB: "Tab",
 		SLASH: "/", COMMA: ",", PERIOD: ".", MINUS: "-", EQUAL: "=", SEMICOLON: ";", APOSTROPHE: "'", GRAVE: "`", BRACKETLEFT: "[", BRACKETRIGHT: "]", BACKSLASH: "\\",
 		LEFT: "←", RIGHT: "→", UP: "↑", DOWN: "↓", PRIOR: "Page Up", NEXT: "Page Down", PRINT: "Print",
-		"MOUSE:272": "left drag", "MOUSE:273": "right drag", "MOUSE:274": "middle button", MOUSE_UP: "wheel up", MOUSE_DOWN: "wheel down",
+		"MOUSE:272": "left drag", "MOUSE:273": "right drag", "MOUSE:274": "middle button", "MOUSE:275": "Mouse back", "MOUSE:276": "Mouse forward", "MOUSE:277": "Mouse extra", MOUSE_UP: "wheel up", MOUSE_DOWN: "wheel down",
 		XF86AUDIORAISEVOLUME: "Volume up", XF86AUDIOLOWERVOLUME: "Volume down", XF86AUDIOMUTE: "Mute", XF86AUDIOMICMUTE: "Mic mute", XF86AUDIOPLAY: "Play", XF86AUDIOPAUSE: "Pause",
 		XF86AUDIONEXT: "Next", XF86AUDIOPREV: "Previous", XF86MONBRIGHTNESSUP: "Brightness up", XF86MONBRIGHTNESSDOWN: "Brightness down"
 	})
 	function pretty(combo, series) {
-		return normal(combo).split(" + ").map(p => p === "#" ? (series === "arrows" ? "arrow" : series === "pad" ? "number pad" : "1…0") : words[p] ?? (p.length === 1 ? p : p.charAt(0) + p.slice(1).toLowerCase()))
+		return normal(combo).split(" + ").map(p => p === "#" ? (series === "arrows" ? "arrow" : series === "pad" ? "number pad" : "1…0") : words[p] ?? (p.startsWith("SIDE:") ? "Mouse " + p.slice(5) : p.length === 1 ? p : p.charAt(0) + p.slice(1).toLowerCase()))
 	}
 
 	FileView { id: file; path: Quickshell.shellDir + "/../keys.json"; blockLoading: true }

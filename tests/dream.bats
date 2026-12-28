@@ -590,3 +590,25 @@ QS
 	grep -q 'running: root.on && (root.looking || root.trying !== null)' "$f"
 	grep -q '^pac .*bluez-utils' "$BATS_TEST_DIRNAME/../scripts/20-desktop.sh"
 }
+
+@test "the buttons at the side of a mouse do their own thing, and only those" {
+	command -v lua > /dev/null || skip "lua is not here"
+	mine '{ "ownKeys": [{ "name": "Copy", "do": "keys CTRL + C", "keys": ["side:3"] }, { "name": "Eleven", "do": "sh true", "keys": ["SHIFT + side:11"] }] }'
+	cat > "$BATS_TEST_TMPDIR/side.lua" <<'L'
+		package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		dream = require("parts.read")
+		local any any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
+		local there, again = {}, nil
+		hl = { unbind = function() print("anew") end, get_devices = function() return there end, define_submap = function() end, timer = function(f) again = f end,
+			dsp = setmetatable({ send_shortcut = function(s) return "sends " .. s.mods .. " " .. s.key end }, { __index = any }),
+			bind = function(k, d, o) if o.device then print(k, type(d) == "string" and d or "-", o.device.inclusive, table.concat(o.device.list, " ")) end end }
+		require("parts.keys")
+		dream.keys()
+		there = { { type = "keyboard", name = "plain-keyboard" }, { type = "pointer", name = "naga-pro-mouse" }, { type = "keyboard", name = "naga-pro-keyboard" } }
+		again() again()
+L
+	run lua "$BATS_TEST_TMPDIR/side.lua"
+	[ "$status" -eq 0 ]
+	# nothing without the mouse, once anew when it comes, and never the plain keyboard
+	[ "$output" = $'anew\nanew\ncode:12\tsends CTRL C\ttrue\tnaga-pro-keyboard\nSHIFT + code:20\t-\ttrue\tnaga-pro-keyboard' ]
+}
