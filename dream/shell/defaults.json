@@ -114,7 +114,8 @@
 		"turned": false,
 		"eraser": true,
 		"games": true,
-		"gameSpeed": 1
+		"gameSpeed": 1,
+		"gameStill": 1
 	},
 	"lock": {
 		"look": "sky"

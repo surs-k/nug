@@ -10,6 +10,7 @@ of its tip and buttons. Everywhere else the pen stays a pen.
 It needs no rights of an administrator: it reads the tablet and gives Hyprland
 the movements through the same door any program may use for it.
 """
+import collections
 import fcntl
 import glob
 import json
@@ -24,7 +25,11 @@ PEN, RUBBER, TIP, LOWER, UPPER = 320, 321, 330, 331, 332
 CLICK = {TIP: 272, LOWER: 273, UPPER: 274, RUBBER: 274}     # left, right, middle
 COUNTS = 16                 # mouse steps for a millimetre of the pen's way
 FAR = 1.5                   # millimetres before it is worth a look at the pointer
-POKE = 6                    # steps there and back, to see whether the pointer follows
+POKE = 3                    # steps there and back, to see whether the pointer follows
+AWAY = 2                    # seconds the pen may be lifted before that is looked at again
+WAIT = 0.05                 # seconds a slow movement waits, in case it turns out to be a click
+QUICK = 0.75                # millimetres in that time: this is a movement, and waits for nothing
+CALM = 0.15                 # seconds the pen has to settle after a click, or when it comes back
 AGAIN = 5                   # seconds between two looks for another tablet
 LOOK = 0.06                 # seconds between two looks at the pointer
 
@@ -75,15 +80,34 @@ class Mouse:
         self.send(5, 4)
 
 
-def pointer():
-    """Where the pointer is, or None when Hyprland does not say."""
+def hyprland(question):
+    """Its answer, or nothing at all when it does not say."""
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(0.2)
             s.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket.sock"))
-            s.sendall(b"cursorpos")
-            return [int(n) for n in s.recv(64).split(b",")]
-    except (OSError, ValueError):
+            s.sendall(question)
+            got = b""
+            while more := s.recv(65536):
+                got += more
+            return got
+    except (OSError, KeyError):
+        return b""
+
+
+def pointer():
+    """Where the pointer is, or None."""
+    try:
+        return [int(n) for n in hyprland(b"cursorpos").split(b",")]
+    except ValueError:
+        return None
+
+
+def window():
+    """Which window is in use, as a number nobody can read anything from, or None."""
+    try:
+        return json.loads(hyprland(b"j/activewindow")).get("address")
+    except (ValueError, AttributeError):
         return None
 
 
@@ -109,14 +133,15 @@ def pens(known=()):
 
 
 def setting():
-    """Yours, or what Dream brings: does it at all, how fast, turned around."""
+    """Yours, or what Dream brings: does it at all, how fast, turned around, and how
+    many millimetres the pen may slip in a click before the view turns."""
     mine = {}
     try:
         with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "dream", "settings.json")) as f:
             mine = json.load(f).get("tablet", {})
-        return bool(mine.get("games", True)), min(4.0, max(0.1, float(mine.get("gameSpeed", 1)))), bool(mine.get("turned", False))
+        return bool(mine.get("games", True)), min(4.0, max(0.1, float(mine.get("gameSpeed", 1)))), bool(mine.get("turned", False)), min(5.0, max(0.0, float(mine.get("gameStill", 1))))
     except (OSError, ValueError, TypeError, AttributeError):
-        return True, 1.0, False
+        return True, 1.0, False, 1.0
 
 
 class Pen:
@@ -131,8 +156,12 @@ class Pen:
         self.held = False                   # a window holds the pointer, and the pen is a mouse
         self.rest = [0.0, 0.0]              # parts of a step, kept for the next one
         self.gone = [0.0, 0.0]              # its way since the last look, in millimetres
-        self.seen, self.looked, self.free, self.still, self.edge = None, 0.0, 0, 0, None
-        self.speed, self.turn = 1.0, 1
+        self.seen, self.looked, self.free, self.edge = None, 0.0, 0, None
+        self.spots = collections.deque(maxlen=8)        # where the pointer was lately, and the pen
+        self.speed, self.turn, self.slip = 1.0, 1, 1.0
+        self.late = collections.deque()     # its last movements: when, how far, passed on or not
+        self.calm = None                    # from where, and until when, a slip counts as none
+        self.where, self.left = None, 0.0   # the window that holds the pointer; when the pen was lifted
 
     def press(self, key, down):
         if down:
@@ -142,16 +171,55 @@ class Pen:
         else:
             self.down.discard(key)
         if self.held:
+            self.settle(None if down else CALM)
             self.mouse.click(CLICK[key], down)
+
+    def settle(self, wait):
+        """A hand that presses, lets go or comes back slips a little, and a game would
+        turn the view by that. What the pen just did slowly was part of it and is
+        dropped; from here on it has to go a way first, or that time has to pass.
+        In the middle of a quick movement nothing stops."""
+        if not self.slip or self.quick():
+            return
+        self.late.clear()
+        self.calm = self.at[:], time.monotonic() + wait if wait else None
+
+    def quick(self):
+        return max(abs(sum(way[i] for _, way, _ in self.late)) for i in (0, 1)) > QUICK
+
+    def pass_on(self):
+        """Quick movements at once, slow ones a moment later. How long until the next is due?"""
+        now, quick = time.monotonic(), not self.slip or self.quick()
+        go, wait = [0.0, 0.0], None
+        for n, (when, way, gone) in enumerate(self.late):
+            if gone:
+                continue
+            if quick or now - when >= WAIT:
+                go = [go[i] + way[i] for i in (0, 1)]
+                self.late[n] = when, way, True
+            else:
+                wait = when + WAIT - now
+                break
+        while self.late and now - self.late[0][0] >= WAIT and self.late[0][2]:
+            self.late.popleft()
+        self.gone = [self.gone[i] + go[i] for i in (0, 1)]
+        step = [go[i] * COUNTS * self.speed * self.turn + self.rest[i] for i in (0, 1)]
+        whole = [int(s) for s in step]
+        self.rest = [step[i] - whole[i] for i in (0, 1)]
+        if whole != [0, 0]:
+            self.mouse.move(*whole)
+        return wait
 
     def hold(self, on):
         if on:
-            wanted, self.speed, turned = setting()
+            wanted, self.speed, turned, self.slip = setting()
             if not wanted:
                 return
-            self.turn = -1 if turned else 1
+            self.turn, self.where = -1 if turned else 1, window()
         fcntl.ioctl(self.fd, 1 << 30 | 4 << 16 | 0x45 << 8 | 0x90, int(on))
-        self.held, self.rest, self.free, self.still = on, [0.0, 0.0], 0, 0
+        self.held, self.rest, self.free, self.calm = on, [0.0, 0.0], 0, None
+        self.late.clear()
+        self.spots.clear()
 
     def follows(self):
         """Does the pointer come along when the mouse moves a little? Then no window
@@ -176,13 +244,22 @@ class Pen:
         if key in (PEN, RUBBER):
             (self.near.add if value else self.near.discard)(key)
             self.was = self.seen = None     # it comes down somewhere else: that is no movement
-            self.still = 0
+            self.late.clear()
+            self.spots.clear()
             # the game may have ended while the pen was away, or you turned this off:
-            # looked at before the tip can click, or a drawing would begin with clicks
-            if value and self.held and not self.down and (not setting()[0] or self.follows()):
+            # looked at before the tip can click, or a drawing would begin with clicks.
+            # Not between two clicks in the same window: a game would see that look
+            if not value:
+                self.left = time.monotonic()
+            elif self.held and not self.down and (not setting()[0] or self.changed() and self.follows()):
                 self.hold(False)
+            elif self.held and None not in self.at:
+                self.settle(CALM)
         if key in CLICK and value < 2:
             self.press(key, value)
+
+    def changed(self):
+        return time.monotonic() - self.left > AWAY or self.where is None or window() != self.where
 
     def frame(self):
         """All that happened at one moment is in: what does it come to?"""
@@ -195,18 +272,22 @@ class Pen:
         if way == [0, 0]:
             return
         self.was = self.at[:]
-        self.gone = [self.gone[i] + way[i] for i in (0, 1)]
         if self.held:
-            step = [way[i] * COUNTS * self.speed * self.turn + self.rest[i] for i in (0, 1)]
-            whole = [int(s) for s in step]
-            self.rest = [step[i] - whole[i] for i in (0, 1)]
-            if whole != [0, 0]:
-                self.mouse.move(*whole)
+            if self.calm:
+                spot, until = self.calm
+                far = max(abs(self.at[i] - spot[i]) / self.fine[i] for i in (0, 1))
+                if far < self.slip and (until is None or time.monotonic() < until):
+                    return
+                self.calm = None
+            self.late.append((time.monotonic(), way, False))
+            self.pass_on()
+        else:
+            self.gone = [self.gone[i] + way[i] for i in (0, 1)]
         self.watch()
 
     def watch(self):
-        """A pointer that stays where it is while the pen moves is held by a window;
-        some hold it by putting it back again and again. One that comes along with
+        """A pointer that is at the same spot again although the pen has moved is held
+        by a window; it may leave for a moment and is put back. One that comes along with
         our movements, twice in a row, is free. Never in the middle of a click."""
         now = time.monotonic()
         far = max(abs(g) for g in self.gone)
@@ -218,9 +299,11 @@ class Pen:
             return
         went = [spot[i] - seen[i] for i in (0, 1)]
         if not self.held:
-            # twice, and not at the edge of the screen, where the pointer stops too
-            self.still = self.still + 1 if max(abs(w) for w in went) <= 2 and spot != self.edge else 0
-            if self.still == 2:
+            # found there twice before, and not at the edge of the screen, where the pointer stops too
+            again = [at for at, pen in self.spots if max(abs(at[i] - spot[i]) for i in (0, 1)) <= 2
+                     and max(abs(pen[i] - self.at[i]) / self.fine[i] for i in (0, 1)) >= FAR]
+            self.spots.append((spot, self.at[:]))
+            if len(again) >= 2 and spot != self.edge:
                 self.hold(True)
                 if self.held and self.follows():
                     self.hold(False)
@@ -256,8 +339,10 @@ def main():
     here = {fd: Pen(fd, mouse) for fd in paths}
     try:
         while here:
-            ready = select.select([*here, mouse.sock], [], [], AGAIN)[0]
-            if time.monotonic() - last > AGAIN:
+            # a pen that has come to rest says nothing more: its last movements still go out
+            due = [wait for pen in here.values() if pen.late and (wait := pen.pass_on()) is not None]
+            ready = select.select([*here, mouse.sock], [], [], min([max(0.0, last + AGAIN - time.monotonic()), *due]))[0]
+            if time.monotonic() - last >= AGAIN:
                 last = time.monotonic()
                 for path, fd in pens(paths.values()):
                     paths[fd], here[fd] = path, Pen(fd, mouse)

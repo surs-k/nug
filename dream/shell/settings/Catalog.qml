@@ -153,6 +153,7 @@ Singleton {
 				{ name: "The pen's upper button", path: "tablet.eraser", pick: [[true, "Eraser"], [false, "A button"]], words: "tablet rubber stylus" },
 				{ name: "Looks around in games", path: "tablet.games", flip: true, about: "Where a game holds the pointer, and in the PC's picture, the pen moves like a mouse: tip left, lower button right, upper button middle", words: "tablet minecraft relative camera view mouse stream moonlight" },
 				{ name: "Its speed there", path: "tablet.gameSpeed", when: () => Settings.all.tablet.games, slide: [0.25, 3, 0.05], say: v => Math.abs(v - 1) < 0.01 ? "Normal" : Math.round(v * 100) + " %", mark: 1, words: "tablet games sensitivity fast slow" },
+				{ name: "Stays still for a click", path: "tablet.gameStill", when: () => Settings.all.tablet.games, slide: [0, 3, 0.25], say: v => v < 0.01 ? "Off" : v + " mm", mark: 1, about: "How far the pen may slip while you click before the view turns", words: "tablet games click camera shake jump steady" },
 				{ name: "Turned around", path: "tablet.turned", flip: true, about: "For the left hand: its keys are then on the right", words: "tablet left handed rotate" },
 				{ name: "Its keys", when: () => Layouts.decoKeys, about: () => "From the " + (Settings.all.tablet.turned ? "bottom" : "top") + ": brush, eraser on and off, Alt, hold to move the page, save, undo, closer, farther. Made for Krita; save and undo work nearly everywhere", words: "tablet buttons shortcuts express" }
 			] }

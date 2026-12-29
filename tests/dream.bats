@@ -611,11 +611,12 @@ class Mouse:
     def move(self, x, y): self.way = [self.way[0] + x, self.way[1] + y]; world.moved(x, y)
     def click(self, b, d): self.clicks = [*self.clicks, (b, d)]
 class World:
-    spot, locked, clock, edge = [500, 500], False, 1.0, 9999
+    spot, locked, clock, edge, window = [500, 500], False, 1.0, 9999, "game"
     def moved(self, x, y):
         if not self.locked: self.spot = [min(self.edge, self.spot[0] + x), self.spot[1] + y]
 world, mouse, grabs = World(), Mouse(), []
 pen.pointer = lambda: world.spot[:]
+pen.window = lambda: world.window
 pen.time.monotonic = lambda: world.clock
 pen.time.sleep = lambda s: None
 pen.ask = lambda fd, what, size: bytearray(20) + (100).to_bytes(4, "little")
@@ -639,7 +640,17 @@ print("set down elsewhere, moved by:", [mouse.way[i] - before[i] for i in (0, 1)
 world.locked = False; go(80, 1, 1)
 print("free again:", p.held, grabs)
 world.locked = True; go(80, 1, 1); held = p.held
-p.key(pen.PEN, 0); world.locked = False; mouse.clicks = []
+def moved(): return [mouse.way[i] - before[i] for i in (0, 1)]
+go(9, 0, 0); p.pass_on(); before = mouse.way[:]; mouse.clicks = []
+for d in (1, -1):                       # the hand slips half a millimetre with every tap
+    go(2, d, 0); p.key(pen.TIP, 1); go(5, d, d); p.key(pen.TIP, 0); go(5, d, 0); world.clock += 1
+    p.key(pen.PEN, 0); world.clock += 0.3; p.at = [p.at[0] + 300, p.at[1]]; p.key(pen.PEN, 1); p.frame(); world.clock += 1
+print("two taps turn the view by:", moved(), len(mouse.clicks))
+p.key(pen.TIP, 1); go(40, 1, 0); world.clock += 1; p.pass_on(); p.key(pen.TIP, 0); world.clock += 1
+print("pressed and moved on:", 40 < moved()[0] < 64)
+before = mouse.way[:]; go(3, 1, 0); early = moved()[0]; world.clock += 0.06; wait = p.pass_on()
+print("a slow movement comes a moment later, but whole:", early, moved()[0] in (4, 5), wait)
+p.key(pen.PEN, 0); world.locked = False; world.window = "drawing"; mouse.clicks = []
 p.key(pen.PEN, 1); p.key(pen.TIP, 1); go(20, 1, 0); p.key(pen.TIP, 0)
 print("the game ended while it was lifted, then a stroke:", held, p.held, mouse.clicks)
 world.edge = world.spot[0]; grabs.clear(); mouse.way = [0, 0]; go(200, 1, 0)
@@ -652,8 +663,11 @@ PY
 	[ "${lines[2]}" = "clicks: [(272, 1), (272, 0), (273, 1), (273, 0)]" ]
 	[ "${lines[3]}" = "set down elsewhere, moved by: [0, 0]" ]
 	[ "${lines[4]}" = "free again: False [1, 0]" ]
-	[ "${lines[5]}" = "the game ended while it was lifted, then a stroke: True False []" ]
-	[ "${lines[6]}" = "against the edge of the screen: False [0, 0] 2" ]       # one look, and never again there
+	[ "${lines[5]}" = "two taps turn the view by: [0, 0] 4" ]
+	[ "${lines[6]}" = "pressed and moved on: True" ]
+	[ "${lines[7]}" = "a slow movement comes a moment later, but whole: 0 True None" ]
+	[ "${lines[8]}" = "the game ended while it was lifted, then a stroke: True False []" ]
+	[ "${lines[9]}" = "against the edge of the screen: False [0, 0] 2" ]       # one look, and never again there
 	# you turned it off: it stays a pen
 	mkdir -p "$BATS_TEST_TMPDIR/off/dream"
 	echo '{ "tablet": { "games": false } }' > "$BATS_TEST_TMPDIR/off/dream/settings.json"
