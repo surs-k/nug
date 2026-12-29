@@ -593,7 +593,7 @@ QS
 
 @test "Hyprland itself can read its settings" {
 	command -v Hyprland > /dev/null || skip "Hyprland is not here"
-	mkdir -p -m 700 "$BATS_TEST_TMPDIR/run"
+	mkdir -m 700 "$BATS_TEST_TMPDIR/run"
 	XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/run" run Hyprland --verify-config -c "$DREAM_DIR/hypr/hyprland.lua"
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"config ok"* ]]
