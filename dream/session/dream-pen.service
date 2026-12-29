@@ -1,0 +1,16 @@
+[Unit]
+Description=Dream: the pen of a drawing tablet in games
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+# it ends at once when no tablet is there; one that is plugged in starts it again
+# (rebuild, 25-shell, /etc/udev/rules.d/70-drawing-tablets.rules)
+[Service]
+ExecStart=%h/.local/share/dream/bin/pen
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=2
+Slice=session.slice
+PrivateNetwork=yes
+NoNewPrivileges=yes

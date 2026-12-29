@@ -112,7 +112,9 @@
 		"screen": "current",
 		"shape": true,
 		"turned": false,
-		"eraser": true
+		"eraser": true,
+		"games": true,
+		"gameSpeed": 1
 	},
 	"lock": {
 		"look": "sky"

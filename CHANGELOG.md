@@ -9,6 +9,9 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
+- The pen of a drawing tablet looks around in games. A game that turns the view, and the PC's picture on the laptop, hear only how far a mouse moved, and a pen tells where it is. While a window holds the pointer, the pen is a mouse: tip left, lower button right, upper button middle; everywhere else it stays a pen. Settings, Mouse and keyboard, Drawing tablet, has its speed there.
+- The Bluetooth page shows the code of a phone or a keyboard, and takes one, and says why a device did not connect.
+- Headphones such as AirPods get their sound: the page asks for it after pairing. Before, they were paired, nobody asked, and they hung up again.
 - Any shortcut can be a button of the mouse: back, forward, and the twelve at the side of a Naga and its like, without another program. A button can also send other keys, such as Ctrl C.
 - Constellations wears a new sky, Deep sky, with a second one beside it, Clear night. Every wallpaper can be removed, also those that came with Dream: the file goes, an update leaves it away, and Settings, Look, brings it back.
 - "Try the looks", in the launcher and in Settings: thirteen choices, one at a time on your own desktop, with a button that shows each one at work. Three kinds of stars, three lines to link them with, how a window opens after a figure, whether a message comes as a shooting star, how see-through windows are, how the one you are in stands out, corners and gaps, the time, movement, icons, the lock screen.

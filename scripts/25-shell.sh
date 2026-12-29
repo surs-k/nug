@@ -38,7 +38,7 @@ section "Packages"
 	#      the night light, pictures and recordings of the screen, reading words
 	#      in a picture, and what you copied before; none of them runs all the
 	#      time but the idle timer, the password window and the copy list
-pac quickshell qt6-svg qt6-imageformats \
+pac python quickshell qt6-svg qt6-imageformats \
 	ttf-material-symbols-variable adwaita-fonts noto-fonts-emoji \
 	uwsm hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent \
 	xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
@@ -206,6 +206,16 @@ evdev:input:b0003v28BDp0947e*-e*,ra*1A,1B,*
  EVDEV_ABS_1B=-60:60:57
 EOF
 sudo systemd-hwdb update
+	# Ai - a game that turns the view, and the PC's picture on the laptop, listen
+	#      only to movements, and a pen tells places. bin/pen makes one of the
+	#      other. For that whoever sits at the screen may read the tablet, as with
+	#      a game controller; no other input, so no keyboard. Plugging one in
+	#      starts it, without one nothing runs
+sudo tee /etc/udev/rules.d/70-drawing-tablets.rules > /dev/null << 'EOF'
+# Written by rebuild, 25-shell. A drawing tablet on USB: its pen in games (dream/bin/pen)
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_BUS}=="usb", ENV{ID_INPUT_TABLET}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="dream-pen.service"
+EOF
+soft "udev reads its rules again" $SUDO udevadm control --reload
 	# Ai - one that is plugged in already has the true scale at once; the desktop
 	#      reads it when the tablet is plugged in the next time
 sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_TABLET=1 --action=change || true
@@ -303,6 +313,7 @@ soft "colours for other programs" env DREAM_DIR="$DST" "$DST/bin/dress"
 	#      your windows stay
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *Dream* ]]; then
 	soft "the running desktop is renewed" systemctl --user try-restart dream-shell.service dream-idle.service dream-clip.service
+	[[ -z ${WAYLAND_DISPLAY:-} ]] || soft "the pen in games" systemctl --user restart --no-block dream-pen.service
 	hyprctl reload > /dev/null 2>&1 || true
 fi
 
@@ -353,6 +364,7 @@ check "its own settings list"       test -f /etc/dconf/profile/dream
 warn  "the mouse pointer"           test -f "$POINTER/cursors/left_ptr"
 check "icons as letters"            sh -c "fc-list | grep -q 'Material Symbols Rounded'"
 warn  "colours for other programs"  test -s "$HOME/.local/state/dream/xdg/kdeglobals"
+check "the pen in games"            sh -c "test -x '$DST/bin/pen' && test -s /etc/udev/rules.d/70-drawing-tablets.rules"
 warn  "systemd knows the shell"     systemctl --user cat dream-shell.service
 if laptop; then
 	check "feels which way is up"       command -v monitor-sensor

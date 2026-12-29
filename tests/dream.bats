@@ -584,11 +584,88 @@ QS
 	for f in dust loose dash; do [ -s "$D/shell/sky/$f.png" ] && [ -s "$D/shell/sky/$f@2x.png" ]; done
 }
 
-@test "a new Bluetooth device gets its yes, and only while you look or pair" {
-	local f="$BATS_TEST_DIRNAME/../dream/shell/core/Bt.qml"
-	grep -q '"bluetoothctl", "--agent", "NoInputNoOutput"' "$f"
-	grep -q 'running: root.on && (root.looking || root.trying !== null)' "$f"
+@test "a new Bluetooth device gets its yes, only while it pairs, and headphones their sound" {
+	local f="$DREAM_DIR/shell/core/Bt.qml"
+	grep -q '"bluetoothctl", "--agent", "KeyboardDisplay"' "$f"
+	# nobody answers while you only look, so nothing else can pair meanwhile
+	grep -q 'running: root.on && root.trying !== null && root.pairing$' "$f"
+	# what asks by itself is told no, and only a line of its own is a question
+	grep -q '/^.*(?:Accept pairing|Authorize service .*/m, () => write("no' "$f"
+	run ! grep -E '\[/[^^].*agent' "$f"
+	# asked of BlueZ itself: Quickshell's connect() does nothing when the line is there already
+	grep -q '"org.bluez", root.trying?.dbusPath ?? "/", "org.bluez.Device1", "Connect"' "$f"
+	grep -q 'if (root.trying.paired) .*root.reach()' "$f"
 	grep -q '^pac .*bluez-utils' "$BATS_TEST_DIRNAME/../scripts/20-desktop.sh"
+}
+
+@test "the pen is a mouse where a window holds the pointer, and a pen elsewhere" {
+	command -v python3 > /dev/null || skip "python is not here"
+	cat > "$BATS_TEST_TMPDIR/pen.py" <<'PY'
+import importlib.machinery, importlib.util, sys
+sys.dont_write_bytecode = True
+load = importlib.machinery.SourceFileLoader("pen", sys.argv[1])
+pen = importlib.util.module_from_spec(importlib.util.spec_from_loader("pen", load))
+load.exec_module(pen)
+class Mouse:
+    way, clicks = [0, 0], []
+    def move(self, x, y): self.way = [self.way[0] + x, self.way[1] + y]; world.moved(x, y)
+    def click(self, b, d): self.clicks = [*self.clicks, (b, d)]
+class World:
+    spot, locked, clock, edge = [500, 500], False, 1.0, 9999
+    def moved(self, x, y):
+        if not self.locked: self.spot = [min(self.edge, self.spot[0] + x), self.spot[1] + y]
+world, mouse, grabs = World(), Mouse(), []
+pen.pointer = lambda: world.spot[:]
+pen.time.monotonic = lambda: world.clock
+pen.time.sleep = lambda s: None
+pen.ask = lambda fd, what, size: bytearray(20) + (100).to_bytes(4, "little")
+pen.fcntl.ioctl = lambda fd, what, on: grabs.append(on)
+p = pen.Pen(0, mouse)
+p.at = [5000, 5000]
+def go(steps, x, y):                    # a tenth of a millimetre each, 100 a second
+    for _ in range(steps):
+        world.clock += 0.01
+        p.at = [p.at[0] + 10 * x, p.at[1] + 10 * y]
+        if not p.held and not world.locked: world.spot = [min(world.edge, world.spot[0] + 7 * x), world.spot[1] + 7 * y]
+        p.frame()
+p.key(pen.PEN, 1); go(60, 1, 0)
+print("free:", p.held, mouse.way)
+world.locked = True; go(60, 1, 0)
+print("held:", p.held, mouse.way[0] > 0, mouse.way[1])
+p.key(pen.TIP, 1); p.key(pen.TIP, 0); p.key(pen.LOWER, 1); p.key(pen.LOWER, 0)
+print("clicks:", mouse.clicks)
+before = mouse.way[:]; p.key(pen.PEN, 0); p.at = [9000, 9000]; p.key(pen.PEN, 1); p.frame()
+print("set down elsewhere, moved by:", [mouse.way[i] - before[i] for i in (0, 1)])
+world.locked = False; go(80, 1, 1)
+print("free again:", p.held, grabs)
+world.locked = True; go(80, 1, 1); held = p.held
+p.key(pen.PEN, 0); world.locked = False; mouse.clicks = []
+p.key(pen.PEN, 1); p.key(pen.TIP, 1); go(20, 1, 0); p.key(pen.TIP, 0)
+print("the game ended while it was lifted, then a stroke:", held, p.held, mouse.clicks)
+world.edge = world.spot[0]; grabs.clear(); mouse.way = [0, 0]; go(200, 1, 0)
+print("against the edge of the screen:", p.held, mouse.way, len(grabs))
+PY
+	run env XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/none" python3 -B "$BATS_TEST_TMPDIR/pen.py" "$DREAM_DIR/bin/pen"
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "free: False [0, 0]" ]
+	[ "${lines[1]}" = "held: True True 0" ]
+	[ "${lines[2]}" = "clicks: [(272, 1), (272, 0), (273, 1), (273, 0)]" ]
+	[ "${lines[3]}" = "set down elsewhere, moved by: [0, 0]" ]
+	[ "${lines[4]}" = "free again: False [1, 0]" ]
+	[ "${lines[5]}" = "the game ended while it was lifted, then a stroke: True False []" ]
+	[ "${lines[6]}" = "against the edge of the screen: False [0, 0] 2" ]       # one look, and never again there
+	# you turned it off: it stays a pen
+	mkdir -p "$BATS_TEST_TMPDIR/off/dream"
+	echo '{ "tablet": { "games": false } }' > "$BATS_TEST_TMPDIR/off/dream/settings.json"
+	run env XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/off" python3 -B "$BATS_TEST_TMPDIR/pen.py" "$DREAM_DIR/bin/pen"
+	[ "${lines[1]}" = "held: False False 0" ]
+}
+
+@test "of a drawing tablet only the pen may be read, never a keyboard" {
+	local r
+	r="$(grep '^SUBSYSTEM=="input".*SYSTEMD_USER_WANTS' "$BATS_TEST_DIRNAME/../scripts/25-shell.sh")"
+	[[ "$r" == *'ENV{ID_INPUT_TABLET}=="1"'*'ENV{ID_INPUT_KEYBOARD}!="1"'*'TAG+="uaccess"'* ]]
+	grep -q '^PrivateNetwork=yes' "$DREAM_DIR/session/dream-pen.service"
 }
 
 @test "Hyprland itself can read its settings" {

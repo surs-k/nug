@@ -34,5 +34,6 @@ hl.on("hyprland.start", function()
 		.. " systemctl --user start dream-alone.service dream-shell.service;"
 		.. " uwsm finalize DREAM_DIR;"
 		.. " systemctl --user start hyprpolkitagent.service dream-idle.service dream-clip.service;"
+		.. " systemctl --user start --no-block dream-pen.service;"
 		.. " systemctl --user start --no-block xdg-desktop-portal.service" .. ready)
 end)

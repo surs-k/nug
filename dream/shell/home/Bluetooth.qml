@@ -15,7 +15,7 @@ Column {
 	property var follow: null              // the new one being paired: it moves up to the known ones, and the ring with it
 
 	Component.onCompleted: { Bt.failed = ""; Bt.looked = false }
-	Component.onDestruction: Bt.look(false)
+	Component.onDestruction: { Bt.look(false); if (Bt.code) Bt.answer("no"); Bt.clear() }     // a question nobody sees any more
 	Keys.onEscapePressed: e => { if (open) open = null; else e.accepted = false }
 	Keys.onPressed: e => Arrows.go(e, root)
 
@@ -75,14 +75,16 @@ Column {
 			readonly property bool busy: !!d && Bt.busy(d)
 			readonly property bool bad: !!d && !busy && Bt.failed !== "" && Bt.failed === d.dbusPath
 			readonly property bool weak: !!d && d.connected && d.batteryAvailable && d.battery <= 0.15
-			readonly property bool code: bad && !d.paired && Bt.other !== null
-			open: !!d && (root.open === d || code)
+			readonly property var code: !!d && d === Bt.trying ? Bt.code : null
+			readonly property bool typing: code?.kind === "type"
+			onCodeChanged: if (code) Qt.callLater(() => typing ? field.input.forceActiveFocus() : yes.visible ? yes.forceActiveFocus() : null)
+			open: !!d && (root.open === d || code !== null || bad)
 			icon: d ? Bt.glyph(d) : ""
 			iconColor: d?.connected ? Look.accentText : Look.text2
 			title: d ? Bt.name(d) : ""
 			strong: d?.connected ?? false
 			about: !d ? "" : d.state === BluetoothDeviceState.Disconnecting ? "Disconnecting…" : busy ? (Bt.pairing ? "Pairing…" : "Connecting…")
-				: bad ? (d.paired ? "It did not answer. On, and near? Then forget it, and pair it again." : "It did not pair. Is it still in pairing mode?") : d.connected ? "Connected" : ""
+				: bad ? (!d.paired ? "Did not pair" : d.connected ? "Connected, without sound" : "Did not connect") : d.connected ? "Connected" : ""
 			aboutColor: bad ? Look.bad : Look.text2
 			trailing: [
 				Icon { visible: line.weak; name: "battery_alert"; size: 18; color: Look.warn; anchors.verticalCenter: parent?.verticalCenter },
@@ -92,15 +94,28 @@ Column {
 			Component.onCompleted: if (d && d === root.follow && d.paired) { root.follow = null; line.line.forceActiveFocus() }
 			onTapped: if (!busy) root.press(d)
 			onMenu: if (d.paired) root.flip(d)
-			onOpenChanged: if (open && !code) Qt.callLater(() => first.forceActiveFocus()); else if (first.activeFocus || last.activeFocus) line.line.forceActiveFocus()
+			onOpenChanged: if (open && !code && !bad) Qt.callLater(() => first.forceActiveFocus()); else if (first.activeFocus || last.activeFocus) line.line.forceActiveFocus()
 			Row {
-				visible: line.code
+				visible: line.typing
 				spacing: 8
-				Label { width: line.width - 44 - 12 - 8 - other.width; height: other.height; text: "If it shows a code, pair it in Blueman."; font.pixelSize: Look.small; color: Look.text2; wrapMode: Text.Wrap }
-				Button { id: other; text: "Open"; onTapped: Bt.openOther() }
+				Field { id: field; width: line.width - 44 - 12 - 8 - done.width; hint: "The code it shows"; onAccepted: done.tapped() }
+				Button { id: done; height: field.height; main: true; text: "Pair"; enabled: field.text !== ""; onTapped: if (field.text !== "") { const t = field.text; field.text = ""; Bt.answer(t) } }
+			}
+			Label {
+				visible: line.code !== null && !line.typing
+				width: line.width - 44 - 12
+				text: !line.code ? "" : line.code.kind === "same" ? "Does it show " + line.code.text + " too?" : "Type " + line.code.text + " on it, then Enter."
+				wrapMode: Text.Wrap
 			}
 			Row {
-				visible: !line.code
+				visible: line.code?.kind === "same"
+				spacing: 8
+				Button { id: yes; main: true; text: "Yes"; onTapped: Bt.answer("yes") }
+				Button { text: "No"; onTapped: Bt.answer("no") }
+			}
+			Label { visible: line.bad; width: line.width - 44 - 12; text: Bt.why; color: Look.text2; font.pixelSize: Look.small; wrapMode: Text.Wrap }
+			Row {
+				visible: line.code === null && !!line.d && line.d.paired
 				spacing: 8
 				Button { id: first; text: line.d?.connected ? "Disconnect" : "Connect"; onTapped: { const d = line.d; line.line.forceActiveFocus(); root.open = null; if (d.connected) d.disconnect(); else Bt.join(d) } }
 				Button { id: last; text: "Forget"; onTapped: { const d = line.d; (Arrows.near(line.line, "down") ?? Arrows.near(line.line, "up"))?.forceActiveFocus(); root.open = null; d.forget() } }

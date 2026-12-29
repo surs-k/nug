@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""The pen of a drawing tablet in games.
+
+A pen says where it is; a mouse says how far it moved. A game that turns the
+view with the mouse takes hold of the pointer and hears only the second, and so
+does the PC's screen when it is shown on the laptop. For as long as a window
+holds the pointer, this makes mouse movements out of the pen's, and clicks out
+of its tip and buttons. Everywhere else the pen stays a pen.
+
+It needs no rights of an administrator: it reads the tablet and gives Hyprland
+the movements through the same door any program may use for it.
+"""
+import fcntl
+import glob
+import json
+import os
+import select
+import socket
+import struct
+import sys
+import time
+
+PEN, RUBBER, TIP, LOWER, UPPER = 320, 321, 330, 331, 332
+CLICK = {TIP: 272, LOWER: 273, UPPER: 274, RUBBER: 274}     # left, right, middle
+COUNTS = 16                 # mouse steps for a millimetre of the pen's way
+FAR = 1.5                   # millimetres before it is worth a look at the pointer
+POKE = 6                    # steps there and back, to see whether the pointer follows
+AGAIN = 5                   # seconds between two looks for another tablet
+LOOK = 0.06                 # seconds between two looks at the pointer
+
+
+class Mouse:
+    """One pointer at the compositor: just as much of Wayland as that takes."""
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+        self.send(1, 1, struct.pack("<I", 2))               # the list of what there is, as number 2
+        self.send(1, 0, struct.pack("<I", 3))               # tell me when the list has ended
+        maker, got, ended = None, b"", False
+        while not ended:
+            more = self.sock.recv(65536)
+            if not more:
+                raise ConnectionError("the desktop is gone")
+            got += more
+            while len(got) >= 8:
+                who, size = struct.unpack("<II", got[:8])
+                kind, size = size & 0xFFFF, size >> 16
+                if size < 8 or len(got) < size:
+                    break
+                body, got = got[8:size], got[size:]
+                if who == 2 and kind == 0:
+                    number, length = struct.unpack("<II", body[:8])
+                    if body[8:8 + length - 1] == b"zwlr_virtual_pointer_manager_v1":
+                        maker = number, body[4:8 + (length + 3 & ~3)]
+                elif who == 3:
+                    ended = True
+        if maker is None:
+            sys.exit("this desktop lends no pointer")
+        self.send(2, 0, struct.pack("<I", maker[0]) + maker[1] + struct.pack("<II", 1, 4))
+        self.send(4, 0, struct.pack("<II", 0, 5))
+
+    def send(self, who, what, body=b""):
+        self.sock.sendall(struct.pack("<II", who, 8 + len(body) << 16 | what) + body)
+
+    def now(self):
+        return int(time.monotonic() * 1000) & 0xFFFFFFFF
+
+    def move(self, x, y):
+        self.send(5, 0, struct.pack("<Iii", self.now(), x * 256, y * 256))
+        self.send(5, 4)
+
+    def click(self, button, down):
+        self.send(5, 2, struct.pack("<III", self.now(), button, down))
+        self.send(5, 4)
+
+
+def pointer():
+    """Where the pointer is, or None when Hyprland does not say."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(0.2)
+            s.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket.sock"))
+            s.sendall(b"cursorpos")
+            return [int(n) for n in s.recv(64).split(b",")]
+    except (OSError, ValueError):
+        return None
+
+
+def ask(fd, what, size):
+    got = bytearray(size)
+    fcntl.ioctl(fd, 2 << 30 | size << 16 | 0x45 << 8 | what, got)
+    return got
+
+
+def pens(known=()):
+    """The drawing tablets that are plugged in. The pen of a laptop's own screen
+    ("direct", and neither on USB nor Bluetooth) is none: there you point at what you see."""
+    for path in sorted(set(glob.glob("/dev/input/event*")) - set(known)):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError:
+            continue
+        keys, props, bus = ask(fd, 0x21, 96), ask(fd, 0x09, 4), ask(fd, 0x02, 8)[0]
+        if keys[PEN // 8] >> PEN % 8 & 1 and (bus in (3, 5) or not props[0] & 2):
+            yield path, fd
+        else:
+            os.close(fd)
+
+
+def setting():
+    """Yours, or what Dream brings: does it at all, how fast, turned around."""
+    mine = {}
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "dream", "settings.json")) as f:
+            mine = json.load(f).get("tablet", {})
+        return bool(mine.get("games", True)), min(4.0, max(0.1, float(mine.get("gameSpeed", 1)))), bool(mine.get("turned", False))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return True, 1.0, False
+
+
+class Pen:
+    def __init__(self, fd, mouse):
+        self.fd, self.mouse = fd, mouse
+        # steps to a millimetre, and where it is right now
+        self.fine = [struct.unpack("<6i", ask(fd, 0x40 + axis, 24))[5] or 100 for axis in (0, 1)]
+        self.near = set()                   # the tip or the rubber end, in reach of the tablet
+        self.down = set()                   # what is pressed
+        self.at = [None, None]
+        self.was = None                     # where it was at the last movement
+        self.held = False                   # a window holds the pointer, and the pen is a mouse
+        self.rest = [0.0, 0.0]              # parts of a step, kept for the next one
+        self.gone = [0.0, 0.0]              # its way since the last look, in millimetres
+        self.seen, self.looked, self.free, self.still, self.edge = None, 0.0, 0, 0, None
+        self.speed, self.turn = 1.0, 1
+
+    def press(self, key, down):
+        if down:
+            self.down.add(key)
+        elif key not in self.down:
+            return                          # pressed before the pen became a mouse
+        else:
+            self.down.discard(key)
+        if self.held:
+            self.mouse.click(CLICK[key], down)
+
+    def hold(self, on):
+        if on:
+            wanted, self.speed, turned = setting()
+            if not wanted:
+                return
+            self.turn = -1 if turned else 1
+        fcntl.ioctl(self.fd, 1 << 30 | 4 << 16 | 0x45 << 8 | 0x90, int(on))
+        self.held, self.rest, self.free, self.still = on, [0.0, 0.0], 0, 0
+
+    def follows(self):
+        """Does the pointer come along when the mouse moves a little? Then no window
+        holds it. It goes back at once, so nobody sees more than a twitch.
+        Two steps: a pointer that is held may show one of them for a moment, but
+        only a free one adds them up."""
+        for step in (-POKE, POKE):          # in a corner it can go only one way
+            before = pointer()
+            for _ in range(2):
+                self.mouse.move(step, step)
+                time.sleep(0.005)
+            after = pointer()
+            for _ in range(2):
+                self.mouse.move(-step, -step)
+            if before is None or after is None:
+                return True
+            if max(abs(after[i] - before[i]) for i in (0, 1)) > POKE * 1.5:
+                return True
+        return False
+
+    def key(self, key, value):
+        if key in (PEN, RUBBER):
+            (self.near.add if value else self.near.discard)(key)
+            self.was = self.seen = None     # it comes down somewhere else: that is no movement
+            self.still = 0
+            # the game may have ended while the pen was away, or you turned this off:
+            # looked at before the tip can click, or a drawing would begin with clicks
+            if value and self.held and not self.down and (not setting()[0] or self.follows()):
+                self.hold(False)
+        if key in CLICK and value < 2:
+            self.press(key, value)
+
+    def frame(self):
+        """All that happened at one moment is in: what does it come to?"""
+        if None in self.at or not self.near:
+            return
+        if self.was is None:
+            self.was = self.at[:]
+            return
+        way = [(self.at[i] - self.was[i]) / self.fine[i] for i in (0, 1)]
+        if way == [0, 0]:
+            return
+        self.was = self.at[:]
+        self.gone = [self.gone[i] + way[i] for i in (0, 1)]
+        if self.held:
+            step = [way[i] * COUNTS * self.speed * self.turn + self.rest[i] for i in (0, 1)]
+            whole = [int(s) for s in step]
+            self.rest = [step[i] - whole[i] for i in (0, 1)]
+            if whole != [0, 0]:
+                self.mouse.move(*whole)
+        self.watch()
+
+    def watch(self):
+        """A pointer that stays where it is while the pen moves is held by a window;
+        some hold it by putting it back again and again. One that comes along with
+        our movements, twice in a row, is free. Never in the middle of a click."""
+        now = time.monotonic()
+        far = max(abs(g) for g in self.gone)
+        if far < FAR or now - self.looked < LOOK or self.down:
+            return
+        spot, seen, gone = pointer(), self.seen, self.gone
+        self.seen, self.looked, self.gone = spot, now, [0.0, 0.0]
+        if spot is None or seen is None:
+            return
+        went = [spot[i] - seen[i] for i in (0, 1)]
+        if not self.held:
+            # twice, and not at the edge of the screen, where the pointer stops too
+            self.still = self.still + 1 if max(abs(w) for w in went) <= 2 and spot != self.edge else 0
+            if self.still == 2:
+                self.hold(True)
+                if self.held and self.follows():
+                    self.hold(False)
+                    self.edge = spot
+            return
+        pull = COUNTS * self.speed * self.turn
+        along = sum(went[i] * gone[i] for i in (0, 1)) / pull / sum(g * g for g in gone)
+        self.free = self.free + 1 if along > 0.5 else 0
+        if self.free == 2:
+            self.hold(False)
+
+    def read(self):
+        got = os.read(self.fd, 24 * 64)
+        for i in range(0, len(got), 24):
+            kind, code, value = struct.unpack("<16xHHi", got[i:i + 24])
+            if kind == 3 and code < 2:
+                self.at[code] = value
+            elif kind == 1:
+                self.key(code, value)
+            elif kind == 0 and code == 0:
+                self.frame()
+
+    def leave(self):
+        for key in list(self.down):
+            self.press(key, 0)
+
+
+def main():
+    here = dict(pens())
+    if not here:
+        return                              # none here; the next one that is plugged in starts this again
+    mouse, paths, last = Mouse(), {fd: path for path, fd in here.items()}, time.monotonic()
+    here = {fd: Pen(fd, mouse) for fd in paths}
+    try:
+        while here:
+            ready = select.select([*here, mouse.sock], [], [], AGAIN)[0]
+            if time.monotonic() - last > AGAIN:
+                last = time.monotonic()
+                for path, fd in pens(paths.values()):
+                    paths[fd], here[fd] = path, Pen(fd, mouse)
+            for fd in ready:
+                if fd is mouse.sock:
+                    if not mouse.sock.recv(65536):
+                        return              # the desktop has ended
+                    continue
+                try:
+                    here[fd].read()
+                except BlockingIOError:
+                    pass
+                except OSError:             # unplugged
+                    here.pop(fd).leave()
+                    paths.pop(fd)
+                    os.close(fd)
+    finally:
+        for pen in here.values():
+            pen.leave()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ConnectionError, KeyboardInterrupt):
+        pass

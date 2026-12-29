@@ -151,6 +151,8 @@ Singleton {
 				{ name: "The pen covers", path: "tablet.screen", when: () => Monitors.on.length > 1 || Settings.changed("tablet.screen"), choose: () => root.penScreens, none: "A screen that is not here", words: "tablet screen monitor map output" },
 				{ name: "A circle stays a circle", path: "tablet.shape", flip: true, about: "Uses only as much of the tablet as has the shape of the screen", words: "tablet proportions ratio area stretch" },
 				{ name: "The pen's upper button", path: "tablet.eraser", pick: [[true, "Eraser"], [false, "A button"]], words: "tablet rubber stylus" },
+				{ name: "Looks around in games", path: "tablet.games", flip: true, about: "Where a game holds the pointer, and in the PC's picture, the pen moves like a mouse: tip left, lower button right, upper button middle", words: "tablet minecraft relative camera view mouse stream moonlight" },
+				{ name: "Its speed there", path: "tablet.gameSpeed", when: () => Settings.all.tablet.games, slide: [0.25, 3, 0.05], say: v => Math.abs(v - 1) < 0.01 ? "Normal" : Math.round(v * 100) + " %", mark: 1, words: "tablet games sensitivity fast slow" },
 				{ name: "Turned around", path: "tablet.turned", flip: true, about: "For the left hand: its keys are then on the right", words: "tablet left handed rotate" },
 				{ name: "Its keys", when: () => Layouts.decoKeys, about: () => "From the " + (Settings.all.tablet.turned ? "bottom" : "top") + ": brush, eraser on and off, Alt, hold to move the page, save, undo, closer, farther. Made for Krita; save and undo work nearly everywhere", words: "tablet buttons shortcuts express" }
 			] }
