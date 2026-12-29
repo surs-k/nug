@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>While you are away</title>
-<meta name="claude:search" content="A road map drawn as a constellation: twelve stops that work from anywhere and never change how the PC at home starts, sleeps, shuts down or lets its owner in. Each star is one stop with its commands; ticked stars link into a house, and ticks are remembered. Also sixteen wallpaper picks for the four desktop themes, where to find more, pictures of the new desktop look, and what has to wait for home.">
+<meta name="claude:search" content="A road map drawn as a constellation: fourteen stops that work from anywhere and never change how the PC at home starts, sleeps, shuts down or lets its owner in. Each star is one stop with its commands; ticked stars link into a house, and ticks are remembered. Also sixteen wallpaper picks for the four desktop themes, where to find more, pictures of the new desktop look, and what has to wait for home.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;600;700&display=swap">
 <style>
@@ -133,7 +133,7 @@ footer{padding:14px 0 56px;color:var(--soft)}
 	<div class="wrap two">
 		<div class="head"><h1>While you are away</h1>
 			<p>All of this works from anywhere. None of it touches how your PC starts, sleeps or shuts down, or your PIN.</p></div>
-		<svg id="house" viewBox="105 128 670 512" role="group" aria-label="Twelve stars, one for each stop. Linked, they make a house."></svg>
+		<svg id="house" viewBox="105 128 670 512" role="group" aria-label="Fourteen stars, one for each stop. Linked, they make a house."></svg>
 		<div class="next" id="next" aria-live="polite"></div>
 	</div>
 	<svg class="hill" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -206,19 +206,33 @@ const stops = [
 		['Laptop', 'Its buttons: Super I, Keys. Click the keys of a shortcut, then press the mouse button. For Ctrl C and the like: A key of your own, Other keys.'],
 		['If', 'It pairs, but is gone after a break? Windows users know that from this mouse too. Its USB dongle works without Bluetooth.']],
 		until: 'you switch it off and on, and it comes back by itself.' },
-	{ id: 'freetube', at: 'Laptop', p: [350, 165], name: 'FreeTube comes along', sub: 'Settings, subscriptions, history', do: [
+	{ id: 'sound', at: 'Laptop', p: [350, 165], name: 'Your AirPods play', sub: 'Dream paired them, but never asked for their sound', do: [
+		['Laptop', 'Leave the PC first: Ctrl Alt Shift Q, then n, Enter. Then this. It names one command: the next one here. It names another? Tell Claude.', 'rebuild-update'],
+		['Laptop', 'It brings the pen’s new trick too. No restart.', 'rebuild --only 25-shell'],
+		['AirPods', 'In the case, lid open. Hold the button on its back for 5 seconds, until the light blinks white. No button? Tap the front of the case twice.'],
+		['Laptop', 'Super A, type bluetooth, Enter. They are in the list already? Their arrow, Forget. Then Look for new ones, and click them.'],
+		['If', 'It fails? The page now says why. Send Claude that sentence. An iPhone nearby can take them first: switch off its Bluetooth for the try.']],
+		until: 'a song from the laptop plays in your ears.' },
+	{ id: 'pen', at: 'Laptop', p: [355, 228], name: 'Your pen looks around', sub: 'In Minecraft the pen is now a mouse', do: [
+		['Laptop', 'After the update of the stop before this one: unplug the tablet, and plug it in again.'],
+		['Laptop', 'Bring the PC here, and start Minecraft. Move the pen just above the tablet: the view turns.'],
+		['Pen', 'Tip: left click. Lower button: right click. Upper button: middle. Lift it to set it down elsewhere, as you do with a mouse.'],
+		['Laptop', 'Too fast or slow? Outside the stream: Super I, Mouse and keyboard, Drawing tablet, Its speed there.'],
+		['If', 'It turns nothing? In the stream press Ctrl Alt Shift M once. That is Moonlight’s switch between games and desktop.']],
+		until: 'you can look around, dig and build with the pen.' },
+	{ id: 'freetube', at: 'Laptop', p: [440, 150], name: 'FreeTube comes along', sub: 'Settings, subscriptions, history', do: [
 		['Both', 'Close FreeTube on the PC and on the laptop.'],
 		['Laptop', 'Leave the PC with Ctrl Alt Shift Q. “Let the PC sleep now?”: n, Enter.'],
 		['Laptop', '', 'ssh -F ~/.config/rebuild/pc.ssh pc sh freetube | sh']],
 		until: 'FreeTube on the laptop shows your subscriptions. Its old files stay beside the new ones, with the date in their name.' },
-	{ id: 'finger', at: 'Laptop', p: [355, 228], name: 'Your finger opens the laptop', sub: 'First: which reader is in it?', do: [
+	{ id: 'finger', at: 'Laptop', p: [530, 229], name: 'Your finger opens the laptop', sub: 'First: which reader is in it?', do: [
 		['Laptop', 'Leave the PC first: Ctrl Alt Shift Q, then n, Enter.'],
 		['Laptop', 'This names the reader, by its maker and model.', "grep -hE 'PRODUCT=(138a|6cb|4f3|27c6|1c7a)/' /sys/bus/usb/devices/*/uevent | sort -u"],
 		['Chat', 'Send Claude what it says, like PRODUCT=138a/ab/164. Or that it says nothing. It names the model, not your own laptop.'],
 		['Then', 'Linux knows it: Claude proves it in the VM, then your finger opens the lock and sudo. Your PIN always works too.'],
 		['Or', 'Linux doesn’t know it: it waits. The driver somebody wrote for one such reader rewrites the reader’s own memory.']],
 		until: 'your finger opens the lock, or you know that it has to wait.' },
-	{ id: 'walls', at: 'Web', p: [440, 150], name: 'More wallpapers', sub: 'Sixteen picks, four for each theme', do: [
+	{ id: 'walls', at: 'Web', p: [625, 311], name: 'More wallpapers', sub: 'Sixteen picks, four for each theme', do: [
 		['Web', 'They are <a href="#walls">further down</a>, and how to add one is there too.']],
 		until: 'one of them is on your wall.' },
 	{ id: 'ask', at: 'PC', p: [715, 390], name: 'Ask your own AI', sub: 'Odysseus and ComfyUI, on your NVIDIA card', do: [
@@ -262,7 +276,7 @@ $('#house').innerHTML = [[208, 196, 2.4], [262, 330, 1.8], [560, 190, 2.6], [640
 	+ stops.map(s => `<g class="st" data-go="${s.id}" role="button" tabindex="0" aria-label="${s.name}" transform="translate(${s.p})"><title>${s.name}</title><circle r="27" fill="transparent"/><circle class="ring" r="25"/><path d="${S(1)}"/></g>`).join('')
 
 // the list: the same stars, one below the other
-const X = [24, 42, 28, 44, 24, 38, 26, 44, 30, 22, 42, 28]
+const X = [24, 42, 28, 44, 24, 38, 26, 44, 30, 22, 42, 28, 40, 26]
 $('#way').innerHTML = stops.map((s, i) => `<li id="s-${s.id}"><svg class="link" aria-hidden="true">${i ? `<line class="up" x1="${X[i]}" y1="0" x2="${X[i]}" y2="31"/>` : ''}${i < N - 1 ? `<line class="down" x1="${X[i]}" y1="31" x2="${X[i + 1]}" y2="100%"/>` : ''}</svg>
 <button type="button" class="tick" data-id="${s.id}" aria-pressed="false" aria-label="Done: ${s.name}" style="left:${X[i] - 22}px"><svg viewBox="-22 -22 44 44"><circle r="19"/><path d="${S(.86)}"/></svg></button>
 <details><summary><b>${s.name}</b><span>${s.sub}</span><u><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${sign[s.at]}</svg>${s.at}</u></summary><div class="in">${body(s)}</div></details></li>`).join('')
@@ -375,6 +389,7 @@ list('#never', ['<code>rebuild</code> without <code>--only</code>', '<code>rebui
 $('#src').innerHTML = [
 	['Fingerprint readers Linux knows, libfprint', 'https://fprint.freedesktop.org/supported-devices.html'],
 	['The reader 138a:00ab, and its unfinished driver', 'https://github.com/nikor30/fingerprint-138a-00ab'],
+	['AirPods with a device not from Apple', 'https://support.apple.com/guide/airpods/pair-airpods-with-a-non-apple-device-dev499c9718b/web'],
 	['Why a new mouse needs somebody to say yes, BlueZ', 'https://github.com/bluez/bluez/blob/master/doc/org.bluez.Device.rst'],
 	['The Naga Pro and sleep, reports in Razer’s forum', 'https://insider.razer.com/razer-support-45/naga-pro-doesn-t-reconnect-after-sleep-78241'],
 	['Why one program should look names up, Tailscale', 'https://tailscale.com/docs/reference/linux-dns'],
