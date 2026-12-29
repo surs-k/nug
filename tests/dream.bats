@@ -635,6 +635,9 @@ world.locked = True; go(60, 1, 0)
 print("held:", p.held, mouse.way[0] > 0, mouse.way[1])
 p.key(pen.TIP, 1); p.key(pen.TIP, 0); p.key(pen.LOWER, 1); p.key(pen.LOWER, 0)
 print("clicks:", mouse.clicks)
+mouse.clicks = []; p.key(pen.UPPER, 1); p.key(pen.TIP, 1); p.key(pen.UPPER, 0); p.key(pen.TIP, 0)
+p.key(pen.PEN, 0); p.key(pen.RUBBER, 1); p.key(pen.RUBBER, 0); p.key(pen.PEN, 1); p.frame()
+print("the upper button is left too, and one click with the tip:", mouse.clicks)
 before = mouse.way[:]; p.key(pen.PEN, 0); p.at = [9000, 9000]; p.key(pen.PEN, 1); p.frame()
 print("set down elsewhere, moved by:", [mouse.way[i] - before[i] for i in (0, 1)])
 world.locked = False; go(80, 1, 1)
@@ -661,13 +664,14 @@ PY
 	[ "${lines[0]}" = "free: False [0, 0]" ]
 	[ "${lines[1]}" = "held: True True 0" ]
 	[ "${lines[2]}" = "clicks: [(272, 1), (272, 0), (273, 1), (273, 0)]" ]
-	[ "${lines[3]}" = "set down elsewhere, moved by: [0, 0]" ]
-	[ "${lines[4]}" = "free again: False [1, 0]" ]
-	[ "${lines[5]}" = "two taps turn the view by: [0, 0] 4" ]
-	[ "${lines[6]}" = "pressed and moved on: True" ]
-	[ "${lines[7]}" = "a slow movement comes a moment later, but whole: 0 True None" ]
-	[ "${lines[8]}" = "the game ended while it was lifted, then a stroke: True False []" ]
-	[ "${lines[9]}" = "against the edge of the screen: False [0, 0] 2" ]       # one look, and never again there
+	[ "${lines[3]}" = "the upper button is left too, and one click with the tip: [(272, 1), (272, 0), (272, 1), (272, 0)]" ]
+	[ "${lines[4]}" = "set down elsewhere, moved by: [0, 0]" ]
+	[ "${lines[5]}" = "free again: False [1, 0]" ]
+	[ "${lines[6]}" = "two taps turn the view by: [0, 0] 4" ]
+	[ "${lines[7]}" = "pressed and moved on: True" ]
+	[ "${lines[8]}" = "a slow movement comes a moment later, but whole: 0 True None" ]
+	[ "${lines[9]}" = "the game ended while it was lifted, then a stroke: True False []" ]
+	[ "${lines[10]}" = "against the edge of the screen: False [0, 0] 2" ]       # one look, and never again there
 	# you turned it off: it stays a pen
 	mkdir -p "$BATS_TEST_TMPDIR/off/dream"
 	echo '{ "tablet": { "games": false } }' > "$BATS_TEST_TMPDIR/off/dream/settings.json"

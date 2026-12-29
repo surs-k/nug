@@ -22,7 +22,9 @@ import sys
 import time
 
 PEN, RUBBER, TIP, LOWER, UPPER = 320, 321, 330, 331, 332
-CLICK = {TIP: 272, LOWER: 273, UPPER: 274, RUBBER: 274}     # left, right, middle
+# left, right. The upper button (some tablets call it a rubber) is left too: a click without
+# the way down to the tablet. A middle click would make Minecraft change what you hold
+CLICK = {TIP: 272, LOWER: 273, UPPER: 272, RUBBER: 272}
 COUNTS = 16                 # mouse steps for a millimetre of the pen's way
 FAR = 1.5                   # millimetres before it is worth a look at the pointer
 POKE = 3                    # steps there and back, to see whether the pointer follows
@@ -165,14 +167,19 @@ class Pen:
 
     def press(self, key, down):
         if down:
+            also = self.same(key)
             self.down.add(key)
         elif key not in self.down:
             return                          # pressed before the pen became a mouse
         else:
             self.down.discard(key)
-        if self.held:
+            also = self.same(key)
+        if self.held and not also:          # the tip and the upper button are one click together
             self.settle(None if down else CALM)
             self.mouse.click(CLICK[key], down)
+
+    def same(self, key):
+        return any(CLICK[k] == CLICK[key] for k in self.down)
 
     def settle(self, wait):
         """A hand that presses, lets go or comes back slips a little, and a game would
