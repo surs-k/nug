@@ -442,6 +442,12 @@ card_user() {
 	[[ "$output" != *restart* ]]
 }
 
+@test "the hinge is heard while the PC's picture takes every shortcut" {
+	run grep -E 'hl\.bind\("switch:' "$D/hypr/parts/fold.lua"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"dont_inhibit = true"* ]]
+}
+
 @test "a folded laptop: touch, the pen and the hinge are found, a drawing tablet is left alone" {
 	command -v lua > /dev/null || skip "lua is not here"
 	mine '{ "screens": { "eDP-1": { "turn": 1 }, "DP-3": { "turn": 2 } } }'

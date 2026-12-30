@@ -80,12 +80,13 @@ local function stand()
 	for _, name in ipairs((dream.built_in(dream.read("/proc/bus/input/devices")))) do hl.device({ name = name, transform = n, output = s.name, left_handed = false }) end
 end
 
--- the keys were read anew, so the hinge is bound again too; turning alone does not come here
+-- the keys were read anew, so the hinge is bound again too; turning alone does not come here.
+-- The PC's picture takes all shortcuts for itself, and the hinge counts as one: dont_inhibit
 function dream.fold()
 	local _, hinges = dream.built_in(dream.read("/proc/bus/input/devices"))
 	for _, name in ipairs(hinges) do
 		for state, is in pairs({ on = true, off = false }) do
-			hl.bind("switch:" .. state .. ":" .. name, function() folded = is keep(said, is and "folded" or "open") keep(speaks, "") dream.tell_fold() end, { locked = true })
+			hl.bind("switch:" .. state .. ":" .. name, function() folded = is keep(said, is and "folded" or "open") keep(speaks, "") dream.tell_fold() end, { locked = true, dont_inhibit = true })
 		end
 	end
 	stand()

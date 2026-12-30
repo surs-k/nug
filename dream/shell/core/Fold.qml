@@ -39,7 +39,8 @@ Singleton {
 
 	Process {
 		id: look
-		running: start.done && root.follows && !root.held && !root.nothing && !rest.running && (root.folded || !root.hinge)
+		readonly property bool wanted: start.done && root.follows && !root.held && !root.nothing && (root.folded || !root.hinge)
+		running: wanted && !rest.running
 		command: ["sh", "-c", "command -v monitor-sensor > /dev/null || exit 9; exec setpriv --pdeathsig TERM monitor-sensor --accel"]
 		stdout: SplitParser {
 			onRead: line => {
@@ -50,7 +51,7 @@ Singleton {
 				if (m[1] !== "undefined") root.way = m[1]
 			}
 		}
-		onExited: code => { if (code === 9) root.nothing = true; else rest.start() }
+		onExited: code => { if (code === 9) root.nothing = true; else if (wanted) rest.start() }
 	}
 	// a sensor may be silent for a while: some only speak when they are moved, and the one who
 	// asks gets an error after 25 seconds. So it is asked again, after a pause
@@ -60,7 +61,7 @@ Singleton {
 	Connections {
 		target: Hyprland
 		function onRawEvent(e) {
-			if (e.name === "custom" && e.data.startsWith("dream-fold ")) { root.hinge = true; root.folded = e.data.endsWith(" folded") }
+			if (e.name === "custom" && e.data.startsWith("dream-fold ")) { root.folded = e.data.endsWith(" folded"); root.hinge = true }          // in this order, or the sensor is let go for a moment
 			// this shell started anew while the picture was turned: the hinge and the sensor get a moment first
 			else if (e.name === "custom" && /^dream-turned [1-3]$/.test(e.data)) { root.turns = Number(e.data.slice(-1)); late.restart() }
 			// Hyprland read its files anew and stands upright again
