@@ -246,10 +246,13 @@ const stops = [
 		['Chat', 'Say: check the doors from the laptop. You get one command for it.'],
 		['Laptop', 'Leave the PC with Ctrl Alt Shift Q, then n, Enter. Run the command, and give Claude what it says.']],
 		until: 'only SSH answers.' },
-	{ id: 'stream', at: 'Laptop', p: [520, 600], name: 'How good is the picture?', sub: 'Numbers on top of the PC’s screen', do: [
-		['Laptop', 'While you use the PC: Ctrl Alt Shift S. Once more, and the numbers are gone.'],
+	{ id: 'stream', at: 'Laptop', p: [520, 600], name: 'One key to the PC and back', sub: 'Like a workspace of its own', do: [
+		['Laptop', 'Leave the PC first: Ctrl Alt Shift Q, then n, Enter. Then this. It names one command: the next one here. It names another? Tell Claude.', 'rebuild-update'],
+		['Laptop', 'No restart.', 'rebuild --only 25-shell'],
+		['Laptop', 'Super Tab brings the PC here. Super Tab again: back at your own windows, and the PC stays open.'],
+		['Laptop', 'How good is the picture? While you use the PC: Ctrl Alt Shift S shows numbers. Once more, and they are gone.'],
 		['Laptop', 'Many frames lost by the network? A lower bitrate in Moonlight’s settings helps.']],
-		until: 'you looked at it on two different networks.' },
+		until: 'Super Tab takes you to the PC and back.' },
 	{ id: 'repairs', at: 'Chat', p: [515, 470], name: 'The installer’s small repairs', sub: 'Claude does them alone, in the test PC', do: [
 		['Chat', 'Say: do the small repairs. Your PC gets them when you are home.'],
 		['What', '<ul><li><code>pc</code> asks the Pi before the PC sleeps</li><li>a new card for the Pi works at once</li><li>a program that plays your recordings</li><li>GitHub’s login comes along</li></ul>']],
