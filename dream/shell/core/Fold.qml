@@ -14,7 +14,8 @@ Singleton {
 	property bool feels: false             // there is a sensor
 	property bool hinge: false             // the hinge has told something: from then on the sensor only counts while folded
 	property bool folded: false
-	property bool nothing: false           // listened, and no sensor was there
+	property bool nothing: false           // asked, and there is no sensor
+	property bool served: false            // the service that reads a sensor is there
 	property bool held: false              // stays as it is, such as for drawing with the laptop on your knees
 	property string way: ""                // normal, left-up, bottom-up or right-up: the edge that is up
 	property int turns: 0                  // what Hyprland was told last, in quarter turns
@@ -38,19 +39,23 @@ Singleton {
 
 	Process {
 		id: look
-		running: start.done && root.follows && !root.held && !root.nothing && (root.folded || !root.hinge)
+		running: start.done && root.follows && !root.held && !root.nothing && !rest.running && (root.folded || !root.hinge)
 		command: ["sh", "-c", "command -v monitor-sensor > /dev/null || exit 9; exec setpriv --pdeathsig TERM monitor-sensor --accel"]
 		stdout: SplitParser {
 			onRead: line => {
 				const m = /orientation(?: changed)?: ([a-z-]+)/.exec(line)
-				if (!m) return
+				if (line.includes("+++")) root.served = true
+				if (!m) { if (line.includes("No accelerometer")) root.nothing = true; return }
 				root.feels = true
 				if (m[1] !== "undefined") root.way = m[1]
 			}
 		}
-		onExited: code => { if (code === 9) root.nothing = true }
+		onExited: code => { if (code === 9) root.nothing = true; else rest.start() }
 	}
-	Timer { interval: 10000; running: look.running && !root.feels; onTriggered: root.nothing = true }
+	// a sensor may be silent for a while: some only speak when they are moved, and the one who
+	// asks gets an error after 25 seconds. So it is asked again, after a pause
+	Timer { id: rest; interval: 5000 }
+	Timer { interval: 10000; running: look.running && !root.served; onTriggered: root.nothing = true }
 	Timer { id: start; property bool done: false; interval: 2500; running: true; onTriggered: { done = true; Hypr.run("function() if dream then dream.tell_fold(true) end end") } }
 	Connections {
 		target: Hyprland

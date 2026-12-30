@@ -435,6 +435,13 @@ card_user() {
 	[ "${#lines[@]}" = 2 ]
 }
 
+@test "an update leaves the motion sensor's service running, the desktop is listening to it" {
+	run grep -E 'systemctl [a-z-]+ iio-sensor-proxy' "$BATS_TEST_DIRNAME/../scripts/25-shell.sh"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"systemctl start "* ]]
+	[[ "$output" != *restart* ]]
+}
+
 @test "a folded laptop: touch, the pen and the hinge are found, a drawing tablet is left alone" {
 	command -v lua > /dev/null || skip "lua is not here"
 	mine '{ "screens": { "eDP-1": { "turn": 1 }, "DP-3": { "turn": 2 } } }'

@@ -138,6 +138,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A folding laptop whose motion sensor is silent for a while turns its picture again when the sensor speaks; the desktop gave up after ten seconds. An update leaves the running sensor service alone, and `dream check` says when the sensor is silent.
 - An update no longer makes an open, folding laptop turn its picture at every tilt: the desktop remembers what the hinge said last.
 - A new Bluetooth mouse or headset pairs from Dream's own page and stays: nothing on the computer said yes to a new one, so it connected, dropped and never came back.
 - `dream set … false` in a terminal stored the word instead of switching the setting off.

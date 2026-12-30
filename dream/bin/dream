@@ -467,8 +467,11 @@ check() {
 	if [[ -z $(hyprctl configerrors 2> /dev/null | tr -d '[:space:]') ]]; then say ok "Hyprland has no complaint"; else say no "Hyprland complains: hyprctl configerrors"; fi
 		# Ai - a laptop folded over: what tells it which way is up, and that it is folded
 	if [[ -e /proc/acpi/button/lid ]]; then
-		s=$(timeout 3 monitor-sensor --accel 2> /dev/null | sed -n 's/.*Has accelerometer (orientation: \([a-z-]*\).*/\1/p')
-		if [[ -n $s ]]; then say ok "the motion sensor answers: $s"; else printf '  -       %s\n' "no motion sensor, a folded laptop turns by its hinge alone"; fi
+		s=$(timeout 3 monitor-sensor --accel 2>&1)
+		if [[ $s == *"Has accelerometer"* ]]; then say ok "the motion sensor answers"
+		elif [[ $s == *"Failed to claim"* ]]; then printf '  -       %s\n' "the motion sensor only answers in the desktop itself: ask again in a terminal there"
+		elif cat /sys/bus/iio/devices/*/name 2> /dev/null | grep accel > /dev/null; then say no "the motion sensor is silent: tilt the laptop and check again. Still silent, shut it down and start it again"
+		else printf '  -       %s\n' "no motion sensor, a folded laptop turns by its hinge alone"; fi
 		if grep -Eq '^B: SW=.*[2367abef]$' /proc/bus/input/devices; then say ok "the hinge tells when it is folded"; else printf '  -       %s\n' "the hinge tells nothing so far, the sensor alone decides"; fi
 	fi
 	return $bad

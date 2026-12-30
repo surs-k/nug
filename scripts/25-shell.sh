@@ -232,8 +232,9 @@ section "Folding"
 	#      where there is none it ends at once
 if laptop; then
 	pac iio-sensor-proxy
-		# Ai - from the next start on it comes with the sensor by itself
-	soft "read the motion sensor" $SUDO systemctl restart iio-sensor-proxy.service
+		# Ai - from the next start on it comes with the sensor by itself. One that
+		#      runs is left alone: the desktop is listening to it
+	soft "read the motion sensor" $SUDO systemctl start iio-sensor-proxy.service
 else
 	note "the PC stands still, there is nothing to turn"
 fi
