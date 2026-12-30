@@ -14,11 +14,16 @@ local function open() return #hl.get_workspace_windows(place) > 0 end
 
 function dream.pc()
 	if here() then return back() end
+	local w = hl.get_active_workspace()
+	if w and w.id and w.id > 0 then from = w.id end
 	if open() then return go(place) end
-	-- on its way already, in a terminal somewhere else?
+	-- open or on its way already, somewhere else? The picture counts more than its terminal
+	local other
 	for _, w in ipairs(hl.get_windows()) do
-		if w.title == "pc" then return hl.dispatch(hl.dsp.window.move({ window = "address:" .. w.address, workspace = place })) end
+		if w.class == "com.moonlight_stream.Moonlight" then other = w break end
+		if w.title == "pc" then other = w end
 	end
+	if other then return hl.dispatch(hl.dsp.window.move({ window = "address:" .. other.address, workspace = place })) end
 	go(place)
 	hl.dispatch(hl.dsp.exec_cmd(dream.run((dream.set.apps.terminal or "kitty") .. " -e pc")))
 end

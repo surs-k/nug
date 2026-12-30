@@ -36,7 +36,18 @@ end
 
 -- the shell hears this at once, and asks for it when it starts: it may have started anew
 -- while the picture is turned
-local folded
+-- An update starts both anew, and the hinge only speaks when it moves. So what it said last is
+-- kept until you log out, or an open laptop would turn at every tilt. That it speaks at all is
+-- kept for good: then no word at the login means open, since a folded one says so by itself
+local said = (os.getenv("XDG_RUNTIME_DIR") or "/run/user/none") .. "/dream-fold"
+local speaks = (os.getenv("XDG_STATE_HOME") or dream.home .. "/.local/state") .. "/dream/hinge"
+local last = dream.read(said)
+local folded = nil
+if last then folded = last == "folded" elseif dream.there(speaks) then folded = false end
+local function keep(path, word)
+	local f = io.open(path, "w")
+	if f then f:write(word) f:close() end
+end
 function dream.tell_fold(all)
 	if all and dream.turned ~= 0 then hl.dispatch(hl.dsp.event("dream-turned " .. dream.turned)) end
 	if folded ~= nil then hl.dispatch(hl.dsp.event("dream-fold " .. (folded and "folded" or "open"))) end
@@ -74,7 +85,7 @@ function dream.fold()
 	local _, hinges = dream.built_in(dream.read("/proc/bus/input/devices"))
 	for _, name in ipairs(hinges) do
 		for state, is in pairs({ on = true, off = false }) do
-			hl.bind("switch:" .. state .. ":" .. name, function() folded = is dream.tell_fold() end, { locked = true })
+			hl.bind("switch:" .. state .. ":" .. name, function() folded = is keep(said, is and "folded" or "open") keep(speaks, "") dream.tell_fold() end, { locked = true })
 		end
 	end
 	stand()

@@ -107,9 +107,11 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 		dream.pc() dream.pc()                                         -- back to 3, and there again
 		wins = {} hear["window.close"]()                              -- it ended: back by itself
 		wins = { { title = "pc", at = "3", address = "0x1" } }
-		dream.pc()                                                    -- on its way somewhere else: it comes along'
+		dream.pc()                                                    -- on its way somewhere else: it comes along
+		wins = { { title = "Desktop - Moonlight", class = "com.moonlight_stream.Moonlight", at = "3", address = "0x2" }, wins[1] }
+		dream.pc()                                                    -- its picture is open somewhere else: that comes'
 	[ "$status" -eq 0 ]
-	[ "$output" = "$(printf '%s\n' 'go name:pc' 'start kitty -e pc' 'go 3' 'go name:pc' 'go 3' 'bring address:0x1 to name:pc')" ]
+	[ "$output" = "$(printf '%s\n' 'go name:pc' 'start kitty -e pc' 'go 3' 'go name:pc' 'go 3' 'bring address:0x1 to name:pc' 'bring address:0x2 to name:pc')" ]
 }
 
 @test "of a drawing tablet the pen uses what has the shape of the screen" {
