@@ -13,7 +13,9 @@ Singleton {
 	readonly property var spaces: [...Hyprland.workspaces.values].filter(w => w.id > 0).sort((a, b) => a.id - b.id)
 	// a workspace with windows that no screen shows: then the island tells you
 	readonly property bool aside: Hyprland.workspaces.values.some(w => w.name === "special:aside" && w.toplevels.values.length > 0)
-	readonly property bool crowded: aside || spaces.some(w => !w.active && w.toplevels.values.length > 0)
+	// the PC at home, streamed or on its way (hypr/parts/pc.lua)
+	readonly property var pc: Hyprland.workspaces.values.find(w => w.name === "pc" && w.toplevels.values.length > 0) ?? null
+	readonly property bool crowded: aside || (pc && !pc.active) || spaces.some(w => !w.active && w.toplevels.values.length > 0)
 	readonly property var window: Hyprland.activeToplevel
 	readonly property bool fullscreen: Hyprland.focusedWorkspace?.hasFullscreen ?? false
 

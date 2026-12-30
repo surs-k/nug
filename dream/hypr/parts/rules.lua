@@ -36,5 +36,5 @@ rule("kando", { class = "^(menu\\.kando\\.Kando)$", title = "^(Kando Menu)$" }, 
 
 -- a film or a game that fills the screen keeps the computer awake
 -- another computer, streamed: its window is named after it, Moonlight's own is not
-rule("moonlight", { class = "^(com\\.moonlight_stream\\.Moonlight)$", title = ".+ - Moonlight$" }, { fullscreen = true })
+rule("moonlight", { class = "^(com\\.moonlight_stream\\.Moonlight)$", title = ".+ - Moonlight$" }, { fullscreen = true, workspace = "name:pc" })
 rule("awake", { class = ".*" }, { idle_inhibit = "fullscreen" })

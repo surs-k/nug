@@ -78,7 +78,7 @@ local function bind(keys, what, k)
 	local ok, why = pcall(function()
 		local does = act(what, tap)
 		if does then hl.bind(tap or keys, does, { description = k.name, locked = k.locked, repeating = k["repeat"], mouse = k.mouse, release = tap and true or nil,
-			device = n and { inclusive = true, list = side } or nil, dont_inhibit = n and true or nil }) end
+			device = n and { inclusive = true, list = side } or nil, dont_inhibit = (n or k.through) and true or nil }) end
 	end)
 	if not ok then print("dream: the key " .. keys .. ": " .. tostring(why)) end
 end

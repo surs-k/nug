@@ -40,6 +40,7 @@
 	{ "id": "muteWindow", "group": "Windows", "name": "Mute this window", "keys": ["SUPER + CTRL + M"], "do": "do sound.window" },
 
 	{ "id": "space", "group": "Workspaces", "name": "Go to workspace 1 to 10", "keys": ["SUPER + #"], "series": "numbers", "do": "lua hl.dsp.focus({ workspace = %d })" },
+	{ "id": "pc", "group": "Workspaces", "name": "To the PC at home, and back", "keys": ["SUPER + Tab"], "through": true, "do": "lua dream.pc", "needs": "~/.config/rebuild/pc.ssh" },
 	{ "id": "spaceTake", "group": "Workspaces", "name": "Take the window along", "keys": ["SUPER + SHIFT + #"], "series": "numbers", "do": "lua hl.dsp.window.move({ workspace = %d })" },
 	{ "id": "spaceSend", "group": "Workspaces", "name": "Send the window, stay here", "keys": ["SUPER + ALT + #"], "series": "numbers", "do": "lua hl.dsp.window.move({ workspace = %d, follow = false })" },
 	{ "id": "spaceNext", "group": "Workspaces", "name": "Next workspace", "keys": ["SUPER + CTRL + Right"], "do": "lua hl.dsp.focus({ workspace = 'r+1' })" },

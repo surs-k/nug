@@ -15,6 +15,7 @@ require("parts.tablet")            -- a drawing tablet and its pen
 require("parts.screens")           -- where each screen is, how big things are
 require("parts.fold")              -- a laptop folded over: picture, touch and pen turn with it
 require("parts.keys")              -- every key
+require("parts.pc")                -- the PC at home, one key away
 require("parts.rules")             -- which windows float, and other exceptions
 require("parts.tell")              -- where a new window has come, for the stars
 require("parts.start")             -- what starts with the desktop

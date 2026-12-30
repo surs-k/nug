@@ -86,7 +86,7 @@ Item {
 		id: marks
 		readonly property var all: Hypr.spaces
 		readonly property int cell: root.counts ? 28 : 14
-		readonly property real wants: all.length * cell + (Hypr.aside ? cell : 0)
+		readonly property real wants: all.length * cell + (Hypr.aside ? cell : 0) + (Hypr.pc ? cell : 0)
 		anchors.horizontalCenter: parent.horizontalCenter
 		// the numbers grow round the marks, so nothing moves away from the pointer. With only the
 		// time, the marks stand closer to it: there is nothing between them and the windows
@@ -121,6 +121,7 @@ Item {
 					onTapped: modelData.activate()
 				}
 			}
+			Mark { visible: Hypr.pc !== null; icon: "computer"; tip: "The PC"; tipKey: KeyList.hint("pc"); onTapped: Hypr.run("function() dream.pc() end") }
 			// what you put aside is easily forgotten, so it has a mark of its own
 			Mark { visible: Hypr.aside; icon: "inventory_2"; tip: "Put aside"; tipKey: KeyList.hint("asideShow"); onTapped: Hypr.run("hl.dsp.workspace.toggle_special('aside')") }
 		}

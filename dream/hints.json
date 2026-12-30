@@ -5,6 +5,7 @@
 	{ "id": "verify", "run": "rebuild verify", "say": "looks over security, privacy, recovery and speed", "needs": "rebuild" },
 	{ "id": "aside", "key": "aside", "say": "puts a window out of the way" },
 	{ "id": "pull", "run": "Three fingers", "say": "down opens Home, up the launcher, sideways the next workspace", "needs": "/proc/acpi/button/lid" },
+	{ "id": "pc", "key": "pc", "say": "goes to the PC and back, its picture stays open", "needs": "/usr/local/bin/pc" },
 	{ "id": "asideShow", "key": "asideShow", "say": "shows what you put out of the way, and hides it again" },
 	{ "id": "see", "key": "see", "say": "lets more or less shine through the window you are in, and remembers it" },
 	{ "id": "computer", "key": "computer", "say": "shows what keeps this computer busy" },

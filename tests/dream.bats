@@ -90,6 +90,28 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 	[ "$output" = "$(jq -r '[.look.name, .island.height, 9, true, "table"] | @tsv' "$D/shell/defaults.json")" ]
 }
 
+@test "one key goes to the PC at home and back" {
+	command -v lua > /dev/null || skip "lua is not here"
+	[ "$(jq -r '.[] | select(.id == "pc") | [.through, .do] | @tsv' "$D/keys.json")" = "$(printf 'true\tlua dream.pc')" ]
+	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		local at, wins, hear, does = { id = 3, name = "3" }, {}, {}, nil
+		dream = { set = { apps = { terminal = "kitty" } }, run = function(c) return c end }
+		hl = { on = function(what, f) hear[what] = f end, timer = function(f) f() end, get_active_workspace = function() return at end, get_windows = function() return wins end,
+			get_workspace_windows = function() local out = {} for _, w in ipairs(wins) do if w.at == "pc" then out[#out + 1] = w end end return out end,
+			dispatch = function(d) print(d) if d:match("^go") then local n = d:sub(4):gsub("^name:", "") at = { id = tonumber(n) or -1337, name = n } hear["workspace.active"](at) end end,
+			dsp = { focus = function(o) return "go " .. o.workspace end, exec_cmd = function(c) return "start " .. c end, window = { move = function(o) return "bring " .. o.window .. " to " .. o.workspace end } } }
+		require("parts.pc")
+		hear["workspace.active"](at)
+		dream.pc()                                                    -- nothing is there: go and start it
+		wins = { { title = "Desktop - Moonlight", at = "pc" } }
+		dream.pc() dream.pc()                                         -- back to 3, and there again
+		wins = {} hear["window.close"]()                              -- it ended: back by itself
+		wins = { { title = "pc", at = "3", address = "0x1" } }
+		dream.pc()                                                    -- on its way somewhere else: it comes along'
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(printf '%s\n' 'go name:pc' 'start kitty -e pc' 'go 3' 'go name:pc' 'go 3' 'bring address:0x1 to name:pc')" ]
+}
+
 @test "of a drawing tablet the pen uses what has the shape of the screen" {
 	command -v lua > /dev/null || skip "lua is not here"
 	mine '{}'
