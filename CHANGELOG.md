@@ -15,7 +15,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 - Headphones such as AirPods get their sound: the page asks for it after pairing. Before, they were paired, nobody asked, and they hung up again.
 - Any shortcut can be a button of the mouse: back, forward, and the twelve at the side of a Naga and its like, without another program. A button can also send other keys, such as Ctrl C.
 - Constellations wears a new sky, Deep sky, with a second one beside it, Clear night. Every wallpaper can be removed, also those that came with Dream: the file goes, an update leaves it away, and Settings, Look, brings it back.
-- "Try the looks", in the launcher and in Settings: thirteen choices, one at a time on your own desktop, with a button that shows each one at work. Three kinds of stars, three lines to link them with, how a window opens after a figure, whether a message comes as a shooting star, how see-through windows are, how the one you are in stands out, corners and gaps, the time, movement, icons, the lock screen.
+- "Try the looks", in the launcher and in Settings: twelve choices, one at a time on your own desktop, with a button that shows each one at work. Three kinds of stars, three lines to link them with, how a window opens after a figure, whether a message comes as a shooting star, how see-through windows are, corners and gaps, the time, movement, icons, the lock screen.
 - After you link a figure, four of its stars fly to the corners of the window it opens, in 150 milliseconds; the window never waits for them. A message lets a star fall, then the island opens.
 - One window alone stands with softer corners and more room, from six on they stand closer. Hyprland counts them by itself.
 - How see-through a window is while you are in it, for each program: solid, dark glass or clear, with Super+C. The terminal ships clear. The windows you are not in show the wallpaper sharp behind them.
@@ -130,6 +130,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Removed
 
+- The bright frame and the glow round the window you are in. The fine line, lit from above, is the one way now, also in games; Settings and "Try the looks" ask no longer.
 - wluma and its helper ddcutil-service, on the PC: `25-shell` takes them away. Your settings for wluma stay if you had changed them.
 - Mullvad's own window no longer opens at login. It kept 190 MB and up to a twentieth of a processor core busy unseen; Home in Dream does its work, and the launcher still opens it.
 - HyDE and every other desktop, your call, 24 December: Dream is the only desktop the installer brings, with nothing to choose. The `desktop` command, stage `26-desktops` and MangoWM are gone, so an install has 12 stages, and a thirteenth, `36-away`, that waits until you ask for it. `rebuild` leaves a system that still runs HyDE as it is; a new install from the stick, keeping your files, brings Dream. `rebuild --only 25-shell` brings Dream up to date.

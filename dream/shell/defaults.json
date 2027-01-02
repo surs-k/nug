@@ -84,12 +84,10 @@
 	},
 	"windows": {
 		"gap": null,
-		"border": 2,
 		"front": "solid",
 		"each": { "kitty": "clear" },
 		"others": 0.75,
 		"sharp": true,
-		"edge": "fine",
 		"opens": "corners",
 		"adapt": true,
 		"blur": true,

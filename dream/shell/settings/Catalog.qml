@@ -102,9 +102,7 @@ Singleton {
 			{ rows: [
 				{ name: "Space between", path: "windows.gap", now: () => Look.l.gap, slide: [0, 32, 2], say: v => v === 0 ? "None" : v + " px", words: "gap distance margin" },
 				{ name: "Fits how many there are", path: "windows.adapt", flip: true, about: "One alone is rounder with more space, six or more stand close", words: "gap corners round single many adaptive smart" },
-				{ name: "How the one you are in stands out", path: "windows.edge", pick: [["frame", "Frame"], ["fine", "Fine line"], ["glow", "Glow"]], words: "border edge line outline active focus light" },
-				{ name: "Frame", path: "windows.border", when: () => Settings.windows.edge === "frame", slide: [0, 6, 1], say: v => v === 0 ? "None" : v + " px", words: "border edge line outline" },
-				{ name: "Shadow", path: "windows.shadow", when: () => Settings.windows.edge !== "glow", flip: true }
+				{ name: "Shadow", path: "windows.shadow", flip: true }
 			] },
 			{ name: "See-through", rows: [
 				{ name: "The window you are in", path: "windows.front", pick: See.ways.map(w => [w.value, w.text]), words: "opacity transparent active glass see-through blur" },

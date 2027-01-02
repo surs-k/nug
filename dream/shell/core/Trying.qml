@@ -55,7 +55,6 @@ Singleton {
 		pick("The window you are in", "windows.front", [["solid", "Solid"], ["glass", "Dark glass", "Soft behind it"], ["clear", "Clear", "Sharp behind it"]], { more: KeyList.hint("see") ? KeyList.hint("see") + " changes it for one program" : "", show: two }),
 		{ name: "The windows you are not in", options: [{ name: "Clear", about: "Sharp behind them" }, { name: "Frosted", about: "Soft behind them" }, { name: "Solid", about: "" }], show: two,
 			at: () => Settings.windows.others >= 1 ? 2 : Settings.windows.sharp ? 0 : 1, put: i => set({ "windows.others": i === 2 ? 1 : Settings.windows.others < 1 ? Settings.windows.others : Settings.original("windows.others"), "windows.sharp": i === 1 ? false : true }) },
-		pick("How it stands out", "windows.edge", [["frame", "A bright frame"], ["fine", "A fine line", "Lit from above"], ["glow", "A glow", "No frame, light behind it"]], { show: two }),
 		pick("Corners and gaps", "windows.adapt", [[true, "By their number", "Soft for one window, tight from six"], [false, "Always the same", "As the theme has them"]], { show: { text: "Open a window", away: 1300, does: () => Finder.perform("app terminal") } }),
 		pick("The time", "island.shape", [["bare", "Only the time", "Nothing behind it"], ["pill", "A pill"], ["edge", "Part of the edge", "It grows out of the screen"]], { show: { text: "Look at it", away: 2200, does: () => {} } }),
 		pick("How things move", "look.motion", [["normal", "Quick and calm"], ["spring", "Springy", "A little swing at the end"], ["off", "Hardly at all"]], { show: two }),
