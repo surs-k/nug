@@ -96,7 +96,7 @@ PanelWindow {
 	// keyboard, otherwise Hyprland lets go of it at once.
 	HyprlandFocusGrab { id: grab; windows: [win]; onCleared: if (win.used) Ui.close() }
 	Timer { id: hold; interval: 60; onTriggered: grab.active = win.used && !(win.now?.firm ?? false) }
-	onUsedChanged: { peek = false; if (used) hold.restart(); else { hold.stop(); grab.active = false; Hypr.run('hl.dsp.event("island")') } }        // bin/loose waits for it
+	onUsedChanged: { peek = false; if (used) hold.restart(); else { hold.stop(); grab.active = false } Hypr.run('hl.dsp.event("island")') }        // bin/loose waits for it
 
 	// ---- its size -------------------------------------------------------------
 	// it opens with a little life, sideways first, and closes calmly, upwards first

@@ -38,14 +38,16 @@ hl.on("window.close", function()
 end)
 
 -- A finger reaches the PC only while Moonlight does not hold the pointer: Hyprland drops every touch on a window
--- that holds it, or keeps it inside. bin/loose lets go of it each time you come to the picture, and the mouse
--- works on, in games too.
+-- that holds it, or keeps it inside. bin/loose lets go of it while nothing moves, and hides this computer's arrow.
 -- With two screens it stays held, and Ctrl Alt Shift M changes between holding it (games) and not (desktop, touch).
 -- On one screen Moonlight then keeps it inside. Its key for that, Ctrl Alt Shift L, only turns it round, and from
 -- the second press on Moonlight leaves it as it is: pressed twice as the picture opens it is off, and M is enough
+local function picture(w) return w and w.class == "com.moonlight_stream.Moonlight" and (w.title or ""):match(". %- Moonlight$") end
 hl.on("window.open", function(w)
-	if not w or w.class ~= "com.moonlight_stream.Moonlight" or not (w.title or ""):match(". %- Moonlight$") then return end
+	if not picture(w) then return end
 	hl.dispatch(hl.dsp.exec_cmd(dream.root .. "/bin/loose"))
 	local keep = hl.dsp.send_shortcut({ mods = "CTRL ALT SHIFT", key = "L", window = "address:" .. w.address })
 	for i = 1, 2 do hl.timer(function() hl.dispatch(keep) end, { timeout = 1500 + 300 * i, type = "oneshot" }) end
 end)
+-- should bin/loose ever end before it could say so, the arrow comes back with the picture's end
+hl.on("window.close", function(w) if picture(w) then hl.config({ cursor = { invisible = false } }) end end)

@@ -2,10 +2,13 @@
 """A finger gets through to another computer whose picture is on screen.
 
 Moonlight pins the pointer down, as a game does, and Hyprland drops every touch
-on a window that holds it. Hyprland lets go of it when a mouse goes away, and
-keeps it free until the window comes into use again; the movements that turn a
-view go out either way. So for a moment there is one more mouse here, each time
-you come to the picture.
+on a window that holds it. So the pointer is let go whenever nothing has moved
+for a moment, and is pinned down again as soon as a mouse or the pen moves: for
+those two nothing is different from a game here on the laptop.
+
+Hyprland lets go when a mouse goes away: for a moment there is one more here. It
+pins it down again when the same window is brought into use once more. And this
+computer's own arrow is out of sight over the picture, which shows the other's.
 
 The desktop starts it when the picture opens (hypr/parts/pc.lua), and it ends
 with the picture.
@@ -17,14 +20,16 @@ import json
 import os
 import select
 import socket
+import struct
 import sys
 import time
 
-# what may have pinned it down again: another window, workspace or screen, or something that lay above
-NEWS = (b"activewindowv2", b"workspacev2", b"activespecial", b"focusedmon", b"openlayer", b"closelayer", b"closewindow", b"fullscreen", b"monitorremoved", b"custom")
-SOON = (0.15, 0.6, 2)       # seconds after it: Moonlight takes a moment to pin it down
-FIRST = (0.5, 1.5, 3, 5)    # the same, as the picture opens
-STILL = 2                   # seconds while you are there: a tablet plugged in, say, pins it down and no one tells
+# something else may be in use now, or lie above the picture
+NEWS = (b"activewindowv2", b"workspacev2", b"activespecial", b"focusedmon", b"openlayer", b"closelayer", b"closewindow", b"fullscreen", b"monitoradded", b"monitorremoved", b"configreloaded", b"custom")
+SOON = (0.1, 0.5, 1.5)      # seconds after such news, when it is looked at
+STILL = 300                 # thousandths of a second without a movement: a finger may come
+LOOK = 0.03                 # seconds between two looks, whether it is the pointer that moves
+LONG = 5                    # seconds after which a pointer let go is let go again: others may have pinned it
 
 
 def neighbour(name):
@@ -40,7 +45,104 @@ def asked(pen, what):
     try:
         return json.loads(pen.hyprland(what))
     except ValueError:
-        return []
+        return None
+
+
+class Rest:
+    """The compositor says when nothing has moved for a moment, and when something
+    does again: a mouse, a key or a finger. Not which, and not where."""
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+        self.got = b""
+        self.send(1, 1, struct.pack("<I", 2))
+        self.send(1, 0, struct.pack("<I", 3))
+        there, ended = {}, False
+        while not ended:
+            for who, kind, body in self.hear():
+                if who == 2 and kind == 0:
+                    number, length = struct.unpack("<II", body[:8])
+                    there.setdefault(body[8:8 + length - 1], (number, body[4:8 + (length + 3 & ~3)]))
+                ended = ended or who == 3
+        for name, version, mine in ((b"wl_seat", 1, 4), (b"ext_idle_notifier_v1", 2, 5)):
+            if name not in there:
+                sys.exit("this desktop does not say when nothing moves")
+            self.send(2, 0, struct.pack("<I", there[name][0]) + there[name][1] + struct.pack("<II", version, mine))
+        self.send(5, 2, struct.pack("<III", 6, STILL, 4))       # what is moved counts, not what keeps the screen on
+
+    def send(self, who, what, body=b""):
+        self.sock.sendall(struct.pack("<II", who, 8 + len(body) << 16 | what) + body)
+
+    def hear(self):
+        more = self.sock.recv(65536)
+        if not more:
+            raise ConnectionError("the desktop is gone")
+        self.got += more
+        while len(self.got) >= 8:
+            who, size = struct.unpack("<II", self.got[:8])
+            kind, size = size & 0xFFFF, size >> 16
+            if size < 8 or len(self.got) < size:
+                break
+            body, self.got = self.got[8:size], self.got[size:]
+            if who == 1 and kind == 0:
+                raise ConnectionError("the desktop did not like that")
+            yield who, kind, body
+
+    def news(self):
+        """True: at rest. False: something moves. None: neither."""
+        said = None
+        for who, kind, _ in self.hear():
+            if who == 6:
+                said = kind == 0
+        return said
+
+
+class Picture:
+    def __init__(self, pen):
+        self.pen = pen
+        self.here = False                   # it is in use, on the only screen, and nothing lies above it
+        self.free, self.since, self.spot = False, 0.0, None
+        self.hidden = False
+
+    def look(self):
+        """Is it in use? And does it still exist?"""
+        windows = asked(self.pen, b"j/clients")
+        if windows is None:
+            return True                     # no answer is not a no
+        if not any(w.get("class") == "com.moonlight_stream.Moonlight" for w in windows):
+            return False
+        above = [piece for screen in (asked(self.pen, b"j/layers") or {}).values() for piece in screen.get("levels", {}).get("3", [])]
+        # with two screens a free pointer would wander off to the other one
+        self.here = self.pen.picture() and not above and len(asked(self.pen, b"j/monitors") or []) == 1
+        self.hide(self.here)
+        return True
+
+    def hide(self, on):
+        if on != self.hidden:
+            self.hidden = on
+            self.pen.hyprland(b"eval hl.config({ cursor = { invisible = %s } })" % (b"true" if on else b"false"))
+
+    def let_go(self):
+        if not self.here or self.free and time.monotonic() - self.since < LONG:
+            return
+        mouse = self.pen.Mouse()
+        mouse.send(1, 0, struct.pack("<I", 6))      # wait until it is really there
+        mouse.sock.recv(65536)
+        mouse.sock.close()
+        self.free, self.since, self.spot = True, time.monotonic(), self.pen.pointer()
+
+    def moved(self):
+        """A finger leaves the pointer where it is."""
+        if self.free and self.here and self.pen.pointer() != self.spot:
+            self.hold()
+
+    def hold(self):
+        self.free = False
+        where = self.pen.window()
+        if where and where.startswith("0x") and where[2:].isalnum():
+            # brought into use again, and the pointer stays where it is
+            self.pen.hyprland(b"eval hl.config({ cursor = { no_warps = true } }); hl.dispatch(hl.dsp.focus({ window = \"address:%s\" })); hl.config({ cursor = { no_warps = false } })" % where.encode())
 
 
 def main():
@@ -50,32 +152,43 @@ def main():
         fcntl.flock(alone, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return
-    with socket.socket(socket.AF_UNIX) as news:
-        news.connect(os.path.join(run, "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket2.sock"))
-        now, rest = time.monotonic(), b""
-        due = [now + wait for wait in FIRST]
-        while True:
-            if select.select([news], [], [], max(0.0, due[0] - time.monotonic()))[0]:
-                got = news.recv(65536)
-                if not got:
-                    return                  # the desktop has ended
-                *lines, rest = (rest + got).split(b"\n")
-                if any(line.split(b">>")[0] in NEWS for line in lines):
-                    now = time.monotonic()
-                    due = [now + wait for wait in SOON]
-                continue
-            due = due[1:]
-            there = pen.picture()
-            if not due:
-                due = [time.monotonic() + (STILL if there else 30)]
-            if not any(w.get("class") == "com.moonlight_stream.Moonlight" for w in asked(pen, b"j/clients")):
-                return
-            # with two screens a free pointer would wander off to the other one
-            if there and len(asked(pen, b"j/monitors")) == 1:
-                mouse = pen.Mouse()
-                mouse.send(1, 0, (6).to_bytes(4, "little"))     # wait until it is really there
-                mouse.sock.recv(65536)
-                mouse.sock.close()
+    picture, rest = Picture(pen), Rest()
+    try:
+        with socket.socket(socket.AF_UNIX) as news:
+            news.connect(os.path.join(run, "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket2.sock"))
+            line, still = b"", False
+            due = [time.monotonic() + wait for wait in SOON]
+            while True:
+                wait = [max(0.0, due[0] - time.monotonic())] if due else []
+                if picture.free and not still:
+                    wait.append(LOOK)
+                ready = select.select([news, rest.sock], [], [], min(wait, default=None))[0]
+                if news in ready:
+                    got = news.recv(65536)
+                    if not got:
+                        return              # the desktop has ended
+                    *lines, line = (line + got).split(b"\n")
+                    said = {one.split(b">>")[0] for one in lines}
+                    if b"configreloaded" in said:
+                        picture.hidden = None       # the settings know nothing of the arrow: say it again
+                    if said.intersection(NEWS):
+                        due = [time.monotonic() + wait for wait in SOON]
+                if rest.sock in ready:
+                    said = rest.news()
+                    still = still if said is None else said
+                    if said:
+                        picture.let_go()
+                if due and due[0] <= time.monotonic():
+                    due = due[1:]
+                    picture.free = False    # whatever happened may have pinned it down
+                    if not picture.look():
+                        return
+                    if still:
+                        picture.let_go()
+                elif not still:
+                    picture.moved()
+    finally:
+        picture.hide(False)
 
 
 if __name__ == "__main__":

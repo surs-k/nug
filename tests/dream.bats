@@ -97,7 +97,7 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
 		local at, wins, hear, does = { id = 3, name = "3" }, {}, {}, nil
 		dream = { set = { apps = { terminal = "kitty" } }, run = function(c) return c end }
-		hl = { on = function(what, f) hear[what] = f end, timer = function(f) f() end, get_active_workspace = function() return at end, get_windows = function() return wins end,
+		hl = { on = function(what, f) local b = hear[what] hear[what] = function(...) if b then b(...) end f(...) end end, timer = function(f) f() end, get_active_workspace = function() return at end, get_windows = function() return wins end,
 			get_workspace_windows = function() local out = {} for _, w in ipairs(wins) do if w.at == "pc" then out[#out + 1] = w end end return out end,
 			dispatch = function(d) print(d) if d:match("^go") then local n = d:sub(4):gsub("^name:", "") at = { id = tonumber(n) or -1337, name = n } hear["workspace.active"](at) end end,
 			dsp = { focus = function(o) return "go " .. o.workspace end, exec_cmd = function(c) return "start " .. c end, window = { move = function(o) return "bring " .. o.window .. " to " .. o.workspace end } } }
@@ -130,15 +130,17 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
 		local hear = {}
 		dream = { root = "/d", set = { apps = {} } }
-		hl = { on = function(what, f) hear[what] = f end, timer = function(f) f() end, dispatch = print,
+		hl = { on = function(what, f) local b = hear[what] hear[what] = function(...) if b then b(...) end f(...) end end, timer = function(f) f() end, get_workspace_windows = function() return {} end, get_active_workspace = function() end, dispatch = print, config = function(c) print("arrow away: " .. tostring(c.cursor.invisible)) end,
 			dsp = { exec_cmd = function(c) return c end, send_shortcut = function(o) return o.mods .. " " .. o.key .. " to " .. o.window end } }
 		require("parts.pc")
 		hear["window.open"]({ class = "com.moonlight_stream.Moonlight", title = "Moonlight", address = "0x1" })            -- its own window
 		hear["window.open"]({ class = "kitty", title = "x - Moonlight", address = "0x2" })
-		hear["window.open"]({ class = "com.moonlight_stream.Moonlight", title = "dream-pc - Moonlight", address = "0x3" })  -- the picture'
+		hear["window.open"]({ class = "com.moonlight_stream.Moonlight", title = "dream-pc - Moonlight", address = "0x3" })  -- the picture
+		hear["window.close"]({ class = "kitty", title = "x" }) hear["window.close"]()
+		hear["window.close"]({ class = "com.moonlight_stream.Moonlight", title = "dream-pc - Moonlight" })'
 	[ "$status" -eq 0 ]
 		# Ai - twice: once would turn it on where it is off
-	[ "$output" = "$(printf '%s\n' '/d/bin/loose' 'CTRL ALT SHIFT L to address:0x3' 'CTRL ALT SHIFT L to address:0x3')" ]
+	[ "$output" = "$(printf '%s\n' '/d/bin/loose' 'CTRL ALT SHIFT L to address:0x3' 'CTRL ALT SHIFT L to address:0x3' 'arrow away: false')" ]
 }
 
 @test "of a drawing tablet the pen uses what has the shape of the screen" {
@@ -771,7 +773,7 @@ PY
 	[ "${lines[11]}" = "in the PC's picture, its pointer free: False False" ]
 }
 
-@test "the PC's picture lets go of the pointer whenever you come to it, on one screen" {
+@test "the PC's picture lets go of the pointer while nothing moves, and holds it again for a mouse, not for a finger" {
 	command -v python3 > /dev/null || skip "python is not here"
 	cat > "$BATS_TEST_TMPDIR/loose.py" <<'PY'
 import importlib.machinery, importlib.util, json, os, socket, sys, threading, time
@@ -783,38 +785,89 @@ real = loose.neighbour("pen")
 os.environ.update(XDG_RUNTIME_DIR=sys.argv[2], HYPRLAND_INSTANCE_SIGNATURE="x")
 os.makedirs(sys.argv[2] + "/hypr/x")
 talk = socket.socket(socket.AF_UNIX); talk.bind(sys.argv[2] + "/hypr/x/.socket2.sock"); talk.listen()
-loose.FIRST, loose.SOON, loose.STILL = (0.05,), (0.05,), 0.6
+loose.SOON = (0.05,)
+hand, ear = socket.socketpair()
 class World:
-    let, here, screens, windows = 0, True, 1, ["com.moonlight_stream.Moonlight"]
+    did, here, screens, above, spot, windows = [], True, 1, 0, [5, 5], ["com.moonlight_stream.Moonlight"]
 class Mouse:
-    def __init__(self): World.let += 1; self.sock = self
+    def __init__(self): World.did.append("lets go"); self.sock = self
     def send(self, *a): pass
     def recv(self, n): return b"x"
     def close(self): pass
 class Pen:
     Mouse = Mouse
     def picture(): return World.here
-    def hyprland(what): return json.dumps([{}] * World.screens if what == b"j/monitors" else [{"class": c} for c in World.windows]).encode()
-loose.neighbour = lambda name: Pen
+    def pointer(): return World.spot[:]
+    def window(): return "0xab"
+    def hyprland(what):
+        if what.startswith(b"eval"):
+            World.did.append("holds" if b'address:0xab' in what else "arrow away" if b"invisible = true" in what else "arrow there" if b"invisible = false" in what else "?")
+        return json.dumps([{}] * World.screens if what == b"j/monitors" else {"s": {"levels": {"2": [{}], "3": [{}] * World.above}}} if what == b"j/layers" else [{"class": c} for c in World.windows]).encode()
+class Rest:
+    sock = ear
+    def news(self): return ear.recv(1) == b"r"
+loose.neighbour, loose.Rest = lambda name: Pen, Rest
 runs = threading.Thread(target=loose.main); runs.start()
 news, _ = talk.accept()
-def after(what):
-    World.let = 0
+def after(said, what=b"", rest=b""):
+    World.did.clear()
     if what: news.sendall(what)
-    time.sleep(0.25); return World.let
-print("opens:", after(b""))
-print("you come back:", after(b"activewindow>>x,y\nactivewindowv2>>1\n"))
-print("a title changes:", after(b"windowtitlev2>>1,2\n"))
-World.here = False; print("another window:", after(b"activewindowv2>>2\n")); World.here = True
-World.screens = 2; print("two screens:", after(b"workspacev2>>2,2\n")); World.screens = 1
+    if rest: hand.sendall(rest)
+    time.sleep(0.25); print(said + ":", ", ".join(World.did) or "nothing")
+after("opens")
+after("at rest", rest=b"r")
+after("a finger", rest=b"m")
+after("at rest again", rest=b"r")
+World.spot = [9, 5]; after("a mouse", rest=b"m")
+after("more of it", rest=b"m")
+after("it rests", rest=b"r")
+after("a title changes", b"windowtitlev2>>1,2\n")
+World.here = False; after("another window", b"activewindowv2>>2\n"); World.here = True
+after("you come back", b"activewindow>>x,y\nactivewindowv2>>1\n")
+after("the settings are read anew", b"configreloaded>>\n")
+World.above = 1; after("the launcher above", b"custom>>island\n"); World.above = 0
+World.screens = 2; after("two screens", b"monitoradded>>x\n"); World.screens = 1
+after("one again", b"monitorremoved>>x\n")
 loose.main(); print("a second one leaves at once")
-World.windows = []; news.sendall(b"closewindow>>1\n"); runs.join(3); print("ends with the picture:", not runs.is_alive())
+World.did.clear(); World.windows = []; news.sendall(b"closewindow>>1\n"); runs.join(3); print("ends with the picture:", not runs.is_alive(), *World.did)
 real.hyprland = lambda what: json.dumps({"class": "com.moonlight_stream.Moonlight", "title": World.title}).encode()
 for World.title in ("pc - Moonlight", "Moonlight"): print(World.title + ":", real.picture())
 PY
 	run timeout 20 python3 -B "$BATS_TEST_TMPDIR/loose.py" "$DREAM_DIR/bin/loose" "$BATS_TEST_TMPDIR/r"
+	echo "$output"
 	[ "$status" -eq 0 ]
-	[ "$output" = "$(printf '%s\n' 'opens: 1' 'you come back: 1' 'a title changes: 0' 'another window: 0' 'two screens: 0' 'a second one leaves at once' 'ends with the picture: True' 'pc - Moonlight: True' 'Moonlight: False')" ]
+	[ "$output" = "$(printf '%s\n' 'opens: arrow away' 'at rest: lets go' 'a finger: nothing' 'at rest again: nothing' 'a mouse: holds' 'more of it: nothing' 'it rests: lets go' 'a title changes: nothing' \
+		'another window: arrow there' 'you come back: arrow away, lets go' 'the settings are read anew: arrow away, lets go' 'the launcher above: arrow there' 'two screens: nothing' 'one again: arrow away, lets go' 'a second one leaves at once' \
+		'ends with the picture: True arrow there' 'pc - Moonlight: True' 'Moonlight: False')" ]
+}
+
+@test "the PC's picture hears from the desktop itself when nothing moves" {
+	command -v python3 > /dev/null || skip "python is not here"
+	cat > "$BATS_TEST_TMPDIR/rest.py" <<'PY'
+import importlib.machinery, importlib.util, os, socket, struct, sys, threading
+load = importlib.machinery.SourceFileLoader("loose", sys.argv[1])
+loose = importlib.util.module_from_spec(importlib.util.spec_from_loader("loose", load))
+load.exec_module(loose)
+os.environ.update(XDG_RUNTIME_DIR=sys.argv[2], WAYLAND_DISPLAY="w")
+desk = socket.socket(socket.AF_UNIX); desk.bind(sys.argv[2] + "/w"); desk.listen()
+def says(who, what, body=b""): return struct.pack("<II", who, 8 + len(body) << 16 | what) + body
+def there(number, name):
+    b = name + b"\0"; return says(2, 0, struct.pack("<II", number, len(b)) + b + b"\0" * (-len(b) % 4) + struct.pack("<I", 9))
+def run():
+    c, _ = desk.accept(); c.recv(999)
+    whole = there(1, b"wl_seat") + there(2, b"ext_idle_notifier_v1") + says(3, 0, b"\0" * 4)
+    c.sendall(whole[:21]); c.sendall(whole[21:])
+    asked = b""
+    while struct.pack("<III", 6, loose.STILL, 4) not in asked: asked += c.recv(999)
+    c.sendall(says(6, 0)); go.wait(3); c.sendall(says(6, 1)); c.close()
+go = threading.Event(); threading.Thread(target=run).start()
+rest = loose.Rest(); print(rest.news()); go.set(); print(rest.news())
+try: rest.news()
+except ConnectionError: print("the desktop is gone")
+PY
+	run timeout 20 python3 -B "$BATS_TEST_TMPDIR/rest.py" "$DREAM_DIR/bin/loose" "$BATS_TEST_TMPDIR"
+	echo "$output"
+	[ "$output" = "$(printf '%s\n' True False 'the desktop is gone')" ]
 }
 
 @test "of a drawing tablet only the pen may be read, never a keyboard" {
