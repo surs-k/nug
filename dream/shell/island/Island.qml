@@ -60,6 +60,12 @@ PanelWindow {
 
 	WlrLayershell.namespace: "dream-island"
 	WlrLayershell.layer: asked ? WlrLayer.Overlay : WlrLayer.Top
+	// Under a window that fills the screen Hyprland gives it no more frames, and without one it
+	// cannot come forward. So there it goes away for a moment, and comes back on top
+	readonly property bool under: Hyprland.monitorFor(modelData)?.activeWorkspace?.toplevels.values.some(t => t.wayland?.fullscreen) ?? false
+	readonly property bool forward: asked !== ""
+	onForwardChanged: if (forward && under) { visible = false; anew.restart() }
+	Timer { id: anew; interval: 1; onTriggered: win.visible = true }
 	WlrLayershell.keyboardFocus: used ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 	BackgroundEffect.blurRegion: Look.glass ? glass : null
 	mask: Region { item: touch }
@@ -90,7 +96,7 @@ PanelWindow {
 	// keyboard, otherwise Hyprland lets go of it at once.
 	HyprlandFocusGrab { id: grab; windows: [win]; onCleared: if (win.used) Ui.close() }
 	Timer { id: hold; interval: 60; onTriggered: grab.active = win.used && !(win.now?.firm ?? false) }
-	onUsedChanged: { peek = false; if (used) hold.restart(); else { hold.stop(); grab.active = false } }
+	onUsedChanged: { peek = false; if (used) hold.restart(); else { hold.stop(); grab.active = false; Hypr.run('hl.dsp.event("island")') } }        // bin/loose waits for it
 
 	// ---- its size -------------------------------------------------------------
 	// it opens with a little life, sideways first, and closes calmly, upwards first

@@ -140,7 +140,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
-- A finger on the laptop's screen did nothing in the PC's picture: Hyprland drops every touch on a window that holds the pointer, as Moonlight does for games. Ctrl Alt Shift M changes to touch, and back for games; before, that took a second key on some screens and failed with it on others.
+- A finger on the laptop's screen did nothing in the PC's picture: Hyprland drops every touch on a window that holds the pointer, as Moonlight does for games. Touch, mouse and pen now all work there at once, on the desktop and in games, with no key to press. With a second screen plugged in the pointer stays held, or it would wander off; there Ctrl Alt Shift M changes to touch, and back for games.
+- The island comes out over a window that fills the screen, such as the PC's picture or a film. Hyprland gives what lies under it no more frames, so the question of the power button was there and nobody saw it.
 - A laptop you open lights its screen. It had gone dark with the lid closed and stayed black until a key was pressed, and the power button, pressed to wake it, shut it down. That button now lights the screen, and opens the question of Ctrl Alt Delete when the laptop is unlocked; held for five seconds it still shuts down. The PC's button stays as it was.
 - A laptop folded over while the PC's picture is on screen turns that picture too; the stream took the hinge for a shortcut of its own.
 - A folding laptop whose motion sensor is silent for a while turns its picture again when the sensor speaks; the desktop gave up after ten seconds. An update leaves the running sensor service alone, and `dream check` says when the sensor is silent.

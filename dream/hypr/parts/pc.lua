@@ -37,13 +37,15 @@ hl.on("window.close", function()
 	hl.timer(function() if here() and not open() then back() end end, { timeout = 60, type = "oneshot" })
 end)
 
--- A finger reaches the PC only while Moonlight leaves the pointer free: Hyprland drops every touch on a window
--- that holds it, or keeps it inside. Ctrl Alt Shift M changes between holding it (games) and not (desktop, touch),
--- but with one screen Moonlight then keeps it inside. Its key for that, Ctrl Alt Shift L, only turns it round, and
--- from the second press on Moonlight leaves it as it is. So it is pressed twice as the picture opens: off, whatever
--- the screens, and M alone is enough
+-- A finger reaches the PC only while Moonlight does not hold the pointer: Hyprland drops every touch on a window
+-- that holds it, or keeps it inside. bin/loose lets go of it each time you come to the picture, and the mouse
+-- works on, in games too.
+-- With two screens it stays held, and Ctrl Alt Shift M changes between holding it (games) and not (desktop, touch).
+-- On one screen Moonlight then keeps it inside. Its key for that, Ctrl Alt Shift L, only turns it round, and from
+-- the second press on Moonlight leaves it as it is: pressed twice as the picture opens it is off, and M is enough
 hl.on("window.open", function(w)
 	if not w or w.class ~= "com.moonlight_stream.Moonlight" or not (w.title or ""):match(". %- Moonlight$") then return end
-	local loose = hl.dsp.send_shortcut({ mods = "CTRL ALT SHIFT", key = "L", window = "address:" .. w.address })
-	for i = 1, 2 do hl.timer(function() hl.dispatch(loose) end, { timeout = 1500 + 300 * i, type = "oneshot" }) end
+	hl.dispatch(hl.dsp.exec_cmd(dream.root .. "/bin/loose"))
+	local keep = hl.dsp.send_shortcut({ mods = "CTRL ALT SHIFT", key = "L", window = "address:" .. w.address })
+	for i = 1, 2 do hl.timer(function() hl.dispatch(keep) end, { timeout = 1500 + 300 * i, type = "oneshot" }) end
 end)

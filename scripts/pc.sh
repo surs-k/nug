@@ -198,7 +198,6 @@ stream() {
 	said="$(go pc remote away < /dev/null 2>&1 | letters)" || die "The PC did not open its screen for you. It says:
   $(tail -n 3 <<< "$said")"
 	say "Its screen opens here now, locked. Type your PIN there.
-  For touch: Ctrl Alt Shift M, and again for games.
   To leave: Ctrl Alt Shift Q. The PC stays on, unless you shut it down then."
 	flatpak run "$MOONLIGHT" stream "$ip" Desktop > /dev/null 2>&1 9>&- || rc=$?
 	(( rc == 0 )) || say "Moonlight ended with a fault. If it has never met this PC:  pc setup, at home, does that."

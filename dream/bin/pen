@@ -113,6 +113,16 @@ def window():
         return None
 
 
+def picture():
+    """Is the window in use the picture of another computer? Its pointer may be free
+    there (bin/loose, so that a finger gets through), and it still wants movements."""
+    try:
+        now = json.loads(hyprland(b"j/activewindow"))
+        return now.get("class") == "com.moonlight_stream.Moonlight" and now.get("title", "").endswith(" - Moonlight")
+    except (ValueError, AttributeError):
+        return False
+
+
 def ask(fd, what, size):
     got = bytearray(size)
     fcntl.ioctl(fd, 2 << 30 | size << 16 | 0x45 << 8 | what, got)
@@ -258,8 +268,10 @@ class Pen:
             # Not between two clicks in the same window: a game would see that look
             if not value:
                 self.left = time.monotonic()
-            elif self.held and not self.down and (not setting()[0] or self.changed() and self.follows()):
+            elif self.held and not self.down and (not setting()[0] or self.changed() and not picture() and self.follows()):
                 self.hold(False)
+            elif not self.held and picture():
+                self.hold(True)
             elif self.held and None not in self.at:
                 self.settle(CALM)
         if key in CLICK and value < 2:
@@ -300,6 +312,10 @@ class Pen:
         far = max(abs(g) for g in self.gone)
         if far < FAR or now - self.looked < LOOK or self.down:
             return
+        if not self.held and picture():
+            self.hold(True)
+            if self.held:
+                return
         spot, seen, gone = pointer(), self.seen, self.gone
         self.seen, self.looked, self.gone = spot, now, [0.0, 0.0]
         if spot is None or seen is None:
@@ -319,7 +335,7 @@ class Pen:
         pull = COUNTS * self.speed * self.turn
         along = sum(went[i] * gone[i] for i in (0, 1)) / pull / sum(g * g for g in gone)
         self.free = self.free + 1 if along > 0.5 else 0
-        if self.free == 2:
+        if self.free >= 2 and not picture():
             self.hold(False)
 
     def read(self):

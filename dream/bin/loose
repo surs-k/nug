@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""A finger gets through to another computer whose picture is on screen.
+
+Moonlight pins the pointer down, as a game does, and Hyprland drops every touch
+on a window that holds it. Hyprland lets go of it when a mouse goes away, and
+keeps it free until the window comes into use again; the movements that turn a
+view go out either way. So for a moment there is one more mouse here, each time
+you come to the picture.
+
+The desktop starts it when the picture opens (hypr/parts/pc.lua), and it ends
+with the picture.
+"""
+import fcntl
+import importlib.machinery
+import importlib.util
+import json
+import os
+import select
+import socket
+import sys
+import time
+
+# what may have pinned it down again: another window, workspace or screen, or something that lay above
+NEWS = (b"activewindowv2", b"workspacev2", b"activespecial", b"focusedmon", b"openlayer", b"closelayer", b"closewindow", b"fullscreen", b"monitorremoved", b"custom")
+SOON = (0.15, 0.6, 2)       # seconds after it: Moonlight takes a moment to pin it down
+FIRST = (0.5, 1.5, 3, 5)    # the same, as the picture opens
+STILL = 2                   # seconds while you are there: a tablet plugged in, say, pins it down and no one tells
+
+
+def neighbour(name):
+    """The pen's helper knows how to speak to the desktop."""
+    sys.dont_write_bytecode = True
+    load = importlib.machinery.SourceFileLoader(name, os.path.join(os.path.dirname(os.path.realpath(__file__)), name))
+    it = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, load))
+    load.exec_module(it)
+    return it
+
+
+def asked(pen, what):
+    try:
+        return json.loads(pen.hyprland(what))
+    except ValueError:
+        return []
+
+
+def main():
+    pen, run = neighbour("pen"), os.environ["XDG_RUNTIME_DIR"]
+    alone = open(os.path.join(run, "dream-loose.lock"), "w")
+    try:
+        fcntl.flock(alone, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    with socket.socket(socket.AF_UNIX) as news:
+        news.connect(os.path.join(run, "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket2.sock"))
+        now, rest = time.monotonic(), b""
+        due = [now + wait for wait in FIRST]
+        while True:
+            if select.select([news], [], [], max(0.0, due[0] - time.monotonic()))[0]:
+                got = news.recv(65536)
+                if not got:
+                    return                  # the desktop has ended
+                *lines, rest = (rest + got).split(b"\n")
+                if any(line.split(b">>")[0] in NEWS for line in lines):
+                    now = time.monotonic()
+                    due = [now + wait for wait in SOON]
+                continue
+            due = due[1:]
+            there = pen.picture()
+            if not due:
+                due = [time.monotonic() + (STILL if there else 30)]
+            if not any(w.get("class") == "com.moonlight_stream.Moonlight" for w in asked(pen, b"j/clients")):
+                return
+            # with two screens a free pointer would wander off to the other one
+            if there and len(asked(pen, b"j/monitors")) == 1:
+                mouse = pen.Mouse()
+                mouse.send(1, 0, (6).to_bytes(4, "little"))     # wait until it is really there
+                mouse.sock.recv(65536)
+                mouse.sock.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ConnectionError, KeyboardInterrupt):
+        pass
