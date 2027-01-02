@@ -17,6 +17,7 @@
 	{ "id": "passwords", "group": "Programs", "name": "1Password", "keys": ["SUPER + P"], "do": "run flatpak run com.onepassword.OnePassword", "needs": "/var/lib/flatpak/exports/bin/com.onepassword.OnePassword" },
 	{ "id": "videos", "group": "Programs", "name": "FreeTube", "keys": ["SUPER + V"], "do": "run flatpak run io.freetubeapp.FreeTube", "needs": "/var/lib/flatpak/exports/bin/io.freetubeapp.FreeTube" },
 	{ "id": "steam", "group": "Programs", "name": "Steam", "keys": ["SUPER + S"], "do": "run steam", "needs": "/usr/bin/steam" },
+	{ "id": "steamFlathub", "group": "Programs", "name": "Steam", "keys": ["SUPER + S"], "do": "run flatpak run com.valvesoftware.Steam", "needs": "/var/lib/flatpak/exports/bin/com.valvesoftware.Steam" },
 	{ "id": "odysseus", "group": "Programs", "name": "Odysseus", "keys": ["SUPER + O"], "do": "sh gtk-launch rebuild-odysseus", "needs": "/usr/share/applications/rebuild-odysseus.desktop" },
 	{ "id": "comfyui", "group": "Programs", "name": "ComfyUI", "keys": ["SUPER + SHIFT + C"], "do": "sh gtk-launch rebuild-comfyui", "needs": "/usr/share/applications/rebuild-comfyui.desktop" },
 	{ "id": "computer", "group": "This computer", "name": "Performance and programs", "keys": ["SUPER + M", "CTRL + SHIFT + Escape"], "do": "open Computer" },

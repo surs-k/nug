@@ -26,7 +26,8 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 
 @test "no key does two things" {
 		# Ai - "SUPER + #" stands for a row of keys: numbers, arrows, the number pad
-	run jq -r '[.[] | (.series // "") as $s | .keys[] | gsub("#"; "#" + $s) | ascii_upcase | split("+") | map(gsub(" "; "")) | sort | join("+")] | group_by(.) | map(select(length > 1)[0]) | .[]' "$D/keys.json"
+		#      one program that comes in two ways, each only where it is, is one thing
+	run jq -r '[.[] | (.series // "") as $s | (if .needs then .name else .id end) as $n | .keys[] | [(gsub("#"; "#" + $s) | ascii_upcase | split("+") | map(gsub(" "; "")) | sort | join("+")), $n]] | unique | map(.[0]) | group_by(.) | map(select(length > 1)[0]) | .[]' "$D/keys.json"
 	[ "$output" = "" ]
 }
 
@@ -112,6 +113,22 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 		dream.pc()                                                    -- its picture is open somewhere else: that comes'
 	[ "$status" -eq 0 ]
 	[ "$output" = "$(printf '%s\n' 'go name:pc' 'start kitty -e pc' 'go 3' 'go name:pc' 'go 3' 'bring address:0x1 to name:pc' 'bring address:0x2 to name:pc')" ]
+}
+
+@test "the PC's picture lets go of the pointer with one key, so a finger reaches it" {
+	command -v lua > /dev/null || skip "lua is not here"
+	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		local hear = {}
+		dream = { set = { apps = {} } }
+		hl = { on = function(what, f) hear[what] = f end, timer = function(f) f() end, dispatch = print,
+			dsp = { send_shortcut = function(o) return o.mods .. " " .. o.key .. " to " .. o.window end } }
+		require("parts.pc")
+		hear["window.open"]({ class = "com.moonlight_stream.Moonlight", title = "Moonlight", address = "0x1" })            -- its own window
+		hear["window.open"]({ class = "kitty", title = "x - Moonlight", address = "0x2" })
+		hear["window.open"]({ class = "com.moonlight_stream.Moonlight", title = "dream-pc - Moonlight", address = "0x3" })  -- the picture'
+	[ "$status" -eq 0 ]
+		# Ai - twice: once would turn it on where it is off
+	[ "$output" = "$(printf '%s\n' 'CTRL ALT SHIFT L to address:0x3' 'CTRL ALT SHIFT L to address:0x3')" ]
 }
 
 @test "of a drawing tablet the pen uses what has the shape of the screen" {
