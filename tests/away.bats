@@ -71,12 +71,31 @@ calls() { grep -v ': cat ' "$T/calls" | paste -sd, -; }
 	# Ai - it learns the door's key beside the rest, so a test may have to wait
 soon() { local _; for _ in {1..50}; do "$@" && return 0; /usr/bin/sleep 0.1; done; return 1; }
 
-@test "with the PC on, pc shows its screen, closes the door and puts it to sleep" {
+@test "with the PC on, pc shows its screen, closes the door and leaves it on" {
+	local a
+	for a in "" n x; do                                        # only a yes shuts it down
+		a_home on
+		run bash "$S/pc.sh" <<< "$a"
+		echo "$output"
+		[ "$status" -eq 0 ]
+		[ "$(calls)" = "pc: remote away,moonlight ADDRESS Desktop,pc: remote off" ]
+		[[ "$output" == *"The PC stays on, locked."* ]]
+	done
+	run bash "$S/pc.sh" < /dev/null                            # its window was closed instead
+	[[ "$(calls)" != *systemctl* ]]
+}
+
+@test "leaving can shut the PC down, and the next pc knows that" {
 	a_home on
-	run bash "$S/pc.sh" <<< ""
+	run bash "$S/pc.sh" <<< "y"
 	echo "$output"
 	[ "$status" -eq 0 ]
-	[ "$(calls)" = "pc: remote away,moonlight ADDRESS Desktop,pc: remote off,pc: systemctl suspend" ]
+	[ "$(calls)" = "pc: remote away,moonlight ADDRESS Desktop,pc: remote off,pc: systemctl poweroff" ]
+	[[ "$output" == *"Nobody has tried yet"*"It shuts down."* ]]
+	: > "$T/calls"
+	run bash "$S/pc.sh" <<< "y"
+	[ "$(calls)" = "pi: wake,pc-door: ,pc: remote away,moonlight ADDRESS Desktop,pc: remote off,pc: systemctl poweroff" ]
+	[[ "$output" != *"Nobody has tried yet"* ]]
 }
 
 @test "a sleeping PC is woken by the Pi first, and stays awake when you say no" {
@@ -113,16 +132,16 @@ soon() { local _; for _ in {1..50}; do "$@" && return 0; /usr/bin/sleep 0.1; don
 	[ "$(calls)" = "pc: remote away" ]
 }
 
-@test "a PC that would not lock is started again, not put to sleep" {
+@test "a PC that would not lock is started again, not left on" {
 	a_home on; touch "$T/open"
 	run bash "$S/pc.sh" <<< ""
 	[[ "$output" == *"The PC would not lock"* ]]
 	[ "$(calls)" = "pc: remote away,moonlight ADDRESS Desktop,pc: remote off,pc: systemctl reboot" ]
 }
 
-@test "a PC that no longer answers at the end is not asked to sleep" {
+@test "a PC that no longer answers at the end is not shut down" {
 	a_home on; touch "$T/cut"
-	run bash "$S/pc.sh" <<< ""
+	run bash "$S/pc.sh" <<< "y"
 	[[ "$output" == *"closes within 15"* ]]
 	[ "$(calls)" = "pc: remote away,moonlight ADDRESS Desktop,pc: remote off" ]
 }

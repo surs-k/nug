@@ -9,7 +9,8 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Added
 
-- Super Tab on the laptop goes to the PC at home and back, like a workspace of its own. Its picture stays open meanwhile; not there yet, the key brings it. It is the one key the picture does not take. The island shows a small mark while the PC is open and out of sight.
+- Super Tab, or Super Shift Tab, on the laptop goes to the PC at home and back, like a workspace of its own. Its picture stays open meanwhile; not there yet, the key brings it. It is the one key the picture does not take. The island shows a small mark while the PC is open and out of sight.
+- Leaving the PC at home asks whether to shut it down, not whether it may sleep. Enter keeps it on, locked. `pc sleep` still puts it to sleep.
 - The pen of a drawing tablet looks around in games. A game that turns the view, and the PC's picture on the laptop, hear only how far a mouse moved, and a pen tells where it is. While a window holds the pointer, the pen is a mouse: tip and upper button left, lower button right; everywhere else it stays a pen. A click keeps the view still: how far the pen may slip meanwhile is a setting too. Settings, Mouse and keyboard, Drawing tablet, has both.
 - The Bluetooth page shows the code of a phone or a keyboard, and takes one, and says why a device did not connect.
 - Headphones such as AirPods get their sound: the page asks for it after pairing. Before, they were paired, nobody asked, and they hung up again.

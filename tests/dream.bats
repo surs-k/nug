@@ -92,7 +92,7 @@ looks() { jq -r 'keys_unsorted[]' "$D/shell/looks.json"; }
 
 @test "one key goes to the PC at home and back" {
 	command -v lua > /dev/null || skip "lua is not here"
-	[ "$(jq -r '.[] | select(.id == "pc") | [.through, .do] | @tsv' "$D/keys.json")" = "$(printf 'true\tlua dream.pc')" ]
+	[ "$(jq -r '.[] | select(.id == "pc") | [.through, .do, .keys[]] | @tsv' "$D/keys.json")" = "$(printf 'true\tlua dream.pc\tSUPER + Tab\tSUPER + SHIFT + Tab')" ]
 	run lua -e 'package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
 		local at, wins, hear, does = { id = 3, name = "3" }, {}, {}, nil
 		dream = { set = { apps = { terminal = "kitty" } }, run = function(c) return c end }

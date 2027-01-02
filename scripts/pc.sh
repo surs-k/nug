@@ -95,6 +95,12 @@ yes() {
 	[[ ! "$a" =~ ^[Nn] ]]
 }
 
+surely() {   # the same, but Enter means no
+	local a
+	read -rp "  $1 [y/N] " a || { printf '\n'; return 1; }
+	[[ "$a" =~ ^[Yy] ]]
+}
+
 
 #    Reaching it
 
@@ -192,7 +198,7 @@ stream() {
 	said="$(go pc remote away < /dev/null 2>&1 | letters)" || die "The PC did not open its screen for you. It says:
   $(tail -n 3 <<< "$said")"
 	say "Its screen opens here now, locked. Type your PIN there.
-  To leave: Ctrl Alt Shift Q"
+  To leave: Ctrl Alt Shift Q. The PC stays on, unless you shut it down then."
 	flatpak run "$MOONLIGHT" stream "$ip" Desktop > /dev/null 2>&1 9>&- || rc=$?
 	(( rc == 0 )) || say "Moonlight ended with a fault. If it has never met this PC:  pc setup, at home, does that."
 	say "Closing the PC's door again."
@@ -207,6 +213,15 @@ stream() {
 
 rest() {   # suspend, reboot or poweroff
 	go "$WAY" systemctl "$1" < /dev/null
+}
+
+untried() { say "Nobody has tried yet whether the Pi can start this PC from off. Do that while you are at home."; }
+
+shut_down() {
+	learn_door || true
+	rest poweroff || { say "The PC did not say that it shuts down. Look with:  pc off"; return 1; }
+	: > "$OFF_NOW"
+	say "It shuts down. Type  pc  to start it again."
 }
 
 	# Ai - a PC that is on its way down still answers for a while; it is up again
@@ -433,24 +448,23 @@ case "${1:-}" in
 		bring_up && stream
 		if (( OPEN )); then
 			if yes "Start it again now? Then its disk asks for the PIN."; then rest reboot && say "It starts again. Type  pc  to use it."; fi
-		elif [[ -n "$WAY" ]] && yes "Let the PC sleep now?"; then
-			rest suspend && say "It sleeps. Type  pc  to wake it."
+		elif [[ -n "$WAY" ]]; then
+				# Ai - asked by you, 31 December 2026: off instead of sleep. Enter
+				#      keeps it on, so leaving alone never turns it off
+			[[ -e "$OFF_WORKS" ]] || untried
+			if surely "Shut the PC down?"; then shut_down; else say "The PC stays on, locked."; fi
 		fi ;;
 	shell)   need_setup; bring_up && go -t "$WAY" ;;
 	sleep)   need_setup; answers || die "The PC does not answer; it may sleep already."; rest suspend && say "It sleeps." ;;
 	restart) need_setup; answers || die "The PC does not answer."; restart_it ;;
 	off)
 		need_setup; answers || die "The PC does not answer; it may be off already."
-		learn_door || true
 		if [[ -e "$OFF_WORKS" ]]; then
 			say "Only the Pi can start it again from away."
 		else
-			say "Nobody has tried yet whether the Pi can start this PC from off. Do that while you are at home."
+			untried
 		fi
-		if yes "Shut it down?" && rest poweroff; then
-			: > "$OFF_NOW"
-			say "It shuts down."
-		fi ;;
+		if yes "Shut it down?"; then shut_down; fi ;;
 	key)     make_key; printf '\n'; bring_it; printf '  After that, with the PC on, here:  pc setup\n\n' ;;
 	setup)   setup ;;
 	-h|--help|help) usage ;;
