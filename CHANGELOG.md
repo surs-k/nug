@@ -140,6 +140,7 @@ Slice 4, Internet, remote and local AI, is next. It becomes `slice-4` when slice
 
 ### Fixed
 
+- A laptop you open lights its screen. It had gone dark with the lid closed and stayed black until a key was pressed, and the power button, pressed to wake it, shut it down. That button now lights the screen, and opens the question of Ctrl Alt Delete when the laptop is unlocked; held for five seconds it still shuts down. The PC's button stays as it was.
 - A laptop folded over while the PC's picture is on screen turns that picture too; the stream took the hinge for a shortcut of its own.
 - A folding laptop whose motion sensor is silent for a while turns its picture again when the sensor speaks; the desktop gave up after ten seconds. An update leaves the running sensor service alone, and `dream check` says when the sensor is silent.
 - An update no longer makes an open, folding laptop turn its picture at every tilt: the desktop remembers what the hinge said last.

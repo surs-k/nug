@@ -241,6 +241,31 @@ fi
 
 
 
+#    Power button
+
+
+section "Power button"
+
+	# Ai - a laptop whose screen is dark looks asleep, and whoever presses its
+	#      power button to wake it shut it down, with everything open (found by
+	#      you, 1 January 2027). The desktop has the button now (keys.json): it
+	#      lights the screen, and unlocked it opens the question you get with Ctrl
+	#      Alt Delete. Held for five seconds it still shuts down, desktop or not
+	#      the key is only bound where this file is, so the PC stays as it was
+BUTTON=/etc/systemd/logind.conf.d/50-rebuild-power-button.conf
+if laptop; then
+	$SUDO install -d -m 755 /etc/systemd/logind.conf.d
+	printf '# Written by rebuild, 25-shell. The desktop asks first\n[Login]\nHandlePowerKey=ignore\nHandlePowerKeyLongPress=poweroff\n' \
+		| $SUDO tee "$BUTTON" > /dev/null
+	$SUDO chmod 644 "$BUTTON"
+		# Ai - read anew, not started anew: that could end your session
+	soft "systemd reads that" $SUDO systemctl reload systemd-logind.service
+else
+	note "the PC's power button stays as it is"
+fi
+
+
+
 #    Brightness
 
 
@@ -369,6 +394,7 @@ check "the pen in games"            sh -c "test -x '$DST/bin/pen' && test -s /et
 warn  "systemd knows the shell"     systemctl --user cat dream-shell.service
 if laptop; then
 	check "feels which way is up"       command -v monitor-sensor
+	check "the power button asks"       grep -qx HandlePowerKey=ignore "$BUTTON"
 else
 	warn "monitors can be set"          command -v ddcutil
 	warn "wluma is gone"                sh -c '! pacman -Qq wluma > /dev/null 2>&1'

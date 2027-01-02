@@ -20,18 +20,21 @@ function dream.stands(name)
 end
 
 -- what is built in, by the names Hyprland uses: touch and pens lie right on their screen
--- (PROP has bit 2), and the hinge is a switch of the kind "tablet mode" (SW has bit 2).
+-- (PROP has bit 2), and the hinge is a switch of the kind "tablet mode" (SW has bit 2); the lid
+-- is a switch of its own (SW has bit 1).
 -- What came by USB (3) or Bluetooth (5), such as a drawing tablet, stays as it is
 function dream.built_in(list)
-	local direct, hinges, bus, name = {}, {}, "", ""
-	local function bit2(v) return v and tonumber(v:match("(%x+)%s*$") or "0", 16) % 4 >= 2 end
+	local direct, hinges, lids, bus, name = {}, {}, {}, "", ""
+	local function last(v) return v and tonumber(v:match("(%x+)%s*$") or "0", 16) or 0 end
+	local function bit2(v) return last(v) % 4 >= 2 end
 	for line in (list or ""):gmatch("[^\n]+") do
 		bus = line:match("^I: Bus=(%x+)") or bus
 		name = line:match('^N: Name="(.*)"') or name
 		if bit2(line:match("^B: PROP=(.*)")) and bus ~= "0003" and bus ~= "0005" then direct[#direct + 1] = (name:lower():gsub(" ", "-")) end
 		if bit2(line:match("^B: SW=(.*)")) then hinges[#hinges + 1] = name end
+		if last(line:match("^B: SW=(.*)")) % 2 == 1 then lids[#lids + 1] = name end
 	end
-	return direct, hinges
+	return direct, hinges, lids
 end
 
 -- the shell hears this at once, and asks for it when it starts: it may have started anew
@@ -83,11 +86,16 @@ end
 -- the keys were read anew, so the hinge is bound again too; turning alone does not come here.
 -- The PC's picture takes all shortcuts for itself, and the hinge counts as one: dont_inhibit
 function dream.fold()
-	local _, hinges = dream.built_in(dream.read("/proc/bus/input/devices"))
+	local _, hinges, lids = dream.built_in(dream.read("/proc/bus/input/devices"))
 	for _, name in ipairs(hinges) do
 		for state, is in pairs({ on = true, off = false }) do
 			hl.bind("switch:" .. state .. ":" .. name, function() folded = is keep(said, is and "folded" or "open") keep(speaks, "") dream.tell_fold() end, { locked = true, dont_inhibit = true })
 		end
+	end
+	-- A screen that went dark with the lid closed stays dark until a key is pressed, and a laptop
+	-- you open to a black screen looks dead. So opening it lights the screen, also when it is locked
+	for _, name in ipairs(lids) do
+		hl.bind("switch:off:" .. name, hl.dsp.dpms({ action = "enable" }), { locked = true, dont_inhibit = true })
 	end
 	stand()
 end

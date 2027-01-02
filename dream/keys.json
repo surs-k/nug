@@ -78,5 +78,6 @@
 	{ "id": "lock", "group": "This computer", "name": "Lock", "keys": [], "do": "sh dream lock" },
 	{ "id": "game", "group": "This computer", "name": "Game mode", "keys": ["SUPER + ALT + G"], "do": "do game" },
 	{ "id": "power", "group": "This computer", "name": "Shut down, restart, log out", "keys": ["CTRL + ALT + Delete"], "do": "open Power" },
+	{ "id": "powerButton", "group": "This computer", "name": "The power button asks first", "keys": ["XF86PowerOff"], "through": true, "do": "open Power", "needs": "/etc/systemd/logind.conf.d/50-rebuild-power-button.conf" },
 	{ "id": "logout", "group": "This computer", "name": "Log out at once", "keys": ["SUPER + Delete"], "do": "sh dream logout" }
 ]

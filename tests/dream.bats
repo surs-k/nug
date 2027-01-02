@@ -448,6 +448,25 @@ card_user() {
 	[[ "$output" == *"dont_inhibit = true"* ]]
 }
 
+@test "a laptop you open lights its screen, and its power button does not shut it down" {
+	command -v lua > /dev/null || skip "lua is not here"
+	run lua - << 'LUA'
+		package.path = os.getenv("DREAM_DIR") .. "/hypr/?.lua;" .. package.path
+		dream = require("parts.read")
+		dream.used_from_away = function() return false end
+		dream.read = function(f) return f:match("^/proc") and 'I: Bus=0019\nN: Name="Lid Switch"\nB: SW=1\n' or nil end
+		hl = { on = function() end, get_monitors = function() return {} end, dsp = { dpms = function(o) return "screen " .. o.action end },
+			bind = function(k, what, o) print(k, what, o.locked, o.dont_inhibit) end }
+		require("parts.fold") dream.fold()
+LUA
+	echo "$output"
+	[ "$output" = "$(printf 'switch:off:Lid Switch\tscreen enable\ttrue\ttrue')" ]
+		# Ai - the key and the file that takes the button from systemd belong together
+	run jq -r '.[] | select(.keys | index("XF86PowerOff")) | [.do, .through, .locked, .needs] | @tsv' "$D/keys.json"
+	[ "$output" = "$(printf 'open Power\ttrue\t\t/etc/systemd/logind.conf.d/50-rebuild-power-button.conf')" ]
+	grep -qx 'BUTTON=/etc/systemd/logind.conf.d/50-rebuild-power-button.conf' "$D/../scripts/25-shell.sh"
+}
+
 @test "a folded laptop: touch, the pen and the hinge are found, a drawing tablet is left alone" {
 	command -v lua > /dev/null || skip "lua is not here"
 	mine '{ "screens": { "eDP-1": { "turn": 1 }, "DP-3": { "turn": 2 } } }'
@@ -456,7 +475,7 @@ card_user() {
 		dream = require("parts.read")
 		hl = { on = function() end, get_monitors = function() return { { name = "DP-3" }, { name = "eDP-1" } } end }
 		require("parts.fold")
-		local direct, hinges = dream.built_in([[
+		local direct, hinges, lids = dream.built_in([[
 I: Bus=0018 Vendor=04f3 Product=2817 Version=0100
 N: Name="ELAN2514:00 04F3:2817"
 B: PROP=2
@@ -486,6 +505,7 @@ B: SW=2
 ]])
 		assert(table.concat(direct, "|") == "elan2514:00-04f3:2817|elan2514:00-04f3:2817-stylus", table.concat(direct, "|"))
 		assert(table.concat(hinges, "|") == "Intel Virtual Switches", table.concat(hinges, "|"))
+		assert(table.concat(lids, "|") == "Lid Switch", table.concat(lids, "|"))
 		assert(#dream.built_in(nil) == 0)
 		-- what you chose in Settings stays, and only the laptop's own screen turns on top of it
 		assert(dream.stands("eDP-1") == 1 and dream.stands("DP-3") == 2)
